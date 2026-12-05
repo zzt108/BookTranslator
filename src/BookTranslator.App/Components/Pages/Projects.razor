@@ -1,0 +1,49 @@
+@page "/projects"
+@inherits LiveComponent
+@inject ProjectService ProjectsService
+@inject NavigationManager Navigation
+
+<PageTitle>Projects</PageTitle>
+<ErrorBox Message="@Error" />
+
+<p class="hint">One project per book. Upload it, then go through the tabs from left to right.</p>
+<h2>New project</h2>
+<div class="card">
+    <label title="Copies the book into a new project folder; the original file is not changed">Upload an EPUB or PDF <InputFile OnChange="UploadAsync" accept=".epub,.pdf" disabled="@_uploading" /></label>
+    @if (_uploading)
+    {
+        <p>Uploading…</p>
+    }
+</div>
+
+<h2>Projects</h2>
+@if (ProjectsService.List() is { Count: > 0 } projects)
+{
+    <ul>
+        @foreach (var project in projects)
+        {
+            <li @key="project.Slug"><a title="Open this project" href="projects/@project.Slug">@project.Title</a> — @project.From → @project.To</li>
+        }
+    </ul>
+}
+else
+{
+    <p>No project yet.</p>
+}
+
+@code {
+    private const long MaxUpload = 500L * 1024 * 1024;
+    private bool _uploading;
+
+    private async Task UploadAsync(InputFileChangeEventArgs e)
+    {
+        _uploading = true;
+        await Try(async () =>
+        {
+            await using var stream = e.File.OpenReadStream(MaxUpload);
+            var project = await ProjectsService.CreateAsync(e.File.Name, stream, CancellationToken.None);
+            Navigation.NavigateTo($"projects/{project.Slug}");
+        });
+        _uploading = false;
+    }
+}

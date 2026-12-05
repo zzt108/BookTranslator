@@ -1,0 +1,40 @@
+using BookTranslator.Core.Engine;
+using BookTranslator.Core.Translation;
+using Microsoft.Extensions.Time.Testing;
+
+namespace BookTranslator.Specs.Steps;
+
+/// <summary>A clock whose timers fire at once: it advances to each requested delay and adds the delays up.</summary>
+public sealed class SkippingTimeProvider : FakeTimeProvider
+{
+    public TimeSpan Waited { get; private set; }
+
+    public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
+    {
+        var timer = base.CreateTimer(callback, state, dueTime, period);
+        if (dueTime > TimeSpan.Zero)
+        {
+            Waited += dueTime;
+            ThreadPool.QueueUserWorkItem(_ => Advance(dueTime));
+        }
+        return timer;
+    }
+}
+
+/// <summary>Records its calls; answers with the queued behaviours, then with "T&lt;call number&gt;".</summary>
+public sealed class FakeLlmClient : ILlmClient
+{
+    public List<IReadOnlyList<ChatMessage>> Calls { get; } = [];
+    public Queue<Func<LlmResult>> Behaviours { get; } = new();
+
+    public Task<bool> IsReadyAsync(CancellationToken ct) => Task.FromResult(true);
+
+    public Task<LlmResult> ChatAsync(IReadOnlyList<ChatMessage> messages, RequestSettings settings, CancellationToken ct)
+    {
+        Calls.Add(messages);
+        ct.ThrowIfCancellationRequested();
+        return Task.FromResult(Behaviours.Count > 0
+            ? Behaviours.Dequeue()()
+            : new LlmResult($"T{Calls.Count}", 10, 5));
+    }
+}

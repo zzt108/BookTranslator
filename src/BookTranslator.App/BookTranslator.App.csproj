@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <!--
+      A tray app without a console window. Not "WinExe": the package that adds blazor.web.js does so only for
+      OutputType "Exe", and without the script no page is interactive. The second property gives the GUI apphost.
+    -->
+    <OutputType>Exe</OutputType>
+    <_UseWindowsGraphicalUserInterface>true</_UseWindowsGraphicalUserInterface>
+    <AssemblyName>BookTranslator</AssemblyName>
+    <UseWindowsForms>true</UseWindowsForms>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\BookTranslator.Core\BookTranslator.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- WinForms is used for the tray icon only; keep its global usings out of the web code. -->
+    <Using Remove="System.Windows.Forms" />
+    <Using Remove="System.Drawing" />
+  </ItemGroup>
+
+</Project>

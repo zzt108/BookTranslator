@@ -1,0 +1,168 @@
+@page "/profiles"
+@inherits LiveComponent
+@inject EngineService Engine
+@inject IProfileStore Store
+
+<PageTitle>Profiles</PageTitle>
+<ErrorBox Message="@Error" />
+<ActivityPanel />
+
+<p class="hint">A profile is a model with its settings. The built-in one works as it is; Clone it to change something.</p>
+<table>
+    <thead><tr><th>Name</th><th>Model</th><th>Server</th><th>Request</th><th></th></tr></thead>
+    <tbody>
+        @foreach (var profile in Store.All())
+        {
+            <tr @key="profile.Id">
+                <td>@profile.Name@(profile.BuiltIn ? " (built-in)" : "")</td>
+                <td>
+                    @(profile.Model.LocalPath ?? $"{profile.Model.Repo} / {profile.Model.File}")
+                    <br />@(Engine.HasModel(profile) ? "downloaded" : "not downloaded")
+                </td>
+                <td><code>-ngl @profile.Server.GpuLayers @(profile.Server.CpuMoeLayers is int moe ? $"--n-cpu-moe {moe}" : "") -c @profile.Server.ContextSize @(profile.Server.Jinja ? "--jinja" : "") @profile.Server.ExtraArgs</code></td>
+                <td>T @profile.Request.Temperature, @profile.Request.Prompt@(profile.Request.DisableThinking ? ", thinking off" : "")</td>
+                <td>
+                    <button title="Makes an editable copy of this profile" @onclick="() => Try(() => Edit(Store.Clone(profile.Id)))">Clone</button>
+                    @if (profile.Model.Repo is not null)
+                    {
+                        <button title="Downloads this profile's model file" @onclick="() => Try(() => Engine.DownloadModel(profile))">Download model</button>
+                    }
+                    @if (!profile.BuiltIn)
+                    {
+                        <button title="Change this profile" @onclick="() => Edit(profile)">Edit</button>
+                        @if (_deleting == profile.Id)
+                        {
+                            <button title="Deletes the profile; the model file stays on disk" @onclick="() => Try(() => Delete(profile.Id))">Really delete</button>
+                            <button title="Do not delete" @onclick="() => _deleting = null">Keep</button>
+                        }
+                        else
+                        {
+                            <button title="Asks for confirmation before deleting the profile" @onclick="() => _deleting = profile.Id">Delete</button>
+                        }
+                    }
+                </td>
+            </tr>
+        }
+    </tbody>
+</table>
+
+@if (_form is not null)
+{
+    <h2>Edit profile</h2>
+    <div class="card">
+        <div class="row">
+            <label title="Name shown in the lists">Name <input class="wide" @bind="_form.Name" /></label>
+        </div>
+        <div class="row">
+            <label title="Where the model is downloaded from, as owner/name">Hugging Face repository <input class="wide" @bind="_form.Repo" /></label>
+            <button title="Lists the model files of that repository" @onclick="ListFilesAsync">List files</button>
+        </div>
+        @if (_files is not null)
+        {
+            <div class="row">
+                <label title="Pick a file; smaller ones need less memory and are usually less accurate">Variant
+                    <select @bind="_form.File">
+                        <option value="">choose…</option>
+                        @foreach (var group in _files)
+                        {
+                            <option value="@group.Parts[0].Path">@group.Name (@((group.TotalSize / 1e9).ToString("F1")) GB)</option>
+                        }
+                    </select>
+                </label>
+            </div>
+        }
+        <div class="row">
+            <label title="Name of the .gguf file to download">File in the repository <input class="wide" @bind="_form.File" /></label>
+        </div>
+        <div class="row">
+            <label title="Full path of a model file on this computer">Or a local .gguf (wins over the repository) <input class="wide" @bind="_form.LocalPath" /></label>
+        </div>
+        <div class="row">
+            <label title="How many layers of the model go to the graphics card; 99 means all">GPU layers <input type="number" @bind="_form.GpuLayers" /></label>
+            <label title="For mixture-of-experts models: layers kept in RAM. Raise it if video memory runs out.">CPU MoE layers (empty: off) <input type="number" @bind="_form.CpuMoeLayers" /></label>
+            <label title="How much text the model can see at once, in tokens; larger needs more memory">Context size <input type="number" @bind="_form.ContextSize" /></label>
+            <label title="Use the chat template stored in the model file" class="check"><input type="checkbox" @bind="_form.Jinja" /> --jinja</label>
+        </div>
+        <div class="row">
+            <label title="More llama-server options, separated by spaces; usually empty">Extra server arguments <input class="wide" @bind="_form.ExtraArgs" /></label>
+        </div>
+        <div class="row">
+            <label title="Higher is freer wording, lower is steadier; 0.3 is the built-in value">Temperature <input type="number" step="0.05" min="0" max="2" @bind="_form.Temperature" /></label>
+            <label title="How the request to the model is worded">Prompt
+                <select @bind="_form.Prompt">
+                    @foreach (var kind in Enum.GetValues<PromptStrategyKind>())
+                    {
+                        <option value="@kind">@kind</option>
+                    }
+                </select>
+            </label>
+            <label title="Skips the model's reasoning phase, which makes translation much slower" class="check"><input type="checkbox" @bind="_form.DisableThinking" /> Switch thinking off</label>
+        </div>
+        <button title="Saves the profile" @onclick="() => Try(Save)">Save</button>
+        <button title="Closes the form without saving" @onclick="() => _form = null">Close</button>
+    </div>
+}
+
+@code {
+    private sealed class Form
+    {
+        public string Id = "";
+        public string Name { get; set; } = "";
+        public string? Repo { get; set; }
+        public string? File { get; set; }
+        public string? LocalPath { get; set; }
+        public int GpuLayers { get; set; }
+        public int? CpuMoeLayers { get; set; }
+        public int ContextSize { get; set; }
+        public bool Jinja { get; set; }
+        public string? ExtraArgs { get; set; }
+        public double Temperature { get; set; }
+        public bool DisableThinking { get; set; }
+        public PromptStrategyKind Prompt { get; set; }
+    }
+
+    private Form? _form;
+    private string? _deleting;
+    private IReadOnlyList<BookTranslator.Core.Downloads.ModelFileGroup>? _files;
+
+    protected override void OnInitialized() => Watch(Engine.Changes);
+
+    private void Edit(ModelProfile p)
+    {
+        _files = null;
+        _form = new Form
+        {
+            Id = p.Id, Name = p.Name, Repo = p.Model.Repo, File = p.Model.File, LocalPath = p.Model.LocalPath,
+            GpuLayers = p.Server.GpuLayers, CpuMoeLayers = p.Server.CpuMoeLayers, ContextSize = p.Server.ContextSize,
+            Jinja = p.Server.Jinja, ExtraArgs = p.Server.ExtraArgs, Temperature = p.Request.Temperature,
+            DisableThinking = p.Request.DisableThinking, Prompt = p.Request.Prompt,
+        };
+    }
+
+    private Task ListFilesAsync() => Try(async () =>
+        _files = await Engine.ListModelsAsync(_form!.Repo?.Trim() ?? "", CancellationToken.None));
+
+    private void Save()
+    {
+        var f = _form!;
+        if (string.IsNullOrWhiteSpace(f.Name)) throw new InvalidOperationException("The profile needs a name.");
+        if (f.ContextSize < 512) throw new InvalidOperationException("The context size must be at least 512.");
+        var local = Clean(f.LocalPath)?.Trim('"');
+        var model = new ModelRef(Clean(f.Repo), Clean(f.File), local);
+        if (local is null && (model.Repo is null || model.File is null))
+            throw new InvalidOperationException("Give a repository and file, or a local .gguf.");
+        Store.Save(new ModelProfile(f.Id, f.Name.Trim(), model,
+            new ServerSettings(f.GpuLayers, f.CpuMoeLayers, f.ContextSize, f.Jinja, Clean(f.ExtraArgs)),
+            new RequestSettings(f.Temperature, f.DisableThinking, f.Prompt), false));
+        _form = null;
+    }
+
+    private void Delete(string id)
+    {
+        Store.Delete(id);
+        _deleting = null;
+        if (_form?.Id == id) _form = null;
+    }
+
+    private static string? Clean(string? text) => string.IsNullOrWhiteSpace(text) ? null : text.Trim();
+}

@@ -1,0 +1,113 @@
+Feature: Run
+
+  Rule: Run.SettingsDrift
+    A run is not resumed with settings that would change the translation without telling the user; resetting a run moves its chunks to the archive.
+
+    Scenario: A changed glossary is reported
+      Given a run was started with these settings
+      When the glossary changes
+      And the settings are compared
+      Then the changed settings are "GlossarySha256"
+
+    Scenario: A changed temperature is reported
+      Given a run was started with these settings
+      When the temperature changes to 0.5
+      And the settings are compared
+      Then the changed settings are "Temperature"
+
+    Scenario: GPU placement does not matter
+      Given a run was started with these settings
+      When the CPU MoE layers change to 30
+      And the settings are compared
+      Then the changed settings are (none)
+
+    Scenario: Without a run there is no drift
+      When the glossary changes
+      And the settings are compared
+      Then the changed settings are (none)
+
+    Scenario: Restoring brings back the settings of the run
+      Given a run was started with these settings
+      When the glossary changes
+      And the previous settings are restored
+      And the settings are compared
+      Then the changed settings are (none)
+
+    Scenario: A reset moves the chunks to the archive
+      Given a run was started with these settings
+      And a chunk file "0001_0001.txt" exists
+      When the run is reset at "2026-12-05T21:30:00"
+      Then the file "archive/20261205-213000/chunks/0001_0001.txt" exists in the project
+      And the file "archive/20261205-213000/run.json" exists in the project
+      And the project has no chunks and no run manifest
+
+  Rule: Run.Resume
+    A run translates only the chunks that are not there yet; half-written files are removed; the output is written even when nothing was left to translate.
+
+    Scenario: Existing chunks are not translated again
+      Given a book of 5 chunks
+      And the chunks "1", "2" are already translated
+      When the book is translated
+      Then the model was asked for the chunks "3", "4", "5"
+      And the output is written
+
+    Scenario: A half-written chunk is translated again
+      Given a book of 5 chunks
+      And the chunks "1", "2" are already translated
+      And a half-written file for chunk 3
+      When the book is translated
+      Then there is no half-written file for chunk 3
+      And the model was asked for the chunks "3", "4", "5"
+
+    Scenario: A complete book only rebuilds the output
+      Given a book of 5 chunks
+      And the chunks "1", "2", "3", "4", "5" are already translated
+      When the book is translated
+      Then the model was asked 0 times
+      And the output is written
+
+  Rule: Run.TrialLimit
+    A trial translates the first chunks of the book into a folder of its own, per profile.
+
+    Scenario: A trial stops at its limit
+      Given a book of 10 chunks
+      When a trial of 3 chunks is run
+      Then the trial folder holds 3 chunks and no output is written
+      And the run summary is "trial 3/10"
+
+    Scenario: A trial counts the chunks it already has
+      Given a book of 10 chunks
+      And the trial chunks "1", "2" are already translated
+      When a trial of 3 chunks is run
+      Then the model was asked 1 time
+
+    Scenario: A trial run again from scratch works in a folder that cannot be removed
+      Given a book of 10 chunks
+      And the trial chunks "1", "2" are already translated
+      And the trial folder is read-only
+      When the trial of 2 chunks is run again from scratch
+      Then the model was asked for the chunks "1", "2"
+
+    Scenario: Trial progress counts the chunks of the trial, not of the book
+      Given a book of 10 chunks
+      When a trial of 3 chunks is run
+      Then the reported progress is "0/3", "1/3", "2/3", "3/3"
+
+    Scenario: The remaining time follows the words that are left
+      Given a book with chunks of "10", "100" words
+      And every request takes 10 seconds
+      When a trial of 2 chunks is run
+      Then the remaining time after chunk 1 is 100 seconds
+
+  Rule: Run.ScheduledStart
+    A run set for a time of day starts at the next occurrence of that time; the current minute starts now.
+
+    Scenario Outline: The next occurrence is chosen
+      When a start at <at> is scheduled at <now>
+      Then the run starts on <start>
+
+      Examples:
+        | at      | now                | start              |
+        | "23:00" | "2026-12-05 21:30" | "2026-12-05 23:00" |
+        | "23:00" | "2026-12-05 23:30" | "2026-12-06 23:00" |
+        | "23:00" | "2026-12-05 23:00" | "2026-12-05 23:00" |

@@ -41,7 +41,7 @@ Solution layout (all paths relative to the repository root `C:\Git\BookTranslato
 | `src/BookTranslator.Core/BookTranslator.Core.csproj` | create, `net10.0`, `UglyToad.PdfPig` (pinned version) |
 | `src/BookTranslator.Core/Books/{Book,BookReader,Chunker,EpubWriter,MarkdownWriter,LanguageCodes}.cs` | move from root `Model.cs`, `BookReader.cs`, `Chunker.cs`, `EpubWriter.cs`; messages to English |
 | `src/BookTranslator.Core/Projects/*.cs` | create: `TranslationProject`, `ProjectPaths`, `ProjectSlug`, `IProjectStore`, `FileProjectStore` |
-| `src/BookTranslator.Core/Translation/*.cs` | create: `IPromptStrategy`, `ChatTranslatorPrompt` (from `Prompts.cs`), `TranslateGemmaPrompt`, `ILlmClient`, `LlmClient` (from `LlmClient.cs`), `ResponseCleaner`, `RetryPolicy`, `ChunkStore`, `RunFingerprint`, `RunManifest`, `TranslationRun`, `RunScheduler` |
+| `src/BookTranslator.Core/Translation/*.cs` | create: `IPromptStrategy`, `ChatTranslatorPrompt` (from `Prompts.cs`), `ILlmClient`, `LlmClient` (from `LlmClient.cs`), `ResponseCleaner`, `RetryPolicy`, `ChunkStore`, `RunFingerprint`, `RunManifest`, `TranslationRun`, `RunScheduler` |
 | `src/BookTranslator.Core/Engine/*.cs` | create: `ModelProfile`, `IProfileStore`, `BuiltInProfiles`, `ServerArguments`, `EngineStatus`, `ILlamaServerHost`, `LlamaServerHost`, `FailureDiagnosis`, `LlamaReleaseResolver`, `CudaVariantSelector`, `EngineInstaller` |
 | `src/BookTranslator.Core/Downloads/*.cs` | create: `ResumableDownloader`, `HuggingFaceCatalog`, `ModelFileGroup` |
 | `src/BookTranslator.Core/Monitoring/*.cs` | create: `ResourceSnapshot`, `IResourceProbe`, `NvidiaSmiParser` |
@@ -143,7 +143,6 @@ public interface ILlamaServerHost
   | Id | Model | Size | Server | Request |
   |---|---|---|---|---|
   | `qwen36-35b-a3b-q6k` | `unsloth/Qwen3.6-35B-A3B-GGUF` / `Qwen3.6-35B-A3B-UD-Q6_K.gguf` | 29.3 GB | `-ngl 99 --n-cpu-moe 40 -c 16384 --jinja` | T 0.3, thinking off, `ChatTranslator` |
-  | `translategemma-12b-q4km` | `42ailab/TranslateGemma-12B-GGUF` / `translategemma-12b-it-Q4_K_M.gguf` | 7.3 GB | `-ngl 99 -c 8192` | T 0.3, `TranslateGemma` |
 
   Built-in profiles are read-only; "Clone" creates an editable user profile.
 - **`ServerArguments.Build(profile, modelPath, port)`** returns the argument list: `-m <path> -ngl <n>`,
@@ -207,9 +206,9 @@ public interface ILlmClient
 
 - **Prompt strategies.** `ChatTranslatorPrompt` is the current `Prompts.cs` (system + user message,
   Hungarian dialogue and tegezés/magázás rules when the target is Hungarian, glossary in the system
-  message). `TranslateGemmaPrompt` sends a single user message (Gemma 3 has no system role): a plain
-  instruction "Translate the following text from {From} into {To}. Output only the translation.", the
-  glossary as "Use these translations: …", the previous passage marked as context, then the text.
+  message). There is one strategy; `IPromptStrategy` stays the place where another model family is added.
+  **Change (2026-12-05, user decision):** the TranslateGemma profile and its prompt strategy were removed.
+  Its chat template translates the whole user message, instructions included, and the user does not need it.
 - **`LlmClient`**: the current class with `CancellationToken` everywhere, `IHttpClientFactory`, and
   `TokensPerSecond` read from llama-server's `timings.predicted_per_second` when present.
 - **`ResponseCleaner`**: strips `<think>…</think>`, trims, splits into paragraphs on blank lines
@@ -300,8 +299,6 @@ public interface ILlmClient
   instead of guessing.
 - **Model output drift.** The model may merge or split paragraphs. A paragraph-count mismatch is a
   warning on the chunk (shown in Review), not a failure.
-- **TranslateGemma prompt format.** The model card describes a plain-instruction chat form; glossary
-  adherence is untested. The trial run comparison is the acceptance check.
 - **Blazor circuit lifetime.** Long operations never run on the circuit; they run in singletons and the
   pages only observe. A closed tab must not cancel anything.
 - **Concurrency.** `JobService` and `EngineService` serialize state changes with a `SemaphoreSlim`;
@@ -335,7 +332,7 @@ scenarios; it is checked manually in Phase 4 against a checklist.
 | `Translation.ResponseCleanup` | New | `<think>hmm</think>\n\nSzia.` → `Szia.` · `A\n\n\nB` → `A`, `B` · `"   "` → empty-response error | — | `Translation.feature` |
 | `Translation.ParagraphCountCheck` | New | source 3 paragraphs, response 3 → no warning · response 2 → warning `"Paragraph count 2/3"` · response 4 → warning `"Paragraph count 4/3"` | Q4 | `Translation.feature` |
 | `Translation.PreviousContext` | New (existing behaviour) | first chunk → no previous passage · second chunk after `A`, `B`, `C` → previous `B\n\nC` · chunk after one read from disk → its last two paragraphs | — | `Translation.feature` |
-| `Translation.PromptStrategy` | New | `ChatTranslator`, to `Hungarian` → system message contains the en dash dialogue rule · `ChatTranslator`, to `German` → no en dash rule · glossary `Hogwarts = Roxfort` → present in system message · `TranslateGemma` → one `user` message, no `system` message, contains the glossary line | Q1 | `Translation.feature` |
+| `Translation.PromptStrategy` | New | `ChatTranslator`, to `Hungarian` → system message contains the en dash dialogue rule · `ChatTranslator`, to `German` → no en dash rule · glossary `Hogwarts = Roxfort` → present in system message | — | `Translation.feature` |
 | `Translation.Retry` | New | fail, fail, succeed → result, 2 retries, 20 s waited · fail ×3 → job error with the last message · cancelled during the call → no retry, cancelled | — | `Translation.feature` |
 | `Run.Resume` | New | 5 chunks, files for 1–2 exist → LLM called for 3–5 only · `0001_0003.txt.tmp` exists → deleted, chunk 3 translated · all 5 exist → no LLM call, output written | — | `Run.feature` |
 | `Run.TrialLimit` | New | 10 chunks, limit 3 → 3 files in `trials\<profile>\`, result "trial 3/10" · trial folder has 2, limit 3 → 1 LLM call | — | `Run.feature` |
@@ -355,10 +352,10 @@ scenarios; it is checked manually in Phase 4 against a checklist.
 
 ### Open questions
 
-Decided 2026-12-05: all five recommendations accepted (Q1 send the glossary, Q2 CPU build, Q3 keep the
+Decided 2026-12-05: all five recommendations accepted (Q1 send the glossary, later obsolete; Q2 CPU build, Q3 keep the
 oversized chunk and mark it, Q4 warning only, Q5 archive).
 
-- **Q1 — TranslateGemma and the glossary.** The model was trained on plain translation; whether it
+- **Q1 — TranslateGemma and the glossary.** (Obsolete: the profile was removed on 2026-12-05.) The model was trained on plain translation; whether it
   respects an inline glossary is unknown. Recommendation: send it (rule above), and judge it in the first
   trial-run comparison. If it ignores names, the profile shows "glossary not supported" and the rule
   changes.
@@ -377,7 +374,7 @@ oversized chunk and mark it, Q4 warning only, Q5 archive).
 Tray icon open/exit (with and without a running job); second launch focuses the first; browser closed
 during a run, run continues; app killed in Task Manager, `llama-server` disappears too; sleep does not
 happen during a run (`powercfg /requests` lists the app); full setup on a clean `%LOCALAPPDATA%`;
-a trial run with each built-in profile on a real EPUB.
+a trial run with the built-in profile on a real EPUB.
 
 ## 6. Diagrams
 
@@ -428,9 +425,7 @@ interface IPromptStrategy {
   +Build(request) : IReadOnlyList<ChatMessage>
 }
 class ChatTranslatorPrompt
-class TranslateGemmaPrompt
 IPromptStrategy <|.. ChatTranslatorPrompt
-IPromptStrategy <|.. TranslateGemmaPrompt
 
 interface ILlmClient {
   +IsReadyAsync(ct) : Task<bool>

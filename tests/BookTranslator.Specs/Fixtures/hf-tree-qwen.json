@@ -1,0 +1,62 @@
+[
+  {
+    "type": "directory",
+    "oid": "b74cd7d48c1e3a0c1660da30d665fe00ced766ea",
+    "size": 0,
+    "path": "BF16"
+  },
+  {
+    "type": "file",
+    "oid": "7577f84ffbd5d4757b8ba88bc963b33b3741ebcb",
+    "size": 49913715424,
+    "lfs": {
+      "oid": "783c22885003ac7607020cd9c318db7232a0cc206fa7b8dc064fa262e28d4db7",
+      "size": 49913715424,
+      "pointerSize": 136
+    },
+    "xetHash": "8db4fc16911bd95b6d598d28dbadaa13b78ba2d8c5e2600ab71f8b780fbcb8fb",
+    "path": "BF16/Qwen3.6-35B-A3B-BF16-00001-of-00002.gguf"
+  },
+  {
+    "type": "file",
+    "oid": "2f8c14c6f6bec4081597182221a0004fccf19774",
+    "size": 19462922752,
+    "lfs": {
+      "oid": "a5e66b67d4f2cdfc0cb9e399fc7d569576521d76cb69f186bdaff2b577457d66",
+      "size": 19462922752,
+      "pointerSize": 136
+    },
+    "xetHash": "3b6b9a67c95ea069fea9dc0c8f0a959645e71a821839b42606832d8d8ec97cb6",
+    "path": "BF16/Qwen3.6-35B-A3B-BF16-00002-of-00002.gguf"
+  },
+  {
+    "type": "file",
+    "oid": "6ed55f35d114a3240d4c94527824518216bd0507",
+    "size": 29308320736,
+    "lfs": {
+      "oid": "4fe53b148b46f9b88830e2a3055c5b15c3a4d1e3ddc9a1384a108d8b9d59f043",
+      "size": 29308320736,
+      "pointerSize": 136
+    },
+    "xetHash": "a8fc264cc214f4dc2229efeacf9c793deaba20fcaf79f49520a23810eeac335b",
+    "path": "Qwen3.6-35B-A3B-UD-Q6_K.gguf"
+  },
+  {
+    "type": "file",
+    "oid": "166561e1610007d94f1be22dda1b7008a0fbc653",
+    "size": 66568,
+    "path": "README.md"
+  },
+  {
+    "type": "file",
+    "oid": "feb88525672670439196d09a7cf5ea07f350d7de",
+    "size": 899283680,
+    "lfs": {
+      "oid": "8971ee4f331ff0a4c609374f32984b3d4e6dc086c0aa35f1d637fad1829e887f",
+      "size": 899283680,
+      "pointerSize": 134
+    },
+    "xetHash": "e377b7f73cf58c80326fe27c1df71be3ab89c19bc5717b0be474b41a6bf4b76a",
+    "path": "mmproj-F16.gguf"
+  }
+]
