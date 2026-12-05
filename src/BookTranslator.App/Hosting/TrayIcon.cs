@@ -37,6 +37,18 @@ public sealed class TrayIcon : IDisposable
         _invoker = invoker;
         _context = new ApplicationContext();
 
+        using var menu = new ContextMenuStrip();
+        using var icon = new NotifyIcon
+        {
+            Icon = System.Drawing.SystemIcons.Application,
+            Text = "BookTranslator",
+            ContextMenuStrip = menu,
+            Visible = true,
+        };
+        menu.Items.Add("Open", null, (_, _) => Open());
+        menu.Items.Add("Exit", null, (_, _) => Exit());
+        icon.DoubleClick += (_, _) => Open();
+
         void Open()
         {
             try { Shell.Open(url); }
@@ -49,21 +61,15 @@ public sealed class TrayIcon : IDisposable
                     "A translation job is running. Stop it and exit?", "BookTranslator",
                     MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes)
                 return;
+            // Shutting down takes a while: an icon that stays would offer to open a server that no longer answers.
+            icon.Visible = false;
             try { await exit(); }
-            catch (Exception ex) { logger.LogError(ex, "Exit failed."); }
+            catch (Exception ex)
+            {
+                logger.LogError(ex, "Exit failed.");
+                icon.Visible = true;
+            }
         }
-
-        using var menu = new ContextMenuStrip();
-        menu.Items.Add("Open", null, (_, _) => Open());
-        menu.Items.Add("Exit", null, (_, _) => Exit());
-        using var icon = new NotifyIcon
-        {
-            Icon = System.Drawing.SystemIcons.Application,
-            Text = "BookTranslator",
-            ContextMenuStrip = menu,
-            Visible = true,
-        };
-        icon.DoubleClick += (_, _) => Open();
 
         _ready.Set();
         Application.Run(_context);
