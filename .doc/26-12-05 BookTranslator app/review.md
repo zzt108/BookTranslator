@@ -6,7 +6,7 @@ are referred to as F1–F12.
 
 # Round 4 — follow-ups (`todo.md` section I, tasks 61–65)
 
-Reviewed: `git diff 074d7dc 514f518` (commit "fix: address the third review round findings"; code and tests:
+Reviewed: `git diff c47268a 779aa78` (commit "fix: address the third review round findings"; code and tests:
 `LlamaServerHost.cs`, `Engine.feature`, `Translation.feature`, `HealthSteps.cs`,
 `BookArgumentTransformations.cs`) against `spec.md` as updated in tasks 61–62 (C1, C2 approved by the user).
 Date: 2026-12-06.
@@ -144,7 +144,7 @@ endif
 
 # Round 3 — follow-ups (`todo.md` section H, tasks 53–60)
 
-Reviewed: `git diff 4c85c86 074d7dc` (commit "fix: address the second review round findings", 16 files,
+Reviewed: `git diff 5cea0f0 c47268a` (commit "fix: address the second review round findings", 16 files,
 +295 / −89) against `spec.md` as updated in task 60 (B1–B4 approved by the user). Date: 2026-12-06.
 
 ## R3.1 Summary & verdict
