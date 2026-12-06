@@ -1,0 +1,19 @@
+@inherits LiveComponent
+@inject EngineService Engine
+@inject IProfileStore Profiles
+
+<p>
+    Engine: <strong class="state-@Engine.Status.State">@Engine.Status.State</strong>
+    @if (Engine.Status.ProfileId is { } id)
+    {
+        <span> — @(Profiles.Get(id)?.Name ?? id)</span>
+    }
+</p>
+@if (Engine.Status.Failure is { } failure)
+{
+    <p class="error">@failure.Message @failure.Suggestion</p>
+}
+
+@code {
+    protected override void OnInitialized() => Watch(Engine.Changes);
+}

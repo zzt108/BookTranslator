@@ -1,120 +1,131 @@
-# BookTranslator – könyvfordítás a saját gépeden
+# BookTranslator
 
-## Mi micsoda (ELI5)
+A Windows tray app that translates EPUB and PDF books with a language model running on your own computer.
+It installs and runs [llama.cpp](https://github.com/ggml-org/llama.cpp)'s `llama-server`, and you use it in the
+browser. The book text is not sent to a translation service.
 
-| Darab | Hasonlat | Mit csinál |
-|---|---|---|
-| **Modell** (`.gguf` fájl) | a film | maga a „fordító agy”, egy kb. 7–30 GB-os fájl |
-| **llama.cpp / llama-server** | a VLC lejátszó | betölti a modellt, és csinál belőle egy helyi „ChatGPT”-t a `http://localhost:8080` címen. Internet nem kell hozzá, semmi nem megy ki a gépről |
-| **BookTranslator.exe** (ez a program) | a gyakornok | szétszedi a könyvet kb. 800 szavas darabokra, egyenként odaviszi a fordítónak, és a végén összefűzi EPUB-ba |
+## Requirements
 
-**Miért darabonként?** Egy hosszú szöveg végére a modell elfelejti az elejét, és ha hajnali 3-kor elszáll valami, nem akarod elölről kezdeni. A program minden darabhoz odaadja a **szójegyzéket** (nevek) és az **előző bekezdés fordítását**, így a hangnem és a nevek nem ugrálnak.
+- Windows 11 x64.
+- .NET 10 SDK to build it (there is no installer).
+- Disk space for the engine and the model: the built-in model alone is 29.3 GB.
+- An NVIDIA GPU is used when there is one; otherwise the CPU build of llama.cpp is installed (much slower).
 
----
+The reference machine has an RTX 4070 Laptop GPU (8 GB VRAM) and 64 GB RAM. There the built-in profile
+translated at about 27 tokens per second.
 
-## 1. Telepítés (egyszer)
-
-PowerShellben:
-
-```powershell
-winget install llama.cpp
-```
-
-Utána **nyiss új PowerShell ablakot** (a PATH csak így frissül). .NET 8 SDK is kell: `dotnet --version`. Ha nincs: `winget install Microsoft.DotNet.SDK.8`.
-
-## 2. A modell elindítása (1. ablak – ez végig nyitva marad)
-
-**A) Qwen3.6-35B-A3B** (ezzel kezdd; ez a biztos befutó):
+## Build and start
 
 ```powershell
-llama-server -hf unsloth/Qwen3.6-35B-A3B-GGUF:Q6_K -ngl 99 --n-cpu-moe 40 -c 16384 --jinja
+dotnet build BookTranslator.slnx
 ```
 
-Az első indításkor kb. 29 GB-ot tölt le, ez időbe telik. Akkor kész, amikor ezt írja ki: `server is listening on http://127.0.0.1:8080`.
-**Próba:** nyisd meg böngészőben a `http://localhost:8080` címet. Van ott egy chat felület; írj neki valamit magyarul.
+Then start `src\BookTranslator.App\bin\Debug\net10.0-windows\BookTranslator.exe`.
 
-> **Mi az a `--n-cpu-moe 40`?** A modell egy 40 emeletes ház. Ennyi emelet „nehéz bútorát” (az expert rétegeket) a RAM-ba (pincébe) teszi, mert a 8 GB-os videokártyába nem fér be minden.
-> Ha a 40-nel megy, próbáld meg 30-cal, aztán 25-tel: így több marad a gyors GPU-n, és gyorsabb lesz.
-> Ha hibával leáll (out of memory), lépj vissza egy fokot. Feladatkezelő → Teljesítmény → GPU → „Dedikált GPU-memória”: ott látod, mennyire van tele.
+The app shows an icon in the notification area and opens `http://127.0.0.1:5170` in the browser. It listens on
+the loopback address only.
 
-**B) TranslateGemma 12B** (kifejezetten fordítónak tanították, és teljesen elfér a GPU-n, ezért gyors):
+- Closing the browser tab stops nothing. `Open` in the tray menu (or a double-click) brings the page back.
+- `Exit` in the tray menu stops the job, the engine and the app; it asks first when a job is running. The
+  icon disappears at once, the processes may need a few more seconds.
+- Starting the app a second time opens the page of the running one.
 
-```powershell
-llama-server -hf 42ailab/TranslateGemma-12B-GGUF:Q4_K_M -ngl 99 -c 8192
-```
+## First start: Setup
 
-> Ezzel a programmal **nem teszteltem**. A TranslateGemma a model card szerint saját prompt formátumot szeret. Ha furcsa a kimenete (kommentál, angolul válaszol), maradj a Qwennél.
+1. **Engine.** `Check the latest build`, then `Install`. The app picks the CUDA variant that fits your graphics
+   driver and says why. `Go back to build ...` returns to the previously installed one. You can use your own
+   `llama-server.exe` instead, and the page shows the same installation as PowerShell commands.
+2. **Model.** Choose a profile and `Download model`; an interrupted download continues. An existing `.gguf`
+   file can be used instead.
+3. **Test.** `Start the engine`, wait for `Ready`, then translate the test sentence.
 
-Egyszerre csak egy modell fusson (mindkettő a 8080-as portot használja).
+`Start with Windows` and `Open the browser at start` are on the same page.
 
-## 3. A program lefordítása (egyszer)
+## Profiles
 
-A projekt mappájában (2. ablak):
+A profile is a model with its server and request settings. The built-in one is Qwen3.6-35B-A3B
+(`Qwen3.6-35B-A3B-UD-Q6_K.gguf`). It cannot be edited: `Clone` it and change the copy, for example another file
+of a Hugging Face repository, a local `.gguf` file, or `--n-cpu-moe` (raise it when the GPU runs out of memory).
 
-```powershell
-dotnet publish -c Release -r win-x64 --self-contained false -o C:\Tools\BookTranslator
-```
+## A book, from upload to EPUB
 
-Ezután a `C:\Tools\BookTranslator\BookTranslator.exe` a program. (Vagy fejlesztés közben: `dotnet run -- <kapcsolók>`.)
+On the `Projects` page upload an EPUB or PDF. The file is copied into a new project; the original is not
+changed. Then go through the project's tabs from left to right.
 
-## 4. Használat – mindig ebben a sorrendben
+1. **Source.** Set the languages and `Save`. Check the extracted text, especially for a PDF: a PDF has no real
+   paragraphs, so they are guessed. A chunk is the piece of text sent to the model in one request.
+2. **Glossary** (optional). One `Source = Target` pair per line, for names and recurring terms.
+3. **Trial.** Translates the first chunks to judge the quality. `Run trial` continues where it stopped;
+   `Re-run from scratch` deletes this profile's trial first, use it after changing the glossary.
+4. **Run.** Translates the whole book, `Start now` or at a clock time. Finished chunks are saved, so a
+   cancelled or interrupted run continues where it was. `Cancel` therefore works as a pause.
+5. **Review** (optional). Source and translation side by side, chunk by chunk. Edit and `Save`, or
+   `Translate again`. Chunks with a different number of paragraphs are flagged.
+6. **Output.** The EPUB and a Markdown file, written at the end of a run. `Rebuild from the chunks` writes them
+   again after corrections, or for an unfinished run.
 
-**a) Száraz futás:** csak beolvas, nem fordít. Kiírja, hány darab lesz, és a mappába teszi a `forras.md` fájlt. **Nézd meg**, hogy jól olvasta-e be a szöveget (PDF-nél ez különösen fontos).
+If the languages, the chunk size, the glossary or the model settings change after a run started, the Run tab
+lists the differences. Either restore the previous settings, or reset the run: the old chunks move to the
+project's `archive` folder.
 
-```powershell
-C:\Tools\BookTranslator\BookTranslator.exe "C:\Konyvek\konyv.epub" --dry-run
-```
+Languages: Czech, Danish, Dutch, English, French, German, Hungarian, Italian, Polish, Portuguese, Romanian,
+Slovak, Spanish. Only a few have been tried with the model; judge yours with a trial.
 
-**b) Szójegyzék:** másold le a `glossary.example.txt` fájlt `glossary.txt` néven, és írd bele a főbb neveket és kifejezéseket (`Eredeti = Magyar`, soronként).
+## Overnight runs
 
-**c) Próbafordítás:** csak az első 3 darab, ami pár perc. Olvasd el az eredményt (`konyv.hu.md`).
+Schedule the run on the Run tab and leave the app running. The computer is kept awake while a job waits or
+runs. Closing a laptop lid can still suspend it, depending on the Windows power settings. One job runs at a
+time.
 
-```powershell
-BookTranslator.exe "C:\Konyvek\konyv.epub" --glossary glossary.txt --limit 3
-```
+## Monitoring
 
-Ha két modellt hasonlítanál össze, adj nekik külön mappát: `--out C:\Konyvek\proba_qwen` és `--out C:\Konyvek\proba_gemma`.
+The `Dashboard` shows the engine state, VRAM, GPU and RAM use, the running job with its speed and remaining
+time, the result of the last job, and unfinished runs that can be resumed. `Logs` shows the `llama-server` and
+app logs.
 
-**d) Éles futás:** ugyanaz `--limit` nélkül. Elindítod, és mehetsz aludni.
+## Where the data is
 
-```powershell
-BookTranslator.exe "C:\Konyvek\konyv.epub" --glossary glossary.txt
-```
-
-A program kiírja, hol tart, milyen gyors (token/s), és nagyjából mennyi van még hátra.
-
-**Megszakítás:** Ctrl+C. Ugyanazzal a paranccsal újraindítva **onnan folytatja**, ahol abbahagyta, mert minden kész darab külön fájlba kerül a `darabok` mappában.
-⚠️ Ha menet közben **modellt vagy szójegyzéket cserélsz**, használj új `--out` mappát. Különben a könyv eleje az egyik, a vége a másik beállítással készül.
-
-## 5. Eredmény
-
-A könyv melletti `<konyvnev>_forditas` mappában:
-- `konyv.hu.epub`: e-bookként olvasható (Calibre, Kobo, Apple Books, Send to Kindle)
-- `konyv.hu.md`: sima szöveg átnézéshez
-- `forras.md`: amit a program kinyert az eredetiből
-- `darabok\`: a fordított darabok egyenként. Ezeket kézzel is javíthatod: utána futtasd újra ugyanazt a parancsot, és a program fordítás nélkül, a javított darabokból rakja össze újra az EPUB-ot (ehhez a llama-servernek sem kell futnia). Ha egy darabot újra akarsz fordíttatni, töröld a fájlját.
-
-## Gyakori bajok
-
-| Tünet | Ok / megoldás |
+| Location | Content |
 |---|---|
-| „Nem érem el a modellt” | Nem fut a llama-server az 1. ablakban, vagy még tölt |
-| Éjjel megállt | **Windows alvó mód!** Fordítás idejére: Beállítások → Energiaellátás → Alvás: Soha. Legyen töltőn, PredatorSense-ben Performance mód |
-| Out of memory a llama-servernél | Növeld a `--n-cpu-moe` értékét, vagy csökkentsd a `-c` értékét |
-| PDF-nél üres a `forras.md` | Szkennelt PDF (kép, nem szöveg). Ehhez OCR kell, ez a program nem tud OCR-t |
-| PDF-nél fejléc vagy élőfej ismétlődik a szövegben | A PDF-nek ilyen a természete. Ha van EPUB-od, inkább azt használd |
-| Fura, szó szerinti mondatok | Ez a modell korlátja. Próbáld a másik modellt, vagy a Qwen nagyobb kvantálását (Q8_0) |
+| `%LOCALAPPDATA%\BookTranslator\settings.json` | ports, engine build, projects root; restart after editing |
+| `%LOCALAPPDATA%\BookTranslator\engine\` | installed llama.cpp builds |
+| `%LOCALAPPDATA%\BookTranslator\models\` | downloaded models |
+| `%LOCALAPPDATA%\BookTranslator\profiles\` | your own profiles |
+| `%LOCALAPPDATA%\BookTranslator\logs\` | app and `llama-server` logs |
+| `Documents\BookTranslator\<project>\` | one folder per book: source, glossary, chunks, trials, output |
 
-## Az összes kapcsoló
+Setting the environment variable `BOOKTRANSLATOR_DATA` moves everything under `%LOCALAPPDATA%\BookTranslator`
+to another folder.
 
+## Troubleshooting
+
+- **The app port is in use.** Change `appPort` in `settings.json`.
+- **The engine port is in use.** Another `llama-server` is probably running. Stop it, or change `enginePort`.
+- **Out of memory.** Follow the suggestion shown with the error: usually a higher `--n-cpu-moe` or a smaller
+  context size, in a cloned profile.
+- **The engine does not start.** Look at `Logs`.
+- **The setup does not see files that were downloaded earlier.** If the app was started from inside a packaged
+  (Microsoft Store style) application, Windows may have redirected what it wrote under `%LOCALAPPDATA%` into
+  that application's own folder under `%LOCALAPPDATA%\Packages\`. Start the app from Explorer.
+
+## Limitations
+
+- A project cannot be deleted in the app: delete its folder while none of its jobs is running or scheduled.
+- Headings, images, formatting and the source's table of contents are not kept. The table of contents of the
+  output lists the beginning of each chapter.
+- The output carries the title stored in the source book, not the project's title.
+- Scanned PDFs are not supported (no OCR).
+
+Ideas and open issues are collected in [.doc/plans-issues.md](.doc/plans-issues.md).
+
+## Development
+
+```powershell
+dotnet test BookTranslator.slnx
 ```
---dry-run            csak beolvas, nem fordít
---limit N            csak az első N darab
---glossary FILE      szójegyzék
---out MAPPA          kimeneti mappa
---words N            darabméret szavakban (alap: 800)
---from / --to        nyelvek angolul (alap: English → Hungarian)
---endpoint URL       alap: http://localhost:8080
---temperature X      alap: 0.3 (lejjebb: szolgaibb, feljebb: szabadabb)
---pdf-pages N        PDF-nél ennyi oldal = egy fejezet (alap: 15)
-```
+
+| Folder | Content |
+|---|---|
+| `src/BookTranslator.Core` | all logic, no Windows or UI dependency |
+| `src/BookTranslator.App` | host, tray icon, Windows implementations, Blazor pages |
+| `tests/BookTranslator.Specs` | Reqnroll scenarios; the rules are listed in [.doc/rules-overview.md](.doc/rules-overview.md) |

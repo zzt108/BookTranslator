@@ -1,0 +1,68 @@
+@inherits LiveComponent
+@inject JobService Jobs
+
+@if (Jobs.Current is { } job)
+{
+    <div class="card">
+        <strong>@job.Kind job: <a title="Open this project" href="projects/@job.Slug">@job.Title</a></strong>
+        <div>
+            @job.Phase
+            @if (job.Phase == JobPhase.Waiting && job.StartAt is { } at)
+            {
+                <span> until @at.ToString("ddd HH:mm") (sleep is blocked)</span>
+            }
+        </div>
+        @if (job.Progress is { } p)
+        {
+            <progress value="@p.Completed" max="@p.Total"></progress>
+            <div>
+                @p.Completed / @p.Total chunks@(p.Chunk.Length > 0 ? $" (last {p.Chunk})" : "") ·
+                @(p.TokensPerSecond is double speed ? $"{speed:F1} token/s" : "– token/s") ·
+                ETA @Eta(p.Remaining) ·
+                @p.Retries retries
+            </div>
+        }
+        <button title="Stops the job. Finished chunks are kept; only the chunk in progress is lost." @onclick="Jobs.Cancel" disabled="@(job.Phase == JobPhase.Cancelling)">Cancel</button>
+        @if (job.Kind == JobKind.Full)
+        {
+            <p>Cancel works as a pause: finished chunks are kept, and "Start now" on the Run tab continues after them.</p>
+        }
+        else if (job.Kind == JobKind.Trial)
+        {
+            <p>Only the trial chunks are translated. After a Cancel, "Run trial" continues; "Re-run from scratch" starts over.</p>
+        }
+    </div>
+}
+
+@if (ShowLast && Jobs.LastOutcome is { } last)
+{
+    <div class="card">
+        <strong>Last job: <a title="Open this project" href="projects/@last.Slug">@last.Title</a> (@last.Kind)</strong>
+        <div class="@(last.Succeeded ? "" : "error")">@last.Message</div>
+        <div>
+            Finished @last.Finished.ToString("g") after @last.Duration.ToString(@"h\:mm\:ss")
+            @if (last.Result is { } result)
+            {
+                <span>
+                    · @result.Translated translated · @result.Retries retries ·
+                    @(result.AverageTokensPerSecond is double speed ? $"{speed:F1} token/s" : "– token/s") ·
+                    @result.Warnings.Count warnings
+                </span>
+            }
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter] public bool ShowLast { get; set; }
+
+    protected override void OnInitialized() => Watch(Jobs.Changes);
+
+    private static string Eta(TimeSpan? remaining) => remaining switch
+    {
+        null => "known after the first chunk",
+        { TotalMinutes: < 1 } => "less than 1 min",
+        { TotalHours: < 1 } left => $"{left.Minutes} min",
+        { } left => $"{(int)left.TotalHours} h {left.Minutes} min",
+    };
+}
