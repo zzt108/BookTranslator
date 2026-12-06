@@ -2,7 +2,7 @@
 
 Generated from the feature files. Do not edit by hand: run the tests with UPDATE_RULES_OVERVIEW=1 to regenerate.
 
-✅ 37 · ◐ 1 · ❌ 0 · ⛔ 0 · 🐞 0
+✅ 38 · ◐ 1 · ❌ 0 · ⛔ 0 · 🐞 0
 
 ## Chunking
 
@@ -53,6 +53,7 @@ Generated from the feature files. Do not edit by hand: run the tests with UPDATE
 | Output.Epub | The result is a valid EPUB 3: mimetype first and uncompressed, text escaped, one spine item and one table of contents entry per chapter. | ✅ | 3 | 3 |  | Output.feature |
 | Output.LanguageCode | The EPUB carries the ISO 639-1 code of the target language, or "und" for a language the app does not know. | ✅ | 2 | 4 |  | Output.feature |
 | Output.FileName | The output files are named <language code> - <translated title> (<original title>); the part in brackets is left out when there is no translated title or it equals the original, characters a file name cannot hold are removed, and a name longer than 150 characters loses the bracketed part first. | ✅ | 4 | 10 |  | Output.feature |
+| Output.PathLength | The full path of every file the output is written to, its temporary file included, stays within 240 characters: in a long output folder the name is shortened the same way as a name over 150 characters, but not below 30 characters; when even that does not fit, the files are still written and a warning says the folder is too long. | ✅ | 6 | 8 |  | Output.feature |
 | Output.Metadata | The EPUB's title, and the Markdown heading, is the translated title, or the original title when there is none; the EPUB lists the source book's authors. | ✅ | 8 | 9 |  | Output.feature |
 | Output.Cleanup | After the output is written, only the EPUB and Markdown just written remain in the output folder; a file that cannot be deleted is left for the next rebuild, and other kinds of files are not touched. | ✅ | 5 | 5 |  | Output.feature |
 

@@ -115,6 +115,12 @@ Spec: `spec.md` (this folder). Branch: `feature/output-name`. Rules: `Output.Fil
   EPUB to Calibre (title, author, language shown, sits next to the original under the same author) and open it in
   FBReader.
   **Verification:** the user confirms each point; findings go to `review.md` in Phase 4.
+  **Progress (2026-12-06):** confirmed by the user: the Qwen trial proposes a title; the EPUB in Calibre (title,
+  author, language) and FBReader. Still open: edit the title and rebuild (old files gone) in the user's own app
+  (checked by Claude in an isolated instance in task 8, not yet by the user). Found: a
+  long output path (264 > 260) makes Windows hand Calibre an 8.3 alias, which Calibre refuses; logged in
+  `.doc/plans-issues.md` ("Output EPUB cannot be opened in Calibre ...") for a separate `bug/output-name-path-length`
+  branch. Findings in `review.md`, "Task 10 manual check".
 
 ## Follow-ups from `review.md` and `test-quality.md` (Phase 2, 2026-12-06)
 

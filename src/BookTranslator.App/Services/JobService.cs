@@ -230,6 +230,8 @@ public sealed class JobService : BackgroundService
                 if (result.Output is { NotDeleted.Count: > 0 } output)
                     _logger.LogWarning("{Project}: old output files could not be deleted and stay for the next rebuild: {Files}",
                         job.Slug, string.Join(", ", output.NotDeleted));
+                if (result.Output?.PathNote is { } pathNote)
+                    _logger.LogWarning("{Project}: {Note}", job.Slug, pathNote);
                 return ($"Done: {result.Summary}.", result);
             }
             catch (Exception ex) when (wasReady && attempt == 1 && !ct.IsCancellationRequested
