@@ -49,7 +49,7 @@ public sealed class EngineService : IDisposable
 
     public bool IsRunning => Status.State is EngineState.Starting or EngineState.Loading or EngineState.Ready;
 
-    public bool IsReadyWith(string profileId) => Status is { State: EngineState.Ready } s && s.ProfileId == profileId;
+    public bool IsReadyWith(ModelProfile profile) => _host.IsReadyWith(profile);
 
     public string ModelPath(ModelProfile profile) => ModelPaths.Resolve(profile.Model, _paths.Models);
 

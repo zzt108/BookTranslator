@@ -13,6 +13,7 @@ public sealed class DownloadSteps(TempFolder temp)
 {
     private byte[] _content = [];
     private bool _ranges = true;
+    private bool _rangeNotSatisfiable;
     private int? _sends;
     private string? _sha;
     private StubHttp? _http;
@@ -32,6 +33,9 @@ public sealed class DownloadSteps(TempFolder temp)
 
     [Given("the server ignores range requests")]
     public void GivenNoRanges() => _ranges = false;
+
+    [Given("the server answers 416 to a range request")]
+    public void GivenRangeNotSatisfiable() => _rangeNotSatisfiable = true;
 
     [Given("the server sends only {int} bytes")]
     public void GivenShort(int length) => _sends = length;
@@ -68,6 +72,8 @@ public sealed class DownloadSteps(TempFolder temp)
     {
         _http = new StubHttp(request =>
         {
+            if (_rangeNotSatisfiable && request.Headers.Range is not null)
+                return new HttpResponseMessage(HttpStatusCode.RequestedRangeNotSatisfiable);
             var from = _ranges ? (int?)request.Headers.Range?.Ranges.Single().From : null;
             var body = _content[(from ?? 0)..(_sends ?? _content.Length)];
             var response = new HttpResponseMessage(from is null ? HttpStatusCode.OK : HttpStatusCode.PartialContent)

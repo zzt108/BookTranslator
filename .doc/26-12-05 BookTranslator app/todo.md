@@ -496,7 +496,7 @@ The user owns rule wording and the spec §5 examples.
 
 ### H1. Engine
 
-- [ ] **53. A stop does not hit a later start (N1).** Needs B1. In `LlamaServerHost.StopAsync` drop the second
+- [x] **53. A stop does not hit a later start (N1).** Needs B1. In `LlamaServerHost.StopAsync` drop the second
   `StopCoreAsync` under `_lifecycle` (and the wait for it); the outer kill plus the `_stopRequests` check in
   `Launch` already end every start asked before the stop. If a case turns up that still needs the second stop,
   keep it but let it stop only a session whose start was asked before the stop (`stopsBefore` on `Session`).
@@ -506,7 +506,15 @@ The user owns rule wording and the spec §5 examples.
   **Verification:** `--filter "Description=Engine"` green; break checks: restore the second stop → the first
   scenario goes red; remove the `_stopRequests` check from `Launch` → the second goes red.
 
-- [ ] **54. Refused extra arguments are found when the profile is saved (N2).** Needs B2. Public
+  **Done (2026-12-06):** the second stop is gone. A case turned up the plan did not name: the old session's
+  `EndAsync` published `Stopped` over the newer session, so it now publishes only when no newer session exists.
+  New step phrases (no existing one expresses the order of a stop and a start): `the first server process exits
+  late`, `the engine is stopped while a second start waits`, `the engine is stopped and started again before the
+  old server has exited`. Break checks: both red as planned, one scenario each. Engine: 29 green.
+  Seen, not fixed (older than this task): a stop that lands while `launcher.Start` runs finds no process to
+  kill, and the process started right after is left running.
+
+- [x] **54. Refused extra arguments are found when the profile is saved (N2).** Needs B2. Public
   `ServerArguments.RefusedArgument(string? extraArgs)` (returns the first `--host` / `--port` argument or
   null), used by `Build` and by the Profiles form, which refuses to save and names the argument. In
   `LlamaServerHost.Launch` a refused argument fails before the process starts, with the suggestion
@@ -515,13 +523,23 @@ The user owns rule wording and the spec §5 examples.
   **Verification:** `--filter "Description=Engine"` green; break check: drop the suggestion → red; manual:
   Profiles page, extra arguments `--port 9000` → save refused with the argument named.
 
-- [ ] **55. The server log after a stop (N5).** Needs B3. New rule `Engine.ServerLog` in `Engine.feature`:
+  **Done (2026-12-06):** as planned; `ServerArguments.Refusal` gives the one message used by both places.
+  New step phrases: `the profile of the started engine has the extra arguments {}` (the existing phrase sets up
+  the argument builder, not the host's profile) and `the failure suggests {}` (the existing suggestion step
+  belongs to the log diagnosis). Break check red. Checked by hand on a scratch data folder: saving a clone with
+  `--port 9000` is refused, the argument is named, the stored profile is unchanged. Engine: 30 green.
+
+- [x] **55. The server log after a stop (N5).** Needs B3. New rule `Engine.ServerLog` in `Engine.feature`:
   "Output lines go to the log view and to the day's file" and "A line after the stop writes nothing". The fake
   launcher keeps its `onOutput` callback so a step can emit lines.
   **Verification:** `--filter "Description=Engine"` green, `Engine.ServerLog` ✅ in the overview; break check:
   remove the `Session.Ended` check from `Log` → red.
 
-- [ ] **56. The job phase follows a restart for an edited profile (N7).** `ILlamaServerHost` (via
+  **Done (2026-12-06):** rule `Engine.ServerLog` with the two scenarios. New step phrases: `the server writes the line {}`,
+  `the log view ends with {}`, `the day's log file ends with {}`, `the engine is stopped` (nothing emitted
+  output or read the log before). Break check red. Overview regenerated; 138 green.
+
+- [x] **56. The job phase follows a restart for an edited profile (N7).** `ILlamaServerHost` (via
   `EngineService`) answers `IsReadyWith(ModelProfile)` with the full profile comparison that is private in the
   host today (`IsSameProfile`); `JobService.EnsureEngineAsync` uses it to set `StartingEngine`. App code, no
   scenario.
@@ -529,30 +547,47 @@ The user owns rule wording and the spec §5 examples.
   scheduled two minutes ahead, change `-c` of the ready profile → when the start time comes the job card shows
   "Starting engine" during the restart.
 
+  **Done (2026-12-06):** `ILlamaServerHost.IsReadyWith(ModelProfile)`, used by `StartAsync` itself too; `EngineService.IsReadyWith`
+  now takes the profile. Build clean, 138 green. Checked by hand (scratch data folder, stand-in server loading
+  for 25 s): job scheduled, `-c` of the ready profile changed to 8192, at the start time the engine restarted and
+  the job card showed `StartingEngine`.
+
 ### H2. Tests
 
-- [ ] **57. Open test gaps.** Needs B4. `Models.ResumableDownload` in `Models.feature`: the `416` example.
+- [x] **57. Open test gaps.** Needs B4. `Models.ResumableDownload` in `Models.feature`: the `416` example.
   `Translation.ResponseCleanup` in `Translation.feature`: the CRLF and the unclosed `<think>` examples (the
   outline and the empty-response scenario).
   **Verification:** `--filter "Description=Models"` and `--filter "Description=Translation"` green; break
   checks: treat `416` like any error → red; drop `|\z` from the `<think>` regex → red.
 
-- [ ] **58. An unexpected drift fails with its own message (N3).** `RunSteps`: the steps that read the run
+  **Done (2026-12-06):** the three examples; the blank-response scenario became the outline `A response with nothing to keep is
+  an error`. New step phrase `the server answers 416 to a range request` (the stub had no such mode). A table
+  cell does not unescape `\r`, so `LinesArg` now does. Both break checks red. Models 11 green, Translation 18 green.
+
+- [x] **58. An unexpected drift fails with its own message (N3).** `RunSteps`: the steps that read the run
   result or the model calls go through one accessor that fails with the drift message when the run was
   refused; only `the run is refused because {} changed` reads `_drift`. No step phrase changes.
   **Verification:** `--filter "Description=Run|Description=Translation"` green, same count; break check: add
   `When the temperature changes to 0.5` to "Existing chunks are not translated again" in a scratch edit → the
   failure names `Temperature` (not a `NullReferenceException`); revert.
 
-- [ ] **59. Scenario readability (N6, N8).** `Translation.PreviousContext`: the steps name the chunk a request
+  **Done (2026-12-06):** result and call steps go through `Result` / `Calls`. A refusal that `the run is refused because {} changed`
+  has already checked lets the later `the model was asked 0 times` through (the drift scenario needs it). No step
+  phrase changed. Break check: the failure names `Temperature`; reverted. 39 green (Run + Translation).
+
+- [x] **59. Scenario readability (N6, N8).** `Translation.PreviousContext`: the steps name the chunk a request
   is for (`the request for chunk {int} has …`), replacing `request {int} has …` in all its scenarios (reason
   for the new phrase: the request number hid which chunk was asked; the old phrase is removed, not kept next to
   it). `Models.ModelLocation`: a comment above the outline explains the `\\` table escape; align the table.
   **Verification:** all tests green, same scenario count; overview regenerated, `Meta` green.
 
+  **Done (2026-12-06):** `the request for chunk {int} has …` replaces both old phrases (the request number hid which chunk was
+  asked); the old ones are gone. Comment and aligned table in `Models.ModelLocation`. 141 green, no scenario
+  added by this task; overview regenerated, `Meta` green.
+
 ### H3. Docs
 
-- [ ] **60. Spec and backlog (N4).** Needs B1–B4 answered. In `spec.md`: fix the `Models.ResumableDownload`
+- [x] **60. Spec and backlog (N4).** Needs B1–B4 answered. In `spec.md`: fix the `Models.ResumableDownload`
   and `Models.ModelLocation` rows of the §5 table; add the examples of tasks 34–52 and 53–57 to their rows
   (list in `review.md` N4); §4 Concurrency: the `SemaphoreSlim` is in `LlamaServerHost`, `JobService` runs one
   job through a lock and a one-slot queue; §3.4 `RunScheduler.NextStart(at, now, zone?)` and
@@ -562,3 +597,8 @@ The user owns rule wording and the spec §5 examples.
   time" (performance only, parked).
   **Verification:** `Select-String spec.md -Pattern 'Models.feature \| — \| Models.feature'` finds nothing;
   every rule of the overview is in the §5 table; the spec's PlantUML passes `-checkonly`; build green.
+
+  **Done (2026-12-06):** spec §3.3, §3.4, §4, §5, §6.2 and §6.3 updated; `Engine.ServerLog` row added. The queue in `JobService` is
+  unbounded in type and holds at most one job in practice, and the spec says it that way. The backlog also got the
+  launch / stop race seen in task 53. No broken row left; every rule of the overview is in the §5 table except
+  the template's `Meta` rules; PlantUML `-checkonly` passes; build clean, 141 green.

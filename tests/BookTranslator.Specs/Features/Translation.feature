@@ -11,10 +11,16 @@ Feature: Translation
         | response                      | paragraphs |
         | "<think>hmm</think>\n\nSzia."   | "Szia."    |
         | "A\n\n\nB"                      | "A", "B"   |
+        | "A\r\n\r\nB"                    | "A", "B"   |
 
-    Scenario: A blank response is an error
-      When the model response "   " is cleaned
+    Scenario Outline: A response with nothing to keep is an error
+      When the model response <response> is cleaned
       Then the response is rejected as empty
+
+      Examples:
+        | response   |
+        | "   "      |
+        | "<think>hmm" |
 
     Scenario: A response cut off at the length limit is an error
       Given the model server sends a response that ends with "length"
@@ -82,14 +88,14 @@ Feature: Translation
       Given a book of 2 chunks
       And the first model response is "A\n\nB\n\nC"
       When the book is translated
-      Then request 1 has no previous passage
-      And request 2 has the previous passage "B\n\nC"
+      Then the request for chunk 1 has no previous passage
+      And the request for chunk 2 has the previous passage "B\n\nC"
 
     Scenario: A chunk read from disk provides the context
       Given a book of 2 chunks
       And chunk 1 was translated as "X\n\nY\n\nZ"
       When the book is translated
-      Then request 1 has the previous passage "Y\n\nZ"
+      Then the request for chunk 2 has the previous passage "Y\n\nZ"
 
     Scenario: A chunk translated again gets the previous chunk's end and a new warning
       Given a book of 2 chunks
@@ -98,5 +104,5 @@ Feature: Translation
       And chunk 2 was translated as "old"
       And the first model response is "A\n\nB"
       When chunk 2 is translated again
-      Then request 1 has the previous passage "Y\n\nZ"
+      Then the request for chunk 2 has the previous passage "Y\n\nZ"
       And the run warns "Paragraph count 2/1" for chunk 2

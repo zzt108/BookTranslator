@@ -2,7 +2,7 @@
 
 Generated from the feature files. Do not edit by hand: run the tests with UPDATE_RULES_OVERVIEW=1 to regenerate.
 
-✅ 31 · ◐ 1 · ❌ 0 · ⛔ 0 · 🐞 0
+✅ 32 · ◐ 1 · ❌ 0 · ⛔ 0 · 🐞 0
 
 ## Chunking
 
@@ -19,7 +19,8 @@ Generated from the feature files. Do not edit by hand: run the tests with UPDATE
 | Engine.ReleaseResolution | The installed build is the one the latest stable llama.cpp release names; when it names none, setup says so instead of guessing. | ✅ | 3 | 3 |  | Engine.feature |
 | Engine.CudaVariant | The newest CUDA build that is not newer than the driver is installed; without a fitting one, the CPU build. | ✅ | 1 | 5 |  | Engine.feature |
 | Engine.FailureDiagnosis | When llama-server stops, its log is read for the usual causes, each with a suggestion. | ✅ | 1 | 4 |  | Engine.feature |
-| Engine.HealthStates | The engine is Starting, then Loading while the server says so, then Ready; a server that exits, does not get ready in time or finds its port taken has Failed. A ready engine is restarted only when its profile changed, starts do not overlap, and it is not started while a job runs. | ✅ | 9 | 9 |  | Engine.feature |
+| Engine.ServerLog | The server's output goes to the log view and to one log file a day; a server that has ended writes nothing more. | ✅ | 2 | 2 |  | Engine.feature |
+| Engine.HealthStates | The engine is Starting, then Loading while the server says so, then Ready; a server that exits, does not get ready in time, finds its port taken or is given arguments the app refuses has Failed. A ready engine is restarted only when its profile changed, starts do not overlap, and it is not started while a job runs. A stop ends the starts asked before it, not the ones asked after it. | ✅ | 12 | 12 |  | Engine.feature |
 
 ## Meta
 
@@ -35,7 +36,7 @@ Generated from the feature files. Do not edit by hand: run the tests with UPDATE
 
 | ID | Rule | Status | Scenarios | Cases | Gaps | Feature |
 |---|---|---|---|---|---|---|
-| Models.ResumableDownload | A download resumes where it stopped, starts over when the server cannot resume, and only a file of the right size and checksum is accepted. A download that does not fit on the disk with 10 % to spare is refused before it starts. | ✅ | 5 | 5 |  | Models.feature |
+| Models.ResumableDownload | A download resumes where it stopped, starts over when the server cannot resume, and only a file of the right size and checksum is accepted. A download that does not fit on the disk with 10 % to spare is refused before it starts. | ✅ | 6 | 6 |  | Models.feature |
 | Models.ModelLocation | A downloaded model lives under `models\<repo>\<file>`; a repository or file name that points outside the models folder is refused. | ✅ | 2 | 3 |  | Models.feature |
 | Models.CatalogListing | A repository lists one entry per model variant: projector files and other files are left out, and the parts of a split model are one entry. | ✅ | 2 | 2 |  | Models.feature |
 
@@ -80,7 +81,7 @@ Generated from the feature files. Do not edit by hand: run the tests with UPDATE
 
 | ID | Rule | Status | Scenarios | Cases | Gaps | Feature |
 |---|---|---|---|---|---|---|
-| Translation.ResponseCleanup | Thinking blocks and surrounding space are removed from a response and it is split into paragraphs on blank lines; an empty response is an error. A response cut off at the length limit is an error too. | ✅ | 3 | 4 |  | Translation.feature |
+| Translation.ResponseCleanup | Thinking blocks and surrounding space are removed from a response and it is split into paragraphs on blank lines; an empty response is an error. A response cut off at the length limit is an error too. | ✅ | 3 | 6 |  | Translation.feature |
 | Translation.ParagraphCountCheck | A chunk whose translation has a different number of paragraphs than its source gets a warning; it is not translated again. | ✅ | 1 | 3 |  | Translation.feature |
 | Translation.PromptStrategy | For any target language a chat model gets a system and a user message; the system message carries the glossary and, for a Hungarian target only, also the Hungarian dialogue rules. | ✅ | 2 | 3 |  | Translation.feature |
 | Translation.Retry | A failed request is tried three times, 10 seconds apart; the last error fails the job. A cancelled job is not retried. | ✅ | 3 | 3 |  | Translation.feature |

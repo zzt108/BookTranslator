@@ -17,6 +17,13 @@ Feature: Models
       When the file is downloaded
       Then the downloaded file is complete
 
+    Scenario: A partial file the server cannot continue is fetched again
+      Given a remote file of 1000 bytes
+      And 100 bytes are already downloaded
+      And the server answers 416 to a range request
+      When the file is downloaded
+      Then the downloaded file is complete
+
     Scenario: A short download is kept for the next try
       Given a remote file of 1000 bytes
       And the server sends only 999 bytes
@@ -47,10 +54,11 @@ Feature: Models
       When the model path is resolved for the file <file> of the repository <repo>
       Then the model name is refused
 
+      # A table cell unescapes \\ to one backslash; a step text, as in the scenario above, takes it as written.
       Examples:
-        | file            | repo    |
-        | "..\\..\\x.gguf"  | "a/b"   |
-        | "m.gguf"        | "../.." |
+        | file             | repo    |
+        | "..\\..\\x.gguf" | "a/b"   |
+        | "m.gguf"         | "../.." |
 
   Rule: Models.CatalogListing
     A repository lists one entry per model variant: projector files and other files are left out, and the parts of a split model are one entry.

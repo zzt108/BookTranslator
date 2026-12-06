@@ -13,13 +13,17 @@ public static class ServerArguments
         args.AddRange(["-c", Text(server.ContextSize)]);
         if (server.Jinja) args.Add("--jinja");
         args.AddRange(["--host", "127.0.0.1", "--port", Text(port)]);
-        var extra = Split(server.ExtraArgs).ToList();
-        if (extra.FirstOrDefault(IsBinding) is { } refused)
-            throw new InvalidOperationException(
-                $"The extra argument {refused} is not allowed: the app sets the server's address and port.");
-        args.AddRange(extra);
+        if (RefusedArgument(server.ExtraArgs) is { } refused)
+            throw new InvalidOperationException(Refusal(refused));
+        args.AddRange(Split(server.ExtraArgs));
         return args;
     }
+
+    /// <summary>The first extra argument the app refuses, or null.</summary>
+    public static string? RefusedArgument(string? extraArgs) => Split(extraArgs).FirstOrDefault(IsBinding);
+
+    public static string Refusal(string argument) =>
+        $"The extra argument {argument} is not allowed: the app sets the server's address and port.";
 
     /// <summary>The app owns the binding: the server must stay on the loopback address.</summary>
     private static bool IsBinding(string argument) =>

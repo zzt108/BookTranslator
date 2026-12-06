@@ -82,8 +82,27 @@ Feature: Engine
         | "40"   | "couldn't bind HTTP server socket"  | PortInUse        | "Stop the other llama-server or change the engine port."  |
         | "40"   | "failed to load model"              | ModelFileInvalid | "Download the model again or choose another .gguf file."  |
 
+  Rule: Engine.ServerLog
+    The server's output goes to the log view and to one log file a day; a server that has ended writes nothing more.
+
+    Scenario: Output lines go to the log view and to the day's file
+      Given the health check answers "200"
+      When the engine is started
+      And the server writes the line "model loaded"
+      Then the log view ends with "model loaded"
+      And the day's log file ends with "model loaded"
+
+    Scenario: A line after the stop writes nothing
+      Given the health check answers "200"
+      When the engine is started
+      And the server writes the line "model loaded"
+      And the engine is stopped
+      And the server writes the line "late line"
+      Then the log view ends with "model loaded"
+      And the day's log file ends with "model loaded"
+
   Rule: Engine.HealthStates
-    The engine is Starting, then Loading while the server says so, then Ready; a server that exits, does not get ready in time or finds its port taken has Failed. A ready engine is restarted only when its profile changed, starts do not overlap, and it is not started while a job runs.
+    The engine is Starting, then Loading while the server says so, then Ready; a server that exits, does not get ready in time, finds its port taken or is given arguments the app refuses has Failed. A ready engine is restarted only when its profile changed, starts do not overlap, and it is not started while a job runs. A stop ends the starts asked before it, not the ones asked after it.
 
     Scenario: A server loads and becomes ready
       Given the health check answers "503", "200"
@@ -124,10 +143,31 @@ Feature: Engine
       Then the number of launched servers is 1
       And the engine states were "Starting", "Loading", "Stopping", "Stopped"
 
+    Scenario: A stop while a start waits launches nothing
+      Given the health check answers "503", "200"
+      When the engine is stopped while a second start waits
+      Then the number of launched servers is 1
+      And the engine states were "Starting", "Loading", "Stopping", "Stopped"
+
+    Scenario: A start asked after a stop is not stopped by it
+      Given the health check answers "200", "200"
+      And the first server process exits late
+      When the engine is started
+      And the engine is stopped and started again before the old server has exited
+      Then the number of launched servers is 2
+      And the engine states were "Starting", "Ready", "Stopping", "Starting", "Ready"
+
     Scenario: A taken port fails the start without a process
       Given the engine port is taken
       When the engine is started
       Then the engine failed with PortInUse
+      And the number of launched servers is 0
+
+    Scenario: A profile that moves the server fails the start without a process
+      Given the profile of the started engine has the extra arguments "--port 9000"
+      When the engine is started
+      Then the engine failed with Unknown
+      And the failure suggests "Edit the profile."
       And the number of launched servers is 0
 
     Scenario: A server that is not ready within 10 minutes has failed

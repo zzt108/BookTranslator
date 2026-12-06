@@ -14,21 +14,28 @@ public sealed class HealthSteps(TempFolder temp)
     private sealed class FakeProcess : IRunningProcess
     {
         private readonly TaskCompletionSource<int> _exit = new();
+        public bool ExitsLate { get; init; } // a kill is not followed by the exit until the step says so
         public Task<int> Exited => _exit.Task;
         public void Exit(int code) => _exit.TrySetResult(code);
-        public void Kill() => Exit(-1);
+        public void Kill() { if (!ExitsLate) Exit(-1); }
         public void Dispose() { }
     }
 
     private sealed class FakeLauncher : IProcessLauncher
     {
+        public bool FirstExitsLate { get; set; }
+        public FakeProcess? First { get; private set; }
         public FakeProcess? Process { get; private set; }
         public int Launches { get; private set; }
+        public Action<string>? Output { get; private set; }
 
         public IRunningProcess Start(string fileName, IReadOnlyList<string> arguments, Action<string> onOutput)
         {
             Launches++;
-            return Process = new FakeProcess();
+            Output = onOutput;
+            Process = new FakeProcess { ExitsLate = FirstExitsLate && Launches == 1 };
+            First ??= Process;
+            return Process;
         }
     }
 
@@ -40,6 +47,7 @@ public sealed class HealthSteps(TempFolder temp)
     private bool _jobRunning;
     private Exception? _error;
     private int _contextSize = 4096;
+    private string? _extraArgs;
     private bool _portTaken;
     private HttpStatusCode? _always;
     private SkippingTimeProvider? _clock;
@@ -66,6 +74,12 @@ public sealed class HealthSteps(TempFolder temp)
     [Then("{int} minutes were waited for the server")]
     public void ThenWaited(int minutes) =>
         _clock!.Waited.Should().BeCloseTo(TimeSpan.FromMinutes(minutes), TimeSpan.FromSeconds(2));
+
+    [Given("the profile of the started engine has the extra arguments {}")]
+    public void GivenExtraArguments(TextArg arguments) => _extraArgs = arguments.Value;
+
+    [Then("the failure suggests {}")]
+    public void ThenSuggests(TextArg suggestion) => _host!.Status.Failure!.Suggestion.Should().Be(suggestion.Value);
 
     [Given("a job is running")]
     public void GivenJob() => _jobRunning = true;
@@ -100,6 +114,30 @@ public sealed class HealthSteps(TempFolder temp)
         await Pass(time, Task.WhenAll(host.StopAsync(CancellationToken.None), start));
     }
 
+    [Given("the first server process exits late")]
+    public void GivenExitsLate() => _launcher.FirstExitsLate = true;
+
+    [When("the engine is stopped while a second start waits")]
+    public async Task WhenStoppedWhileStartWaits()
+    {
+        var time = new FakeTimeProvider();
+        var host = Host(time);
+        var first = host.StartAsync(Profile(), CancellationToken.None);
+        var second = host.StartAsync(Profile(), CancellationToken.None);
+        await Pass(time, Task.WhenAll(host.StopAsync(CancellationToken.None), first, second));
+    }
+
+    [When("the engine is stopped and started again before the old server has exited")]
+    public async Task WhenRestartedDuringStop()
+    {
+        var host = Host(_clock!);
+        var stop = host.StopAsync(CancellationToken.None);
+        var start = host.StartAsync(Profile(), CancellationToken.None);
+        await start.WaitAsync(TimeSpan.FromSeconds(5));
+        _launcher.First!.Exit(-1);
+        await stop.WaitAsync(TimeSpan.FromSeconds(5));
+    }
+
     /// <summary>Lets fake seconds pass until the work is done; fails instead of hanging.</summary>
     private static async Task Pass(FakeTimeProvider time, Task work)
     {
@@ -124,7 +162,7 @@ public sealed class HealthSteps(TempFolder temp)
         var model = temp.File("model.gguf");
         if (!File.Exists(model)) File.WriteAllText(model, "");
         return new ModelProfile("p", "P", new ModelRef(null, null, model),
-            new ServerSettings(99, null, _contextSize, false, null),
+            new ServerSettings(99, null, _contextSize, false, _extraArgs),
             new RequestSettings(0.3, false, PromptStrategyKind.ChatTranslator), false);
     }
 
@@ -165,6 +203,24 @@ public sealed class HealthSteps(TempFolder temp)
         _error.Should().BeOfType<InvalidOperationException>();
         _launcher.Process.Should().BeNull();
         _states.Should().BeEmpty();
+    }
+
+    [When("the engine is stopped")]
+    public Task WhenStopped() => _host!.StopAsync(CancellationToken.None);
+
+    [When("the server writes the line {}")]
+    public void WhenWrites(TextArg line) => _launcher.Output!(line.Value!);
+
+    [Then("the log view ends with {}")]
+    public void ThenLogView(TextArg line) => _host!.RecentLog[^1].Should().Be(line.Value);
+
+    [Then("the day's log file ends with {}")]
+    public void ThenLogFile(TextArg line)
+    {
+        var file = Directory.GetFiles(temp.File("logs"), "llama-server-*.log").Should().ContainSingle().Which;
+        using var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite); // still open for writing
+        using var reader = new StreamReader(stream);
+        reader.ReadToEnd().ReplaceLineEndings("\n").TrimEnd().Split('\n')[^1].Should().Be(line.Value);
     }
 
     [AfterScenario] // before the container deletes the temp folder, which holds the open log file

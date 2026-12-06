@@ -13,6 +13,11 @@ public sealed class RunSteps(RunContext context)
     private readonly FakeLlmClient _llm = new();
     private RunResult? _result;
     private SettingsDriftException? _drift;
+    private bool _refusalChecked;
+
+    // A step that reads what a run did goes through these, so an unexpected refusal fails with the drift itself.
+    private RunResult Result => NotRefused(_result)!;
+    private List<IReadOnlyList<ChatMessage>> Calls => NotRefused(_llm.Calls);
     private readonly List<RunProgress> _progress = [];
     private TimeProvider _clock = TimeProvider.System;
 
@@ -96,12 +101,12 @@ public sealed class RunSteps(RunContext context)
 
     [Then("the model was asked for the chunks {}")]
     public void ThenAskedFor(ListArg numbers) =>
-        _llm.Calls.Select(call => Enumerable.Range(1, _result!.Total)
+        Calls.Select(call => Enumerable.Range(1, Result.Total)
                 .Single(n => call[^1].Content.Contains($"Source {n}.")).ToString(CultureInfo.InvariantCulture))
             .Should().Equal(numbers.Items);
 
     [Then("the model was asked {int} time(s)")]
-    public void ThenAskedTimes(int times) => _llm.Calls.Should().HaveCount(times);
+    public void ThenAskedTimes(int times) => Calls.Should().HaveCount(times);
 
     [Then("there is no half-written file for chunk {int}")]
     public void ThenNoTemp(int number) => File.Exists(TempFile(number)).Should().BeFalse();
@@ -109,8 +114,8 @@ public sealed class RunSteps(RunContext context)
     [Then("the output is written")]
     public void ThenOutputWritten()
     {
-        File.Exists(_result!.Output!.Epub).Should().BeTrue();
-        File.Exists(_result.Output.Markdown).Should().BeTrue();
+        File.Exists(Result.Output!.Epub).Should().BeTrue();
+        File.Exists(Result.Output!.Markdown).Should().BeTrue();
     }
 
     [Then("the trial folder holds {int} chunks and no output is written")]
@@ -122,22 +127,31 @@ public sealed class RunSteps(RunContext context)
     }
 
     [Then("the run summary is {}")]
-    public void ThenSummary(TextArg summary) => _result!.Summary.Should().Be(summary.Value);
+    public void ThenSummary(TextArg summary) => Result.Summary.Should().Be(summary.Value);
 
-    [Then("request {int} has no previous passage")]
-    public void ThenNoPrevious(int call) =>
-        _llm.Calls[call - 1][^1].Content.Should().NotContain(ChatTranslatorPrompt.PreviousPassageHeader);
+    [Then("the request for chunk {int} has no previous passage")]
+    public void ThenNoPrevious(int chunk) =>
+        RequestFor(chunk).Should().NotContain(ChatTranslatorPrompt.PreviousPassageHeader);
 
-    [Then("request {int} has the previous passage {}")]
-    public void ThenPrevious(int call, LinesArg passage)
+    [Then("the request for chunk {int} has the previous passage {}")]
+    public void ThenPrevious(int chunk, LinesArg passage)
     {
-        var content = _llm.Calls[call - 1][^1].Content.Replace("\r\n", "\n");
-        content.Should().Contain(
+        RequestFor(chunk).Should().Contain(
             $"{ChatTranslatorPrompt.PreviousPassageHeader}\n{passage.Value}\n\n{ChatTranslatorPrompt.TextHeader}");
     }
 
+    /// <summary>The one request whose text to translate is that chunk of <c>a book of {int} chunks</c>.</summary>
+    private string RequestFor(int chunk) => Calls
+        .Select(call => call[^1].Content.Replace("\r\n", "\n"))
+        .Should().ContainSingle(content => content.Contains($"{ChatTranslatorPrompt.TextHeader}\nSource {chunk}."))
+        .Which;
+
     [Then("the run is refused because {} changed")]
-    public void ThenRefused(ListArg fields) => _drift!.Changed.Should().Equal(fields.Items);
+    public void ThenRefused(ListArg fields)
+    {
+        _drift!.Changed.Should().Equal(fields.Items);
+        _refusalChecked = true;
+    }
 
     private async Task RunAsync(int? limit, bool fromScratch = false)
     {
@@ -149,6 +163,13 @@ public sealed class RunSteps(RunContext context)
                 new Collect(_progress), CancellationToken.None);
         }
         catch (SettingsDriftException ex) { _drift = ex; }
+    }
+
+    private T NotRefused<T>(T value)
+    {
+        if (!_refusalChecked)
+            (_drift?.Changed ?? []).Should().BeEmpty("the run was not expected to be refused for drifted settings");
+        return value;
     }
 
     /// <summary>Unlike <see cref="Progress{T}"/>, reports on the calling thread, so the order is certain.</summary>

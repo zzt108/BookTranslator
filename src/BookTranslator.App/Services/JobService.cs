@@ -241,9 +241,9 @@ public sealed class JobService : BackgroundService
     {
         // Always asked: only the host knows whether the ready server still matches the profile (it may have been
         // edited since), and it returns at once when it does.
-        if (!_engine.IsReadyWith(profile.Id)) Update(s => s with { Phase = JobPhase.StartingEngine });
+        if (!_engine.IsReadyWith(profile)) Update(s => s with { Phase = JobPhase.StartingEngine });
         await _engine.StartAsync(profile, ct);
-        if (_engine.IsReadyWith(profile.Id)) return;
+        if (_engine.IsReadyWith(profile)) return;
         var failure = _engine.Status.Failure;
         throw new InvalidOperationException($"The engine did not start. {failure?.Message} {failure?.Suggestion}".Trim());
     }

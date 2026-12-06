@@ -47,5 +47,5 @@ public sealed class BookArgumentTransformations
             .ToList());
     }
 
-    private static string Unescape(string text) => text.Replace("\\n", "\n");
+    private static string Unescape(string text) => text.Replace("\\r", "\r").Replace("\\n", "\n");
 }

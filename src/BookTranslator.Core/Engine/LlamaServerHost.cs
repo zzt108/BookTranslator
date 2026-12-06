@@ -18,6 +18,9 @@ public interface ILlamaServerHost
     /// <summary>The last lines of the server output.</summary>
     IReadOnlyList<string> RecentLog { get; }
 
+    /// <summary>True when the ready server was started with an equal profile.</summary>
+    bool IsReadyWith(ModelProfile profile);
+
     /// <summary>
     /// Returns when the server is ready or has failed (see <see cref="Status"/>).
     /// A running server with another profile is stopped first.
@@ -82,8 +85,7 @@ public sealed class LlamaServerHost(
         try
         {
             Refuse("started or switched"); // a job may have begun while this call waited
-            var current = Status;
-            if (current.State == EngineState.Ready && current.ProfileId == profile.Id && IsSameProfile(profile)) return;
+            if (IsReadyWith(profile)) return;
             await StopCoreAsync();
             ct.ThrowIfCancellationRequested();
 
@@ -108,18 +110,9 @@ public sealed class LlamaServerHost(
     {
         Refuse("stopped");
         lock (_state) _stopRequests++;
-        // Before waiting: a start that is still loading holds the semaphore for minutes, and killing its server
-        // is what ends it.
+        // Without the semaphore: a start that is still loading holds it for minutes, and killing its server is
+        // what ends it. A start still waiting for it gives up in Launch; a later start is not touched.
         await StopCoreAsync();
-        await _lifecycle.WaitAsync(ct);
-        try
-        {
-            await StopCoreAsync();
-        }
-        finally
-        {
-            _lifecycle.Release();
-        }
     }
 
     public void Dispose()
@@ -142,9 +135,9 @@ public sealed class LlamaServerHost(
             throw new InvalidOperationException($"The engine cannot be {action} while a job is running.");
     }
 
-    private bool IsSameProfile(ModelProfile profile)
+    public bool IsReadyWith(ModelProfile profile)
     {
-        lock (_state) return _session?.Profile == profile;
+        lock (_state) return _status.State == EngineState.Ready && _session?.Profile == profile;
     }
 
     private Session? Launch(ModelProfile profile, int stopsBefore)
@@ -169,6 +162,9 @@ public sealed class LlamaServerHost(
         if (!File.Exists(model))
             return Fail(profile, new EngineFailure(EngineFailureKind.ModelFileInvalid,
                 $"The model file does not exist: {model}", "Download the model."));
+
+        if (ServerArguments.RefusedArgument(profile.Server.ExtraArgs) is { } refused)
+            return Fail(profile, new EngineFailure(EngineFailureKind.Unknown, ServerArguments.Refusal(refused), "Edit the profile."));
 
         int port = options.Port();
         if (!(options.IsPortFree ?? IsPortFree)(port)) return Fail(profile, FailureDiagnosis.PortTaken());
@@ -273,7 +269,12 @@ public sealed class LlamaServerHost(
             process.Dispose();
         }
         CloseLog(session);
-        Publish(final);
+        lock (_state)
+        {
+            if (_session is not null) return; // a newer start owns the status
+            _status = final;
+        }
+        StatusChanged?.Invoke(final);
     }
 
     private void OnExited(Session session, Task<int> exit)

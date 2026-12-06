@@ -151,6 +151,8 @@
         var model = new ModelRef(Clean(f.Repo), Clean(f.File), local);
         if (local is null && (model.Repo is null || model.File is null))
             throw new InvalidOperationException("Give a repository and file, or a local .gguf.");
+        if (ServerArguments.RefusedArgument(f.ExtraArgs) is { } refused)
+            throw new InvalidOperationException(ServerArguments.Refusal(refused));
         Store.Save(new ModelProfile(f.Id, f.Name.Trim(), model,
             new ServerSettings(f.GpuLayers, f.CpuMoeLayers, f.ContextSize, f.Jinja, Clean(f.ExtraArgs)),
             new RequestSettings(f.Temperature, f.DisableThinking, f.Prompt), false));
