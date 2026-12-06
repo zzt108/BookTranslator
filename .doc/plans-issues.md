@@ -18,7 +18,7 @@ the session is no longer current.
 ### Output EPUB cannot be opened in Calibre, and its title and author are garbage (2026-12-06)
 
 Two separate causes, both found with the "Antwort auf Hiob" project (Anna's Archive source).
-**1. File name too long for the full path (the real failure).** `OutputName` limits the stem to 150 characters
+**1. File name too long for the full path (the real failure). DONE by `26-12-06 Output path length bug`, branch `bug/output-name-path-length` (rule `Output.PathLength`); manual check in the Calibre pending.** `OutputName` limits the stem to 150 characters
 regardless of the folder. Here the output folder is 114 characters (OneDrive), the EPUB name 149, so the full path
 is 264 > 260 (`MAX_PATH`). Windows then hands out the 8.3 alias `HU-JBV~1.EPU`; Calibre sees the extension `.EPU` and
 refuses ("Unsupported format"). A shorter copy of the same file opens fine, so the file itself is valid.
@@ -35,6 +35,78 @@ Branch `bug/output-name-path-length` to be created when picked up; the feature's
 (Reported 26-12-06 during `26-12-06 Output name and title`, task 10.)
 
 ## Ideas
+
+### An icon for the app, the tray included (2026-12-06)
+
+Request: the app should have its own icon, in the tray too.
+
+Not part of the current spec. Small; needs its own feature folder (Phase 1).
+
+Current state: `TrayIcon` uses `System.Drawing.SystemIcons.Application` (the generic Windows window icon), the exe
+has no `ApplicationIcon` in its `.csproj`, and the web UI has no favicon (`wwwroot` holds only `app.css`).
+
+Open questions:
+- Where: tray icon, exe (Explorer, taskbar, shortcuts), browser tab favicon; all three from one source image?
+- The image itself: who makes it (drawn by hand, generated, a free icon set with a compatible licence)? One `.ico`
+  with the sizes Windows needs (16, 20, 24, 32, 48, 256), plus a PNG or SVG favicon.
+- A state in the tray icon (idle / translating / engine failed), or one static icon? The tooltip could carry the
+  state instead.
+- Light and dark taskbar: does the icon read on both?
+
+### Edited title and author written into the finished output (2026-12-06)
+
+Request: when the project's title or author changes, the finished output EPUB (and PDF) should carry the new values.
+
+Not part of the current spec. Needs its own feature folder (Phase 1).
+
+Current state: the translated title is editable on the Source tab and goes into the EPUB's `dc:title`, the Markdown
+heading and the file name, but only when the output is written again (end of a full run, or "Rebuild from the
+chunks" on the Output tab). The authors come only from the source file's metadata; the project has no author field.
+There is no PDF output (EPUB and Markdown only); see "Table of contents and layout in the translated output".
+
+Open questions:
+- Rewrite the output automatically when the field is saved, or is the existing rebuild button enough (with a hint
+  that the output is out of date)?
+- A project field for the authors (several, in order), proposed from the source and editable? Also an editable
+  original title?
+- Is this the fix for cause 2 of "Output EPUB cannot be opened in Calibre…" (junk title, `Unknown Author`)?
+- Which other metadata: language, publisher, date, series?
+
+### Word, Markdown and plain text source files (2026-12-06)
+
+Request: accept `.docx`, `.md` and `.txt` files as the source book, next to EPUB and PDF.
+
+Not part of the current spec. Needs its own feature folder (Phase 1).
+
+Current state: `FileProjectStore` accepts `.epub` and `.pdf`; `BookReader` reads the EPUB spine and PDF pages (PDF
+chapters are groups of pages).
+
+Open questions:
+- Chapters: from headings (`.docx` heading styles, `#` in Markdown)? A plain text file has none: one chapter, page
+  groups like PDF, or blank-line / "Chapter N" detection?
+- Paragraphs: blank line in `.md` / `.txt`, or every line break?
+- Title and author: `.docx` core properties, Markdown front matter or first heading, the file name otherwise.
+- Library for `.docx` (for example `DocumentFormat.OpenXml`); text encoding of `.txt` (UTF-8 only, or detect?).
+- Overlaps with "Modest formatting in the output": keep bold / italic from `.docx` and `.md`?
+
+### Modest formatting in the output: headings, bold, italic (2026-12-06)
+
+Request: a modest Markdown-like formatting in the output: headings, bold, italic and similar.
+
+Not part of the current spec. Needs its own feature folder (Phase 1). Overlaps with "Table of contents and layout in
+the translated output" (headings, formatting not kept today).
+
+Current state: the reader keeps plain paragraphs only; the chunks sent to the model, the chunk files and the output
+(EPUB and Markdown) carry no markup.
+
+Open questions:
+- Which marks: headings (levels?), bold, italic; lists, block quotes, footnotes?
+- Source side: read them from EPUB HTML (and `.docx` / `.md`); a PDF has no reliable markup.
+- Carrier: Markdown marks in the chunk text, so the model keeps them; does Qwen keep `**` and `_` reliably, and how
+  is a lost or broken mark detected (the review / drift checks)?
+- Output side: EPUB writer renders them as HTML, Markdown keeps them; headings could also feed the table of
+  contents.
+- Existing projects: chunks translated without marks stay plain, or a re-run is needed?
 
 ### Delete projects that are no longer needed (2026-12-06)
 
