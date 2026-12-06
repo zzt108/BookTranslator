@@ -12,10 +12,8 @@ public static class RunRestore
     public static RestoredSettings From(RunManifest run, TranslationProject project, IReadOnlyList<ModelProfile> profiles)
     {
         var was = run.Fingerprint;
-        var restored = project with
+        var restored = project.WithLanguages(was.From, was.To) with
         {
-            From = was.From,
-            To = was.To,
             ChunkWords = was.ChunkWords,
             PdfPagesPerChapter = was.PdfPagesPerChapter,
         };

@@ -1,17 +1,21 @@
 @inherits LiveComponent
 @inject ProjectService ProjectsService
 @inject IProfileStore Profiles
+@inject JobService Jobs
 
 <ErrorBox Message="@Error" />
 
 <p class="hint">Step 1. Set the languages, press Save, and check that the text below was read correctly. A chunk is the piece of text sent to the model in one request.</p>
 <div class="card">
     <div class="row">
-        <label title="Name of the project in this app. The EPUB keeps the title stored in the source book.">Title <input class="wide" @bind="_title" /></label>
+        <label title="Name of the project in this app. The EPUB and the output file names use the translated title below, or the title stored in the source book when there is none.">Title <input class="wide" @bind="_title" /></label>
+    </div>
+    <div class="row">
+        <label title="Used for the output file name and the EPUB title. Filled in by the next trial or full run when empty. Changing a language clears it.">Translated title <input class="wide" @bind="_translatedTitle" placeholder="Proposed by the next trial or full run" /></label>
     </div>
     <div class="row">
         <label title="Language of the book">From
-            <select @bind="_from">
+            <select @bind="_from" @bind:after="LanguagesChanged">
                 @foreach (var name in LanguageCodes.Names)
                 {
                     <option value="@name">@name</option>
@@ -19,7 +23,7 @@
             </select>
         </label>
         <label title="Language to translate into">To
-            <select @bind="_to">
+            <select @bind="_to" @bind:after="LanguagesChanged">
                 @foreach (var name in LanguageCodes.Names)
                 {
                     <option value="@name">@name</option>
@@ -62,6 +66,10 @@ else if (_info is not null)
     [Parameter] public EventCallback Saved { get; set; }
 
     private string _title = "";
+    private string _translatedTitle = "";
+    private string? _loadedTitle;      // the saved translated title this tab last saw
+    private string _titleFrom = "";    // the language pair the translated title in the field belongs to
+    private string _titleTo = "";
     private string _from = "";
     private string _to = "";
     private int _chunkWords;
@@ -72,9 +80,32 @@ else if (_info is not null)
 
     protected override async Task OnInitializedAsync()
     {
+        Watch(Jobs.Changes);
         (_title, _from, _to) = (Project.Title, Project.From, Project.To);
+        (_translatedTitle, _loadedTitle) = (Project.TranslatedTitle ?? "", Project.TranslatedTitle);
+        (_titleFrom, _titleTo) = (Project.From, Project.To);
         (_chunkWords, _pdfPages, _profileId) = (Project.ChunkWords, Project.PdfPagesPerChapter, Project.ProfileId);
         await AnalyzeAsync(Project);
+    }
+
+    /// <summary>The title belongs to the language pair, so it empties the moment a language changes.</summary>
+    private void LanguagesChanged()
+    {
+        var draft = (Project with { From = _titleFrom, To = _titleTo, TranslatedTitle = _translatedTitle })
+            .WithLanguages(_from, _to);
+        (_translatedTitle, _titleFrom, _titleTo) = (draft.TranslatedTitle ?? "", draft.From, draft.To);
+    }
+
+    /// <summary>A trial or run may propose the title while this tab is open; a field the user did not touch follows.</summary>
+    protected override async Task OnChangedAsync()
+    {
+        if (!Jobs.IsBusyWith(Project.Slug) && ProjectsService.Get(Project.Slug) is { } fresh
+            && fresh.TranslatedTitle != _loadedTitle)
+        {
+            if (_translatedTitle == (_loadedTitle ?? "")) _translatedTitle = fresh.TranslatedTitle ?? "";
+            _loadedTitle = fresh.TranslatedTitle;
+        }
+        await base.OnChangedAsync();
     }
 
     private async Task AnalyzeAsync(TranslationProject project)
@@ -90,9 +121,11 @@ else if (_info is not null)
         {
             Title = _title.Trim(), From = _from, To = _to, ChunkWords = _chunkWords,
             PdfPagesPerChapter = _pdfPages, ProfileId = _profileId,
+            TranslatedTitle = string.IsNullOrWhiteSpace(_translatedTitle) ? null : _translatedTitle.Trim(),
         };
         await Try(() => ProjectsService.Save(changed));
         if (Error is not null) return;
+        _loadedTitle = changed.TranslatedTitle;
         await Saved.InvokeAsync();
         await AnalyzeAsync(changed);
     }

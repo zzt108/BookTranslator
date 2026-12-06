@@ -11,4 +11,22 @@ public sealed record TranslationProject
     public int ChunkWords { get; init; } = 800;
     public int PdfPagesPerChapter { get; init; } = 15;
     public string ProfileId { get; init; } = "qwen36-35b-a3b-q6k";
+
+    /// <summary>The title in the target language; null until a run proposes it or the user types it.</summary>
+    public string? TranslatedTitle { get; init; }
+
+    /// <summary>
+    /// The same project with new languages. The translated title belongs to the language pair, so it is cleared when
+    /// <paramref name="from"/> or <paramref name="to"/> is another language (case and edge whitespace do not count).
+    /// </summary>
+    public TranslationProject WithLanguages(string from, string to)
+    {
+        bool same = SameLanguage(From, from) && SameLanguage(To, to);
+        return same
+            ? this
+            : this with { From = from, To = to, TranslatedTitle = null };
+    }
+
+    private static bool SameLanguage(string a, string b) =>
+        string.Equals(a.Trim(), b.Trim(), StringComparison.OrdinalIgnoreCase);
 }

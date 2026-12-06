@@ -30,8 +30,14 @@ public static class BookReader
         var opf = LoadXml(zip, opfPath);
         string baseDir = opfPath.Contains('/') ? opfPath[..(opfPath.LastIndexOf('/') + 1)] : "";
 
-        string title = opf.Descendants().FirstOrDefault(e => e.Name.LocalName == "title")?.Value.Trim()
-                       ?? Path.GetFileNameWithoutExtension(path);
+        string? declared = opf.Descendants().FirstOrDefault(e => e.Name.LocalName == "title")?.Value.Trim();
+        string title = string.IsNullOrEmpty(declared) ? Path.GetFileNameWithoutExtension(path) : declared;
+
+        var authors = opf.Descendants()
+            .Where(e => e.Name.LocalName == "creator")
+            .Select(e => e.Value.Trim())
+            .Where(a => a.Length > 0)
+            .ToList();
 
         var manifest = opf.Descendants()
             .Where(e => e.Name.LocalName == "item" && e.Attribute("id") != null && e.Attribute("href") != null)
@@ -53,7 +59,7 @@ public static class BookReader
             var paragraphs = HtmlToParagraphs(reader.ReadToEnd());
             if (paragraphs.Count > 0) chapters.Add(new Chapter(paragraphs));
         }
-        return new Book(title, chapters);
+        return new Book(title, chapters, authors);
     }
 
     static XDocument LoadXml(ZipArchive zip, string entryPath)
@@ -115,7 +121,8 @@ public static class BookReader
             }
         }
         if (current.Count > 0) chapters.Add(new Chapter(current));
-        return new Book(title, chapters);
+        string[] authors = string.IsNullOrWhiteSpace(doc.Information.Author) ? [] : [doc.Information.Author.Trim()];
+        return new Book(title, chapters, authors);
     }
 
     public static List<string> PdfTextToParagraphs(string pageText)

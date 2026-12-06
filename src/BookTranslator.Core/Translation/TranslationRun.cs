@@ -25,7 +25,7 @@ public sealed record RunProgress(int Completed, int Total, string Chunk, double?
 
 public sealed record RunResult(bool IsTrial, int Completed, int Total, int Translated, int Retries,
                                double? AverageTokensPerSecond, IReadOnlyDictionary<string, string> Warnings,
-                               OutputFiles? Output)
+                               OutputFiles? Output, string? TitleNote = null)
 {
     public string Summary => IsTrial ? $"trial {Completed}/{Total}" : $"{Completed}/{Total} chunks";
 }
@@ -58,6 +58,8 @@ public sealed class TranslationRun(ILlmClient llm, RetryPolicy retry, TimeProvid
         else store.CleanupTemp();
 
         var glossary = plan.ReadGlossary();
+        var project = WithSavedTitle(plan);
+        string? titleNote = null;
         var manifest = plan.IsTrial ? null : OpenManifest(plan, glossary, book.Chunks.Count);
         var warnings = manifest?.Warnings ?? [];
         int retriesBefore = manifest?.Retries ?? 0;
@@ -86,6 +88,9 @@ public sealed class TranslationRun(ILlmClient llm, RetryPolicy retry, TimeProvid
             else
             {
                 if (completed >= plan.Limit) break;
+                if (translated == 0 && string.IsNullOrWhiteSpace(project.TranslatedTitle))
+                    (project, titleNote) = await ProposeTitleAsync(
+                        plan, project, book.Book.Title, strategy, glossary, () => retries++, ct);
                 var (paragraphs, result) = await TranslateAsync(plan, strategy, glossary, chunk, previous,
                     () => retries++, ct);
                 text = string.Join("\n\n", paragraphs);
@@ -120,14 +125,52 @@ public sealed class TranslationRun(ILlmClient llm, RetryPolicy retry, TimeProvid
                 retries));
         }
 
-        var output = plan.IsTrial ? null : OutputBuilder.Write(book, plan.Project, plan.Paths);
+        var output = plan.IsTrial ? null : OutputBuilder.Write(book, project, plan.Paths);
         if (manifest is not null)
         {
             manifest = manifest with { Finished = time.GetLocalNow() };
             manifest.Save(plan.Paths);
         }
         return new RunResult(plan.IsTrial, completed, book.Chunks.Count, translated, retries,
-            speedCount > 0 ? speedSum / speedCount : null, warnings, output);
+            speedCount > 0 ? speedSum / speedCount : null, warnings, output, titleNote);
+    }
+
+    /// <summary>
+    /// A title saved by an earlier part of the same job (before an engine restart) is used, not asked for again.
+    /// The UI cannot save a project while a job of it exists, so project.json holds nothing newer than that.
+    /// </summary>
+    private static TranslationProject WithSavedTitle(RunPlan plan) =>
+        string.IsNullOrWhiteSpace(plan.Project.TranslatedTitle)
+        && Json.Read<TranslationProject>(plan.Paths.ProjectJson)?.TranslatedTitle is { } saved
+            ? plan.Project with { TranslatedTitle = saved }
+            : plan.Project;
+
+    /// <summary>
+    /// Asks the model for the book's title in the target language and saves an acceptable answer in project.json
+    /// at once. A bad answer or a failed request is reported in the note; it never fails the run.
+    /// </summary>
+    private async Task<(TranslationProject Project, string? Note)> ProposeTitleAsync(
+        RunPlan plan, TranslationProject project, string originalTitle, IPromptStrategy strategy, string? glossary,
+        Action onRetry, CancellationToken ct)
+    {
+        var messages = strategy.Build(new TranslationRequest(originalTitle, null, project.From, project.To, glossary));
+        string? answer;
+        try
+        {
+            var paragraphs = await retry.ExecuteAsync(async token =>
+                ResponseCleaner.Clean((await llm.ChatAsync(messages, plan.Profile.Request, token)).Text),
+                (_, _) => onRetry(), ct);
+            answer = TitleAnswer.Accept(paragraphs, originalTitle, out var rejection);
+            if (answer is null) return (project, $"The translated title was dropped: {rejection}");
+        }
+        catch (Exception ex) when (!ct.IsCancellationRequested)
+        {
+            return (project, $"The title request failed: {ex.Message}");
+        }
+
+        var titled = project with { TranslatedTitle = answer };
+        Json.Write(plan.Paths.ProjectJson, titled);
+        return (titled, null);
     }
 
     /// <summary>Translates one chunk again, with the chunk before it as context.</summary>

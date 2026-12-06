@@ -22,7 +22,11 @@ public sealed record ChunkedBook(Book Book, IReadOnlyList<SourceChunk> Chunks)
     }
 }
 
-public sealed record OutputFiles(string Epub, string Markdown);
+/// <summary>
+/// <paramref name="NotDeleted"/> names old output files that could not be deleted (open or read-only).
+/// <paramref name="PathNote"/> says why the full path of the output is over <see cref="OutputName.MaxFullPath"/>; null when it is not.
+/// </summary>
+public sealed record OutputFiles(string Epub, string Markdown, IReadOnlyList<string> NotDeleted, string? PathNote = null);
 
 public static class OutputBuilder
 {
@@ -38,12 +42,47 @@ public static class OutputBuilder
         if (chapters.Count == 0) return null;
 
         var code = LanguageCodes.For(project.To);
-        var files = new OutputFiles(
-            paths.OutputFile(project.SourceFile, code, "epub"),
-            paths.OutputFile(project.SourceFile, code, "md"));
+        var title = string.IsNullOrWhiteSpace(project.TranslatedTitle) ? book.Book.Title : project.TranslatedTitle.Trim();
+        var stem = OutputName.Stem(code, project.TranslatedTitle, book.Book.Title,
+            Path.GetFileNameWithoutExtension(project.SourceFile), OutputName.MaxLengthFor(paths.Output));
+        var epub = paths.OutputFile(stem, "epub");
+        var markdown = paths.OutputFile(stem, "md");
         Directory.CreateDirectory(paths.Output);
-        AtomicFile.WriteAllText(files.Markdown, MarkdownWriter.ToMarkdown(book.Book.Title, chapters));
-        EpubWriter.Write(files.Epub, book.Book.Title, code, chapters);
-        return files;
+        AtomicFile.WriteAllText(markdown, MarkdownWriter.ToMarkdown(title, chapters));
+        EpubWriter.Write(epub, title, code, book.Book.Authors, chapters);
+        return new OutputFiles(epub, markdown, DeleteOthers(paths.Output, [epub, markdown]), PathNoteFor(markdown));
+    }
+
+    /// <summary>Only when the floor of <see cref="OutputName.MinLength"/> was used and the path is still too long.</summary>
+    private static string? PathNoteFor(string markdown)
+    {
+        var length = Path.GetFullPath(markdown).Length + AtomicFile.TempExtension.Length;
+        return length <= OutputName.MaxFullPath
+            ? null
+            : $"The output folder is too long: the full path of the output is {length} characters, over {OutputName.MaxFullPath}; "
+              + "programs that are not long-path aware (Calibre) may not open it. Move the projects root to a shorter folder.";
+    }
+
+    /// <summary>
+    /// A new title or language gives new file names; the files of the old names would only confuse a library.
+    /// Only <c>.epub</c> and <c>.md</c> files go; one that cannot be deleted is left for the next rebuild.
+    /// </summary>
+    private static IReadOnlyList<string> DeleteOthers(string folder, IReadOnlyList<string> keep)
+    {
+        var kept = keep.Select(Path.GetFullPath).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var notDeleted = new List<string>();
+        foreach (var file in Directory.EnumerateFiles(folder))
+        {
+            var extension = Path.GetExtension(file);
+            bool ours = extension.Equals(".epub", StringComparison.OrdinalIgnoreCase)
+                        || extension.Equals(".md", StringComparison.OrdinalIgnoreCase);
+            if (!ours || kept.Contains(Path.GetFullPath(file))) continue;
+            try { File.Delete(file); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                notDeleted.Add(Path.GetFileName(file));
+            }
+        }
+        return notDeleted;
     }
 }
