@@ -125,6 +125,8 @@ public sealed class ProjectService(IProjectStore store, IProfileStore profiles, 
             if (output is { NotDeleted.Count: > 0 })
                 logger.LogWarning("{Project}: old output files could not be deleted and stay for the next rebuild: {Files}",
                     project.Slug, string.Join(", ", output.NotDeleted));
+            if (output?.PathNote is { } pathNote)
+                logger.LogWarning("{Project}: {Note}", project.Slug, pathNote);
             return output;
         });
     }

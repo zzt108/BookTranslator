@@ -70,6 +70,63 @@ Feature: Output
       When the output is rebuilt
       Then the output EPUB is named "hu - A hobbit (book)"
 
+  Rule: Output.PathLength
+    The full path of every file the output is written to, its temporary file included, stays within 240 characters: in a long output folder the name is shortened the same way as a name over 150 characters, but not below 30 characters; when even that does not fit, the files are still written and a warning says the folder is too long.
+
+    Scenario Outline: The name limit follows the length of the output folder
+      When the name limit for an output folder of <folder> characters is looked up
+      Then the name limit is <limit>
+
+      Examples:
+        | folder | limit |
+        | 50     | 150   |
+        | 114    | 118   |
+        | 210    | 30    |
+
+    Scenario: A long title is cut to the room the folder leaves
+      Given an output folder of 114 characters
+      And a translated title of 40 words
+      When the output name is built in that folder for the language "hu" with that translated title and the original title "The Hobbit"
+      Then the output name is "hu - alpha alpha alpha alpha alpha alpha alpha alpha alpha alpha alpha alpha alpha alpha alpha alpha alpha alpha alpha"
+
+    Scenario: A short title is not cut in a long folder
+      Given an output folder of 114 characters
+      When the output name is built in that folder for the language "hu" with the translated title "A hobbit" and the original title "The Hobbit"
+      Then the output name is "hu - A hobbit (The Hobbit)"
+
+    Scenario: A rebuild in a long output folder stays within the path limit
+      Given the project's output folder is 114 characters long
+      And a source EPUB titled "The Hobbit" by the authors (none)
+      And a translated title of 40 words
+      And the project has that translated title
+      And chunk 1 was translated as "Egy hobbit."
+      When the output is rebuilt
+      Then the full path of the temporary Markdown file is 240 characters
+      And no path warning is reported
+
+    Scenario: A rebuild with the shorter name removes the old long files
+      Given the project's output folder is 114 characters long
+      And a source EPUB titled "The Hobbit" by the authors (none)
+      And a translated title of 40 words
+      And the project has that translated title
+      And chunk 1 was translated as "Egy hobbit."
+      And the output folder holds an old EPUB and Markdown whose names have 150 characters
+      When the output is rebuilt
+      Then the output EPUB is named "hu - alpha alpha alpha alpha alpha alpha alpha alpha alpha alpha alpha alpha alpha alpha alpha alpha alpha alpha alpha"
+      And the output folder holds only the EPUB and Markdown just written
+      And no old file is reported as not deleted
+
+    Scenario: A folder too long for any name still gets the files and a warning
+      Given the project's output folder is 210 characters long
+      And a source EPUB titled "The Hobbit" by the authors (none)
+      And a translated title of 40 words
+      And the project has that translated title
+      And chunk 1 was translated as "Egy hobbit."
+      When the output is rebuilt
+      Then the output EPUB and Markdown exist
+      And the output EPUB is named "hu - alpha alpha alpha alpha"
+      And a path warning of 246 characters is reported
+
   Rule: Output.Metadata
     The EPUB's title, and the Markdown heading, is the translated title, or the original title when there is none; the EPUB lists the source book's authors.
 
