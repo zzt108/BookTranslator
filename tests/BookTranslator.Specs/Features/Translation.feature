@@ -106,3 +106,105 @@ Feature: Translation
       When chunk 2 is translated again
       Then the request for chunk 2 has the previous passage "Y\n\nZ"
       And the run warns "Paragraph count 2/1" for chunk 2
+
+  Rule: Translation.TitleLanguage
+    A translated title belongs to the project's language pair: changing the source or target language, by hand or by restoring a run's settings, clears it.
+
+    Scenario Outline: Changing the languages decides what happens to the translated title
+      Given the project has the translated title "A hobbit"
+      When the languages are set to <from> and <to>
+      Then the translated title is <title>
+
+      Examples:
+        | from        | to          | title      |
+        | "English"   | "German"    | (null)     |
+        | " english " | "Hungarian" | "A hobbit" |
+
+    Scenario: Restoring the settings of a run in another language clears the translated title
+      Given the project translates from "English" to "German"
+      And a run was started with these settings
+      And the project translates from "English" to "Hungarian"
+      And the project has the translated title "A hobbit"
+      When the previous settings are restored
+      Then the translated title is (null)
+
+  Rule: Translation.Title
+    A run that translates at least one chunk, a trial or the full run, first translates the book's title when the project has none yet; an answer that is not a single line, or is much longer than the original, is dropped. Re-translations and runs that translate nothing leave the title alone.
+
+    Scenario: A full run proposes the title and uses it for the output
+      Given a book of 2 chunks
+      And the project has no translated title
+      And the first model response is "A hobbit"
+      When the book is translated
+      Then the saved translated title is "A hobbit"
+      And the output file name is "hu - A hobbit (Book)"
+      And the model was asked 3 times
+
+    Scenario: A title the project already has is kept and not asked for
+      Given a book of 2 chunks
+      And the project has the translated title "A babó"
+      When the book is translated
+      Then the model was asked 2 times
+      And the output file name is "hu - A babó (Book)"
+
+    Scenario: A run that translates nothing does not ask for a title
+      Given a book of 2 chunks
+      And the project has no translated title
+      And the chunks "1", "2" are already translated
+      When the book is translated
+      Then the model was asked 0 times
+      And the saved translated title is (null)
+
+    Scenario: A trial proposes the title and writes no output
+      Given a book of 3 chunks
+      And the project has no translated title
+      And the first model response is "A hobbit"
+      When a trial of 3 chunks is run
+      Then the saved translated title is "A hobbit"
+      And the trial folder holds 3 chunks and no output is written
+
+    Scenario: An answer of more than one line is dropped and the run goes on
+      Given a book of 2 chunks
+      And the project has no translated title
+      And the first model response is "A hobbit\n\nThis is the Hungarian title."
+      When the book is translated
+      Then the saved translated title is (null)
+      And the title note contains "not a single line"
+      And the model was asked 3 times
+      And the run summary is "2/2 chunks"
+
+    Scenario Outline: An answer is dropped when it is longer than three times the original, at least 30 characters
+      Given a source EPUB titled "Dune" by the authors (none)
+      And the project has no translated title
+      And the first model response is <answer>
+      When the book is translated
+      Then the saved translated title is <saved>
+
+      Examples:
+        | answer     | saved      |
+        | "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" | "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" |
+        | "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" | (null)     |
+        | "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" | (null)     |
+
+    Scenario Outline: Quotes around the answer are removed
+      Given a book of 1 chunks
+      And the project has no translated title
+      And the first model response is <answer>
+      When the book is translated
+      Then the saved translated title is "A hobbit"
+
+      Examples:
+        | answer         |
+        | ""A hobbit""   |
+        | "„A hobbit”"   |
+        | "«A hobbit»"   |
+
+    Scenario: A failed title request does not fail the run
+      Given a book of 2 chunks
+      And the project has no translated title
+      And the first 3 model requests fail with "no title today"
+      When the book is translated
+      Then the saved translated title is (null)
+      And the title note contains "no title today"
+      And the run summary is "2/2 chunks"
+      And the output is written

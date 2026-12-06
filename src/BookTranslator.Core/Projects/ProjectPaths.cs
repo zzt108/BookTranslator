@@ -17,6 +17,6 @@ public sealed class ProjectPaths(string root)
 
     public string Trial(string profileId) => Path.Combine(Root, "trials", profileId);
 
-    public string OutputFile(string sourceFile, string languageCode, string extension) =>
-        Path.Combine(Output, $"{Path.GetFileNameWithoutExtension(sourceFile)}.{languageCode}.{extension}");
+    /// <summary>An output file; <paramref name="stem"/> comes from <c>OutputName.Stem</c>.</summary>
+    public string OutputFile(string stem, string extension) => Path.Combine(Output, $"{stem}.{extension}");
 }

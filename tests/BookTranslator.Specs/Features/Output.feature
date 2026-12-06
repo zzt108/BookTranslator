@@ -35,3 +35,96 @@ Feature: Output
 
     Scenario: Every offered language has a code
       Then every offered language has a language code
+
+  Rule: Output.FileName
+    The output files are named <language code> - <translated title> (<original title>); the part in brackets is left out when there is no translated title or it equals the original, characters a file name cannot hold are removed, and a name longer than 150 characters loses the bracketed part first.
+
+    Scenario Outline: The output name is built from the language and the titles
+      When the output name is built for the language <code> with the translated title <translated> and the original title <original>
+      Then the output name is <name>
+
+      Examples:
+        | code  | translated                | original      | name                              |
+        | "hu"  | "A hobbit"                | "The Hobbit"  | "hu - A hobbit (The Hobbit)"      |
+        | "hu"  | (null)                    | "The Hobbit"  | "hu - The Hobbit"                 |
+        | "hu"  | "  dune "                 | "Dune"        | "hu - dune"                       |
+        | "und" | "A hobbit"                | "The Hobbit"  | "und - A hobbit (The Hobbit)"     |
+        | "hu"  | "Miért? A kérdés: igen."  | "Why"         | "hu - Miért A kérdés igen (Why)"  |
+
+    Scenario: A long title loses the original in brackets first
+      Given a translated title of 140 characters in one word
+      When the output name is built for the language "hu" with that translated title and the original title "The Hobbit"
+      Then the output name consists of "hu - " and the translated title
+
+    Scenario: A title that is still too long is cut at a whole word
+      Given a translated title of 40 words
+      When the output name is built for the language "hu" with that translated title and the original title "The Hobbit"
+      Then the output name has at most 150 characters and ends with a whole word of the title
+
+  Rule: Output.Metadata
+    The EPUB's title, and the Markdown heading, is the translated title, or the original title when there is none; the EPUB lists the source book's authors.
+
+    Scenario: The translated title and the source author are in the output
+      Given a source EPUB titled "The Hobbit" by the authors "J. R. R. Tolkien"
+      And the project has the translated title "A hobbit"
+      And chunk 1 was translated as "Egy hobbit."
+      When the output is rebuilt
+      Then the EPUB title is "A hobbit"
+      And the EPUB authors are "J. R. R. Tolkien"
+      And the Markdown heading is "A hobbit"
+
+    Scenario: Without a translated title the original title is used
+      Given a source EPUB titled "The Hobbit" by the authors "J. R. R. Tolkien"
+      And the project has no translated title
+      And chunk 1 was translated as "Egy hobbit."
+      When the output is rebuilt
+      Then the EPUB title is "The Hobbit"
+      And the Markdown heading is "The Hobbit"
+
+    Scenario: Every author of an EPUB source is listed, in order
+      Given a source EPUB titled "Good Omens" by the authors "Terry Pratchett", "Neil Gaiman"
+      And chunk 1 was translated as "Jó omenek."
+      When the output is rebuilt
+      Then the EPUB authors are "Terry Pratchett", "Neil Gaiman"
+
+    Scenario: An EPUB source without an author gives an EPUB without one
+      Given a source EPUB titled "Anonymous" by the authors (none)
+      And chunk 1 was translated as "Névtelen."
+      When the output is rebuilt
+      Then the EPUB authors are (none)
+
+    Scenario: The author of a PDF source is listed
+      Given a source PDF titled "A Wizard of Earthsea" by the author "Ursula K. Le Guin"
+      And chunk 1 was translated as "Egy földtengeri varázsló."
+      When the output is rebuilt
+      Then the EPUB authors are "Ursula K. Le Guin"
+
+  Rule: Output.Cleanup
+    After the output is written, only the EPUB and Markdown just written remain in the output folder; a file that cannot be deleted is left for the next rebuild, and other kinds of files are not touched.
+
+    Scenario: The files of the old names are removed
+      Given a source EPUB titled "The Hobbit" by the authors (none)
+      And the project has the translated title "A hobbit"
+      And chunk 1 was translated as "Egy hobbit."
+      And the output folder holds the files "The Hobbit.hu.epub", "The Hobbit.hu.md"
+      When the output is rebuilt
+      Then the output folder holds exactly the files "hu - A hobbit (The Hobbit).epub", "hu - A hobbit (The Hobbit).md"
+      And no old file is reported as not deleted
+
+    Scenario: A file open in another program stays and is not an error
+      Given a source EPUB titled "The Hobbit" by the authors (none)
+      And the project has the translated title "A hobbit"
+      And chunk 1 was translated as "Egy hobbit."
+      And the output folder holds the files "The Hobbit.hu.epub", "The Hobbit.hu.md"
+      And the file "The Hobbit.hu.epub" in the output folder is open in another program
+      When the output is rebuilt
+      Then the output folder holds exactly the files "The Hobbit.hu.epub", "hu - A hobbit (The Hobbit).epub", "hu - A hobbit (The Hobbit).md"
+      And the old file "The Hobbit.hu.epub" is reported as not deleted
+
+    Scenario: Other kinds of files are not touched
+      Given a source EPUB titled "The Hobbit" by the authors (none)
+      And the project has the translated title "A hobbit"
+      And chunk 1 was translated as "Egy hobbit."
+      And the output folder holds the files "notes.txt"
+      When the output is rebuilt
+      Then the output folder holds exactly the files "notes.txt", "hu - A hobbit (The Hobbit).epub", "hu - A hobbit (The Hobbit).md"

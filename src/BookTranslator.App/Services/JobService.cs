@@ -225,6 +225,11 @@ public sealed class JobService : BackgroundService
                     return ($"Chunk {chunk} translated again.", null);
                 }
                 var result = await _run.ExecuteAsync(plan, new Report(p => Update(s => s with { Progress = p })), ct);
+                if (result.TitleNote is { } titleNote)
+                    _logger.LogWarning("{Project}: {Note}", job.Slug, titleNote);
+                if (result.Output is { NotDeleted.Count: > 0 } output)
+                    _logger.LogWarning("{Project}: old output files could not be deleted and stay for the next rebuild: {Files}",
+                        job.Slug, string.Join(", ", output.NotDeleted));
                 return ($"Done: {result.Summary}.", result);
             }
             catch (Exception ex) when (wasReady && attempt == 1 && !ct.IsCancellationRequested

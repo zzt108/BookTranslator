@@ -22,7 +22,8 @@ public sealed record ChunkedBook(Book Book, IReadOnlyList<SourceChunk> Chunks)
     }
 }
 
-public sealed record OutputFiles(string Epub, string Markdown);
+/// <summary><paramref name="NotDeleted"/> names old output files that could not be deleted (open or read-only).</summary>
+public sealed record OutputFiles(string Epub, string Markdown, IReadOnlyList<string> NotDeleted);
 
 public static class OutputBuilder
 {
@@ -38,12 +39,37 @@ public static class OutputBuilder
         if (chapters.Count == 0) return null;
 
         var code = LanguageCodes.For(project.To);
-        var files = new OutputFiles(
-            paths.OutputFile(project.SourceFile, code, "epub"),
-            paths.OutputFile(project.SourceFile, code, "md"));
+        var title = string.IsNullOrWhiteSpace(project.TranslatedTitle) ? book.Book.Title : project.TranslatedTitle.Trim();
+        var stem = OutputName.Stem(code, project.TranslatedTitle, book.Book.Title,
+            Path.GetFileNameWithoutExtension(project.SourceFile));
+        var epub = paths.OutputFile(stem, "epub");
+        var markdown = paths.OutputFile(stem, "md");
         Directory.CreateDirectory(paths.Output);
-        AtomicFile.WriteAllText(files.Markdown, MarkdownWriter.ToMarkdown(book.Book.Title, chapters));
-        EpubWriter.Write(files.Epub, book.Book.Title, code, chapters);
-        return files;
+        AtomicFile.WriteAllText(markdown, MarkdownWriter.ToMarkdown(title, chapters));
+        EpubWriter.Write(epub, title, code, book.Book.Authors, chapters);
+        return new OutputFiles(epub, markdown, DeleteOthers(paths.Output, [epub, markdown]));
+    }
+
+    /// <summary>
+    /// A new title or language gives new file names; the files of the old names would only confuse a library.
+    /// Only <c>.epub</c> and <c>.md</c> files go; one that cannot be deleted is left for the next rebuild.
+    /// </summary>
+    private static IReadOnlyList<string> DeleteOthers(string folder, IReadOnlyList<string> keep)
+    {
+        var kept = keep.Select(Path.GetFullPath).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var notDeleted = new List<string>();
+        foreach (var file in Directory.EnumerateFiles(folder))
+        {
+            var extension = Path.GetExtension(file);
+            bool ours = extension.Equals(".epub", StringComparison.OrdinalIgnoreCase)
+                        || extension.Equals(".md", StringComparison.OrdinalIgnoreCase);
+            if (!ours || kept.Contains(Path.GetFullPath(file))) continue;
+            try { File.Delete(file); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                notDeleted.Add(Path.GetFileName(file));
+            }
+        }
+        return notDeleted;
     }
 }

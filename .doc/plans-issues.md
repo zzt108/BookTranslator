@@ -45,8 +45,8 @@ Open questions:
 
 ### Translated title next to the original one (2026-12-06)
 
-In progress: part of `.doc/26-12-06 Output name and title/` (translated title proposed by the first trial or full
-run, editable on the Source tab, used for the output file name and the EPUB title).
+Done by `.doc/26-12-06 Output name and title/` (translated title proposed by the first trial or full run, editable
+on the Source tab, used for the output file name and the EPUB title); waits for the manual check there (task 10).
 
 Request: the original document's name appears everywhere (project name and so on); the translated name is
 needed next to it.

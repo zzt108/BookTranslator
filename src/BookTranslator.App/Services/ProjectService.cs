@@ -15,7 +15,8 @@ public sealed record TrialColumn(ModelProfile Profile, IReadOnlyDictionary<Chunk
 public sealed record TrialView(IReadOnlyList<SourceChunk> Source, IReadOnlyList<TrialColumn> Columns);
 
 /// <summary>What the project pages show and change. Reading a book takes a while, so it is done off the circuit.</summary>
-public sealed class ProjectService(IProjectStore store, IProfileStore profiles, JobService jobs)
+public sealed class ProjectService(IProjectStore store, IProfileStore profiles, JobService jobs,
+                                   ILogger<ProjectService> logger)
 {
     private const int PreviewLength = 20_000;
 
@@ -120,7 +121,11 @@ public sealed class ProjectService(IProjectStore store, IProfileStore profiles, 
         return Task.Run(() =>
         {
             var paths = Paths(project.Slug);
-            return OutputBuilder.Write(ChunkedBook.Load(project, paths), project, paths);
+            var output = OutputBuilder.Write(ChunkedBook.Load(project, paths), project, paths);
+            if (output is { NotDeleted.Count: > 0 })
+                logger.LogWarning("{Project}: old output files could not be deleted and stay for the next rebuild: {Files}",
+                    project.Slug, string.Join(", ", output.NotDeleted));
+            return output;
         });
     }
 
