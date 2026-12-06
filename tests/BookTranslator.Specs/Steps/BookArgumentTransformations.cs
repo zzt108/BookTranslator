@@ -4,10 +4,10 @@ using Reqnroll;
 
 namespace BookTranslator.Specs.Steps;
 
-/// <summary>A list of quoted texts: <c>"a", "b"</c>, or <c>(none)</c> for an empty list. <c>\n</c> is a line break.</summary>
+/// <summary>A list of quoted texts: <c>"a", "b"</c>, or <c>(none)</c> for an empty list. <c>\n</c> is a line break, <c>\r</c> a carriage return.</summary>
 public sealed record ListArg(IReadOnlyList<string> Items);
 
-/// <summary>A quoted text in which <c>\n</c> is a line break.</summary>
+/// <summary>A quoted text in which <c>\n</c> is a line break and <c>\r</c> a carriage return.</summary>
 public sealed record LinesArg(string Value);
 
 /// <summary>Chunk sizes in words per paragraph: <c>[300, 300], [300]</c>, or <c>(none)</c>.</summary>

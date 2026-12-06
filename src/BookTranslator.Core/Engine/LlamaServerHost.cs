@@ -18,12 +18,15 @@ public interface ILlamaServerHost
     /// <summary>The last lines of the server output.</summary>
     IReadOnlyList<string> RecentLog { get; }
 
-    /// <summary>True when the ready server was started with an equal profile.</summary>
+    /// <summary>
+    /// True when the ready server was started for this profile with the same model and server settings. The name
+    /// and the request settings do not count: they do not change the running server.
+    /// </summary>
     bool IsReadyWith(ModelProfile profile);
 
     /// <summary>
     /// Returns when the server is ready or has failed (see <see cref="Status"/>).
-    /// A running server with another profile is stopped first.
+    /// A running server of another profile, model or server settings is stopped first.
     /// </summary>
     Task StartAsync(ModelProfile profile, CancellationToken ct);
 
@@ -61,6 +64,7 @@ public sealed class LlamaServerHost(
     private StreamWriter? _logFile;
     private string? _logFileName;
     private Session? _session;
+    private Task _ending = Task.CompletedTask; // guarded by _state: the end of the last ended server
     private EngineStatus _status = new(EngineState.Stopped, null, null);
 
     public EngineStatus Status
@@ -87,6 +91,10 @@ public sealed class LlamaServerHost(
             Refuse("started or switched"); // a job may have begun while this call waited
             if (IsReadyWith(profile)) return;
             await StopCoreAsync();
+            // A stop from outside may still be waiting for its process, which holds the port and the VRAM.
+            Task ending;
+            lock (_state) ending = _ending;
+            await ending.WaitAsync(ct);
             ct.ThrowIfCancellationRequested();
 
             if (Launch(profile, stopsBefore) is not { } session) return;
@@ -137,7 +145,9 @@ public sealed class LlamaServerHost(
 
     public bool IsReadyWith(ModelProfile profile)
     {
-        lock (_state) return _status.State == EngineState.Ready && _session?.Profile == profile;
+        lock (_state)
+            return _status.State == EngineState.Ready && _session?.Profile is { } running
+                && running.Id == profile.Id && running.Model == profile.Model && running.Server == profile.Server;
     }
 
     private Session? Launch(ModelProfile profile, int stopsBefore)
@@ -257,24 +267,29 @@ public sealed class LlamaServerHost(
     /// </summary>
     private async Task EndAsync(Session session, EngineStatus final)
     {
+        // Completed after the final status is out, so a waiting start publishes after it.
+        var ended = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         lock (_state)
         {
             if (_session != session) return;
             _session = null;
+            _ending = ended.Task;
         }
-        if (session.Process is { } process)
+        try
         {
-            process.Kill();
-            await Task.WhenAny(process.Exited, Task.Delay(TimeSpan.FromSeconds(10)));
-            process.Dispose();
+            if (session.Process is { } process)
+            {
+                process.Kill();
+                await Task.WhenAny(process.Exited, Task.Delay(TimeSpan.FromSeconds(10)));
+                process.Dispose();
+            }
+            CloseLog(session);
+            Publish(final); // no newer session yet: every start waits for _ending before it launches
         }
-        CloseLog(session);
-        lock (_state)
+        finally
         {
-            if (_session is not null) return; // a newer start owns the status
-            _status = final;
+            ended.SetResult();
         }
-        StatusChanged?.Invoke(final);
     }
 
     private void OnExited(Session session, Task<int> exit)

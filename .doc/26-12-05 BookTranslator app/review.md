@@ -1,7 +1,147 @@
 # Review — BookTranslator app (Phase 4)
 
-Two rounds. Round 2 (below) reviews the follow-ups of round 1 and `test-quality.md`; round 1 is kept after it
-for the record, its findings are referred to as F1–F12.
+Three rounds, newest first. Round 3 reviews the follow-ups of round 2 (N1–N8); round 2 those of round 1 and
+`test-quality.md`; round 1 is kept for the record, its findings are referred to as F1–F12.
+
+# Round 3 — follow-ups (`todo.md` section H, tasks 53–60)
+
+Reviewed: `git diff 4c85c86 074d7dc` (commit "fix: address the second review round findings", 16 files,
++295 / −89) against `spec.md` as updated in task 60 (B1–B4 approved by the user). Date: 2026-12-06.
+
+## R3.1 Summary & verdict
+
+Every task of section H is done, with its break check recorded in `todo.md`. N1 is fixed the simple way (Stop no
+longer takes the start lock), and task 53 also fixed a second, unplanned problem: an old session's end
+overwrote a newer session's status. N2 is checked at save and at launch with one shared message. The spec §5
+table is whole again and matches the overview.
+
+- Build: `dotnet build BookTranslator.slnx`: green, 0 warnings, 0 errors.
+- Tests: `dotnet test BookTranslator.slnx`: 141 passed, 0 failed, 0 skipped (round 2: 133). The `Engine`
+  feature (32 scenarios, the concurrent ones included) ran green five times in a row.
+- Rules overview: ✅ 32 · ◐ 1 (`Meta.OverviewCurrent`, template gap) · ❌ 0, with the new `Engine.ServerLog`.
+
+**Verdict: approve.** No High or Medium finding. Two Low findings (P1, P2), both about engine restarts in edge
+cases, and two Nits. Task 27 (manual checks) is still the only open item before the merge.
+
+## R3.2 Round 2 findings: status
+
+| Finding | Task | Status | Note |
+|---|---|---|---|
+| N1 stop hits a later start | 53 | ✅ fixed | second stop removed; two scenarios; see P1 for the port |
+| N2 refused arguments found late | 54 | ✅ fixed | Profiles save refuses; launch fails before the process, "Edit the profile." |
+| N3 misleading error on unexpected drift | 58 | ✅ fixed | `Result` / `Calls` accessors; break check names `Temperature` |
+| N4 spec lags | 60 | ✅ fixed | §3.3, §3.4, §4, §5, §6.2, §6.3 |
+| N5 late log line | 55 | ✅ fixed | new rule `Engine.ServerLog` |
+| N6 "request 1" | 59 | ✅ fixed | `the request for chunk {int} …`, old phrases removed |
+| N7 job phase on restart | 56 | ✅ fixed | `ILlamaServerHost.IsReadyWith(ModelProfile)` |
+| N8 backslash forms | 59 | ✅ fixed | comment above the table, aligned |
+| R2.2 open: `416`, CRLF, unclosed `<think>` | 57 | ✅ fixed | |
+| R2.2 open: `NeedsModel` reads the book twice | 60 | ⏸ parked | `.doc/plans-issues.md` |
+| Launch / stop race (found in task 53) | — | ⏸ parked | `.doc/plans-issues.md`, older than this branch's fixes |
+
+## R3.3 Spec compliance (changed items only)
+
+| Spec item | Status | Note |
+|---|---|---|
+| §3.3 `ServerArguments.RefusedArgument`, refusal at save and at launch | ✅ | |
+| §3.3 `LlamaServerHost` 4: stop without the start lock, later start untouched, old end does not overwrite | ◐ | true for the session; not for a failed launch (P1) |
+| §3.4 `RunScheduler.NextStart(at, now, zone?)`, `RunPlan.FromScratch` | ✅ | |
+| §4 Concurrency: semaphore in `LlamaServerHost`, one-job queue in `JobService` | ✅ | |
+| §5 table: every overview rule present, B1–B4 wording | ✅ | `Engine.HealthStates` "restarted only when its profile changed" — see P2 |
+| §6.2 `IsReadyWith(profile)`, §6.3 host decides | ✅ | |
+
+## R3.4 Findings
+
+Severity as in round 1.
+
+### P1 — Low: a start right after a Stop does not wait for the old server to exit
+
+`StopAsync` (`src/BookTranslator.Core/Engine/LlamaServerHost.cs:109`) takes the session and then waits up to
+10 s in `EndAsync` for the killed process to exit. A start asked meanwhile gets the semaphore, its own
+`StopCoreAsync` finds no session and returns at once, and `Launch` checks the port (line 170) while the old
+process may still hold it, or still hold the VRAM. Result: `Failed` / `PortInUse` (or an out-of-memory exit).
+Then the old `EndAsync` finishes: `_session` is null (the failed launch never set one), so it publishes
+`Stopped` over the `Failed` (line 272–277). The user clicked Start and sees `Stopped`, with no error.
+
+The scenario "A start asked after a stop is not stopped by it" passes because the test host's port check
+always says free (`HealthSteps.Host`, `_ => !_portTaken`); it checks the session order, not the port. The
+window is short in practice (a killed process usually exits within a second), so this is Low. It was partly
+there before task 53 too; the new rule text ("A stop ends the starts asked before it, not the ones asked after
+it") makes it visible.
+
+Fix: keep the end of the last stop as a task (`_ending`) and let `StartAsync` await it under the semaphore
+before `Launch`; and publish the final status in `EndAsync` only while the status is still that session's
+`Stopping`. Scenario: the first process exits late **and** holds the port until it exits → the start after the
+stop ends `Ready`, not `PortInUse`.
+
+### P2 — Low: a changed temperature or name restarts the server
+
+`IsReadyWith` (`LlamaServerHost.cs:138`) compares the whole `ModelProfile` record: `Name`, `RequestSettings`
+(temperature, thinking, prompt) and `BuiltIn` as well as the model and the server settings. Since task 56
+`JobService` uses the same check. Editing only the temperature or the name of the ready profile, or "Restore
+previous settings" to a profile that differs only in temperature, stops and reloads the model: minutes for the
+29 GB Qwen file, for a value sent with each request anyway. This was already so after F1; it is not a wrong
+result, only a wasted load.
+
+Fix: compare `Model` and `Server` only (plus `Id`). This narrows the rule wording of `Engine.HealthStates`
+("restarted only when its profile changed" → "… when its model or server settings changed"), so it needs the
+user's approval. Scenario: "A ready engine whose temperature changed is not restarted".
+
+### P3 — Nit: misaligned table in `Translation.ResponseCleanup`
+
+`Translation.feature` lines 11–24: the cells of both tables do not line up (the new `"<think>hmm"` row is the
+widest). Cosmetic.
+
+### P4 — Nit: the refusal in `ServerArguments.Build` is now unreachable from `Launch`
+
+`Launch` refuses `--host` / `--port` before it calls `Build`, so the `throw` inside `Build` only guards other
+callers. Keep it as a guard; no change needed, noted so nobody removes the `Launch` check thinking `Build`
+covers it with the right message (it would surface as "llama-server did not start: …" without the suggestion).
+
+## R3.5 Recommended follow-ups
+
+1. Task 27: the manual checks on this build (`Open folder`, `Start with Windows`, `Reset run`, "Re-run from
+   scratch" on a real OneDrive folder).
+2. P1 (small code change + one scenario), before or after the merge.
+3. P2 if the user approves the rule wording; otherwise park it in `.doc/plans-issues.md`.
+4. P3 together with any later edit of `Translation.feature`.
+
+## R3.6 Diagrams (as built)
+
+### Stop, then start before the old server has exited
+
+Deviation from the spec §3.3 step 4 text: the late end does not overwrite a newer **session**, but it does
+overwrite a launch failure (P1); the new launch does not wait for the old process.
+
+```plantuml
+@startuml
+participant User
+participant LlamaServerHost as Host
+participant "old llama-server" as Old
+participant "new llama-server" as New
+User -> Host : StopAsync
+Host -> Host : take the session, publish Stopping
+Host -> Old : kill
+note right of Old : may need a moment to exit
+User -> Host : StartAsync(profile)
+Host -> Host : take _lifecycle, no session to stop
+Host -> Host : port free?
+alt port free
+  Host -> New : launch, publish Starting
+  Old --> Host : exited
+  Host -> Host : a newer session exists, Stopped not published
+  Host -> New : GET /health until 200
+  Host --> User : Ready
+else port still held by the old server
+  Host -> Host : publish Failed PortInUse
+  Old --> Host : exited
+  Host -> Host : no session, publish Stopped
+  note right of Host : P1 - the failure is overwritten
+end
+@enduml
+```
+
+---
 
 # Round 2 — follow-ups (`todo.md` section G, tasks 29–52)
 

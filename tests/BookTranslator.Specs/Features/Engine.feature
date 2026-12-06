@@ -102,7 +102,7 @@ Feature: Engine
       And the day's log file ends with "model loaded"
 
   Rule: Engine.HealthStates
-    The engine is Starting, then Loading while the server says so, then Ready; a server that exits, does not get ready in time, finds its port taken or is given arguments the app refuses has Failed. A ready engine is restarted only when its profile changed, starts do not overlap, and it is not started while a job runs. A stop ends the starts asked before it, not the ones asked after it.
+    The engine is Starting, then Loading while the server says so, then Ready; a server that exits, does not get ready in time, finds its port taken or is given arguments the app refuses has Failed. A ready engine is restarted only when its model or server settings changed, starts do not overlap, and it is not started while a job runs. A stop ends the starts asked before it, not the ones asked after it.
 
     Scenario: A server loads and becomes ready
       Given the health check answers "503", "200"
@@ -131,6 +131,14 @@ Feature: Engine
       Then the number of launched servers is 2
       And the engine states were "Starting", "Ready", "Stopping", "Stopped", "Starting", "Ready"
 
+    Scenario: A ready engine whose temperature changed is not restarted
+      Given the health check answers "200"
+      When the engine is started
+      And the profile's temperature changes to 0.9
+      And the engine is started again
+      Then the number of launched servers is 1
+      And the engine states were "Starting", "Ready"
+
     Scenario: Two starts at the same time launch one server
       Given the health check answers "503", "200", "200"
       When the engine is started twice at the same time
@@ -143,7 +151,7 @@ Feature: Engine
       Then the number of launched servers is 1
       And the engine states were "Starting", "Loading", "Stopping", "Stopped"
 
-    Scenario: A stop while a start waits launches nothing
+    Scenario: A start that waits when the engine is stopped launches nothing
       Given the health check answers "503", "200"
       When the engine is stopped while a second start waits
       Then the number of launched servers is 1
@@ -155,7 +163,7 @@ Feature: Engine
       When the engine is started
       And the engine is stopped and started again before the old server has exited
       Then the number of launched servers is 2
-      And the engine states were "Starting", "Ready", "Stopping", "Starting", "Ready"
+      And the engine states were "Starting", "Ready", "Stopping", "Stopped", "Starting", "Ready"
 
     Scenario: A taken port fails the start without a process
       Given the engine port is taken
@@ -167,6 +175,7 @@ Feature: Engine
       Given the profile of the started engine has the extra arguments "--port 9000"
       When the engine is started
       Then the engine failed with Unknown
+      And the failure says "--port"
       And the failure suggests "Edit the profile."
       And the number of launched servers is 0
 

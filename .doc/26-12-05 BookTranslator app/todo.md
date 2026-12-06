@@ -602,3 +602,98 @@ The user owns rule wording and the spec §5 examples.
   unbounded in type and holds at most one job in practice, and the spec says it that way. The backlog also got the
   launch / stop race seen in task 53. No broken row left; every rule of the overview is in the §5 table except
   the template's `Meta` rules; PlantUML `-checkonly` passes; build clean, 141 green.
+
+## I. Round 3 follow-ups (`review.md` round 3 P1–P3, `test-quality.md` round 3 TQ10–TQ14)
+
+Added 2026-12-06 after the third Phase 4 and Phase 5. Order: engine code first (each with its spec text), then
+test hygiene. Every test task ends with a **break check** (as in section G). Task 27 (manual checks) stays open
+and runs after this section, on the final build. Decided here: the vocabulary overlap of `test-quality.md` R3.3
+(`the failure suggests {}` next to `the failure is {word} with the suggestion {}`) stays; the reason in task 54's
+done note holds.
+
+### Approvals needed before Phase 3 reaches the task
+
+The user owns rule wording and the spec §5 examples.
+**Approved 2026-12-06 by the user: C1 and C2 as drafted below.**
+
+- **C1 (task 62) — `Engine.HealthStates` description.** Change "A ready engine is restarted only when its
+  profile changed" to "A ready engine is restarted only when its model or server settings changed". New §5
+  example: "temperature or name changed while ready → no restart".
+- **C2 (task 61) — `Engine.HealthStates` §5 example, wording unchanged.** Replace "start asked after a stop →
+  not stopped by it" with "start asked after a stop, old server holds the port until it exits → the start waits
+  for the exit, then `Ready`".
+
+### I1. Engine
+
+- [x] **61. A start waits for the stopped server to exit (P1, TQ10).** Needs C2. In `LlamaServerHost`: keep the
+  end of the last stop as a task (e.g. `_ending`, set in `EndAsync`), and let `StartAsync` await it under
+  `_lifecycle` before `Launch`, so the port and the VRAM are free. `EndAsync` publishes its final status only
+  while the status is still that session's `Stopping` (a launch failure published meanwhile is not
+  overwritten). Test fake: a process that exits late also holds the port until it exits (the port check in
+  `HealthSteps.Host` asks the fake launcher besides `_portTaken`). Rework the scenario "A start asked after a stop
+  is not stopped by it" in `Engine.feature` (`Engine.HealthStates`): the step lets the start run, checks that it
+  has not launched while the old process lives, then exits the old process; expected launches 2 and states
+  `"Starting", "Ready", "Stopping", "Stopped", "Starting", "Ready"` or as the code publishes them (record the
+  final list in the done note). New or changed step phrase only if the existing one cannot express "holds the
+  port"; reason in the done note. Spec §3.3 step 4: "a start asked after a stop waits for the old server to
+  exit"; §5 example as C2.
+  **Verification:** `--filter "Description=Engine"` green, five runs in a row; break checks: drop the wait for
+  `_ending` → the scenario goes red (`PortInUse`); drop the `Stopping` check in `EndAsync` → a scenario goes
+  red (add one if none does: "a launch failure after a stop stays `Failed`"). Build clean, all tests green.
+
+  **Done (2026-12-06):** `_ending` is set where the session is taken, completed after the final status is
+  published; `StartAsync` awaits it before `Launch`. States of the reworked scenario: `"Starting", "Ready",
+  "Stopping", "Stopped", "Starting", "Ready"`. No new step phrase. **Deviation, approved by the user:** no
+  `Stopping` check in `EndAsync` (and the former "newer session" guard is gone): every publish of a start comes
+  after the wait, so neither could be reached; with the check in place and removed again all 32 stayed green, and
+  no scenario can turn it red. Break check without the wait: red (1 launch instead of 2). `Engine` 32 green,
+  five runs in a row.
+
+- [x] **62. Only model or server changes restart a ready engine (P2).** Needs C1. `LlamaServerHost.IsReadyWith`
+  compares `Id`, `Model` and `Server` of the session's profile with the asked one (not `Name`,
+  `RequestSettings`, `BuiltIn`); `JobService` keeps using it. Scenario under `Engine.HealthStates`: "A ready
+  engine whose temperature changed is not restarted" (new step phrase `the profile's temperature changes to
+  {double}` only if the context-size step cannot be generalised; reason in the done note). Rule description as
+  C1, regenerate the overview. Spec §3.3 (`IsReadyWith`), §5 row and the "Rule descriptions changed" list.
+  **Verification:** `--filter "Description=Engine"` green; `Meta` green; break check: compare the whole record
+  again → the new scenario goes red; the existing "profile changed is restarted" scenario stays green.
+
+  **Done (2026-12-06):** `IsReadyWith` compares `Id`, `Model` and `Server`. New scenario "A ready engine whose
+  temperature changed is not restarted" with the new phrase `the profile's temperature changes to {double}`: the
+  context-size step changes a server setting, this one a request setting, and one phrase for both would hide which
+  side of the rule is checked. Overview regenerated, spec updated. Break check (whole record compared): only the
+  new scenario red. `Engine` 33 green, 142 in all.
+
+### I2. Test hygiene
+
+- [x] **63. Engine scenario names and messages (TQ11, TQ12).** `Engine.HealthStates`: rename "A stop while a start
+  waits launches nothing" to "A start that waits when the engine is stopped launches nothing". "A profile that
+  moves the server fails the start without a process": also assert that the failure message names `--port`
+  (new step phrase `the failure message contains {}`: no step reads the host's failure message; reason in the
+  done note). Regenerate the overview.
+  **Verification:** `--filter "Description=Engine"` green, same count; `Meta` green; break check: a refusal
+  message without the argument → red.
+
+  **Done (2026-12-06):** renamed; the refusal scenario also checks that the message names `--port`. The phrase is
+  `the failure says {}`, not the drafted `the failure message contains {}`: the draft is ambiguous with
+  `the {word} message contains {}` (`TranslationSteps`), Reqnroll refused it. Overview regenerated. Break check
+  (refusal without the argument): red. `Engine` 33 green.
+
+- [x] **64. Escapes and clock in the steps (TQ13, TQ14).** Doc comments of `ListArg` and `LinesArg` in
+  `BookArgumentTransformations.cs` name `\r` besides `\n`. `Engine.ServerLog` scenarios run on a fixed date
+  (`FakeTimeProvider` or the `SkippingTimeProvider` started at a fixed local time), so the day's file name does
+  not depend on the wall clock. No step phrase changes.
+  **Verification:** `--filter "Description=Engine"` green, same count; break check: the fixed date one day
+  later in the `Then` only (scratch edit) → red; revert.
+
+  **Done (2026-12-06):** doc comments name `\r`. TQ14's premise did not hold: the host's `SkippingTimeProvider`
+  is a `FakeTimeProvider`, which already starts at 2000-01-01 UTC, so the file name never depended on the wall
+  clock. What was missing is the check: the `Then` now expects `llama-server-20000101.log`. No phrase changed.
+  Break check (next day in the `Then`): both `Engine.ServerLog` scenarios red. `Engine` 33 green.
+
+- [x] **65. Align the `Translation.ResponseCleanup` tables (P3).** Cosmetic, no cell content changes.
+  **Verification:** `--filter "Description=Translation"` green, same count; `git diff` shows whitespace only
+  (`git diff -w` on the file is empty).
+
+  **Done (2026-12-06):** both tables aligned; `git diff -w` on the file is empty. `Translation` green. Final run of
+  section I: build clean (0 warnings), 142 green, `Meta` included. Task 27 stays open.

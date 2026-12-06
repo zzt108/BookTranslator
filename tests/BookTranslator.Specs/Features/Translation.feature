@@ -8,7 +8,7 @@ Feature: Translation
       Then the translated paragraphs are <paragraphs>
 
       Examples:
-        | response                      | paragraphs |
+        | response                        | paragraphs |
         | "<think>hmm</think>\n\nSzia."   | "Szia."    |
         | "A\n\n\nB"                      | "A", "B"   |
         | "A\r\n\r\nB"                    | "A", "B"   |
@@ -18,8 +18,8 @@ Feature: Translation
       Then the response is rejected as empty
 
       Examples:
-        | response   |
-        | "   "      |
+        | response     |
+        | "   "        |
         | "<think>hmm" |
 
     Scenario: A response cut off at the length limit is an error

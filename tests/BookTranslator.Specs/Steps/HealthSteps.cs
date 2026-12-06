@@ -26,6 +26,8 @@ public sealed class HealthSteps(TempFolder temp)
         public bool FirstExitsLate { get; set; }
         public FakeProcess? First { get; private set; }
         public FakeProcess? Process { get; private set; }
+        /// <summary>A server that was killed but has not exited yet still holds the port.</summary>
+        public bool HoldsPort => First is { ExitsLate: true, Exited.IsCompleted: false };
         public int Launches { get; private set; }
         public Action<string>? Output { get; private set; }
 
@@ -47,6 +49,7 @@ public sealed class HealthSteps(TempFolder temp)
     private bool _jobRunning;
     private Exception? _error;
     private int _contextSize = 4096;
+    private double _temperature = 0.3;
     private string? _extraArgs;
     private bool _portTaken;
     private HttpStatusCode? _always;
@@ -77,6 +80,9 @@ public sealed class HealthSteps(TempFolder temp)
 
     [Given("the profile of the started engine has the extra arguments {}")]
     public void GivenExtraArguments(TextArg arguments) => _extraArgs = arguments.Value;
+
+    [Then("the failure says {}")]
+    public void ThenSays(TextArg text) => _host!.Status.Failure!.Message.Should().Contain(text.Value);
 
     [Then("the failure suggests {}")]
     public void ThenSuggests(TextArg suggestion) => _host!.Status.Failure!.Suggestion.Should().Be(suggestion.Value);
@@ -133,9 +139,9 @@ public sealed class HealthSteps(TempFolder temp)
         var host = Host(_clock!);
         var stop = host.StopAsync(CancellationToken.None);
         var start = host.StartAsync(Profile(), CancellationToken.None);
-        await start.WaitAsync(TimeSpan.FromSeconds(5));
+        _launcher.Launches.Should().Be(1, "the old server has not exited yet");
         _launcher.First!.Exit(-1);
-        await stop.WaitAsync(TimeSpan.FromSeconds(5));
+        await Task.WhenAll(stop, start).WaitAsync(TimeSpan.FromSeconds(5));
     }
 
     /// <summary>Lets fake seconds pass until the work is done; fails instead of hanging.</summary>
@@ -153,6 +159,9 @@ public sealed class HealthSteps(TempFolder temp)
     [When("the profile's context size changes to {int}")]
     public void WhenContextChanges(int size) => _contextSize = size;
 
+    [When("the profile's temperature changes to {double}")]
+    public void WhenTemperatureChanges(double temperature) => _temperature = temperature;
+
     [Then("the number of launched servers is {int}")]
     public void ThenLaunches(int count) => _launcher.Launches.Should().Be(count);
 
@@ -163,7 +172,7 @@ public sealed class HealthSteps(TempFolder temp)
         if (!File.Exists(model)) File.WriteAllText(model, "");
         return new ModelProfile("p", "P", new ModelRef(null, null, model),
             new ServerSettings(99, null, _contextSize, false, _extraArgs),
-            new RequestSettings(0.3, false, PromptStrategyKind.ChatTranslator), false);
+            new RequestSettings(_temperature, false, PromptStrategyKind.ChatTranslator), false);
     }
 
     /// <summary>One host per scenario; the first call decides its clock.</summary>
@@ -177,7 +186,7 @@ public sealed class HealthSteps(TempFolder temp)
             : StubHttp.Text("", _health.Dequeue())));
         _host = new LlamaServerHost(_launcher, _client,
             new LlamaServerOptions(() => "llama-server.exe", () => temp.Path, () => 8080, temp.File("logs"),
-                () => _jobRunning, _ => !_portTaken),
+                () => _jobRunning, _ => !_portTaken && !_launcher.HoldsPort),
             time);
         _host.StatusChanged += status => _states.Add(status.State);
         return _host;
@@ -218,6 +227,8 @@ public sealed class HealthSteps(TempFolder temp)
     public void ThenLogFile(TextArg line)
     {
         var file = Directory.GetFiles(temp.File("logs"), "llama-server-*.log").Should().ContainSingle().Which;
+        // The fake clock of the host starts at 2000-01-01 UTC, so the day does not depend on the wall clock.
+        Path.GetFileName(file).Should().Be("llama-server-20000101.log");
         using var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite); // still open for writing
         using var reader = new StreamReader(stream);
         reader.ReadToEnd().ReplaceLineEndings("\n").TrimEnd().Split('\n')[^1].Should().Be(line.Value);

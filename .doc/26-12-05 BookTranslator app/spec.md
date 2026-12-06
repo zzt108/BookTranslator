@@ -143,6 +143,7 @@ public interface ILlamaServerHost
     EngineStatus Status { get; }
     event Action<EngineStatus>? StatusChanged;
     IReadOnlyList<string> RecentLog { get; }          // ring buffer, last 5000 lines
+    bool IsReadyWith(ModelProfile profile);           // ready, same Id, Model and Server settings
     Task StartAsync(ModelProfile profile, CancellationToken ct);
     Task StopAsync(CancellationToken ct);
 }
@@ -185,7 +186,8 @@ public interface ILlamaServerHost
   `target`. A mismatch deletes the `.part` file and throws.
 - **`LlamaServerHost`**:
   1. `StartAsync`: refuse when a job is running or the port is taken (`PortInUse` without starting); a ready
-     server with an equal profile is left alone, a changed profile restarts it; starts and stops are
+     server with the same profile id, model and server settings is left alone (`IsReadyWith`; the name and the
+     request settings do not count), a changed model or server setting restarts it; starts and stops are
      serialized, so two overlapping starts launch one server;
      resolve the model path; launch via `IProcessLauncher` (Windows: process assigned to a Job Object with
      `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`, so the server dies with the app); capture stdout/stderr into
@@ -194,8 +196,8 @@ public interface ILlamaServerHost
   3. Process exit while not `Stopping` → `Failed` with `FailureDiagnosis.Diagnose(exitCode, logTail, profile)`.
   4. `StopAsync`: kill the process at once (a GUI parent cannot send Ctrl+Break to its console child, so
      there is nothing graceful to wait for), state `Stopped`. It does not wait for the start lock: it ends the
-     starts asked before it and leaves a later one alone; an old session's end does not overwrite a newer
-     session's state.
+     starts asked before it and leaves a later one alone. A start asked after a stop waits for the old server to
+     exit (it holds the port and the VRAM) and launches only after the old end has published its state.
   5. Profile switch = `StopAsync` + `StartAsync`, refused while a job is running.
 - **`FailureDiagnosis`**: maps log patterns to `EngineFailureKind` (`OutOfMemory`, `PortInUse`,
   `ModelFileInvalid`, `Unknown`) and a suggestion, e.g. out of memory with `--n-cpu-moe 40` → "Raise
@@ -366,7 +368,7 @@ scenarios; it is checked manually in Phase 4 against a checklist.
 | `Engine.ReleaseResolution` | New | latest `v1.1.1` with `nightly-tag.txt` = `b12977` → build `b12977` · no `nightly-tag.txt` → "Cannot resolve llama.cpp build" · release request not answered → the resolution error after 30 s | — | `Engine.feature` |
 | `Engine.CudaVariant` | New | driver 13.3, assets 12.4 + 13.5 → `cuda-12.4` · driver 13.5 → `cuda-13.5` · driver 12.2 → `cpu-x64` · no NVIDIA driver → `cpu-x64` · the chosen assets are the build zip and its `cudart` zip · no `cudart` zip for 13.5 → `cuda-12.4` | Q2 | `Engine.feature` |
 | `Engine.ServerLog` | New (2026-12-06) | the server writes a line → in the log view and in the day's file · a line after the stop → written nowhere | — | `Engine.feature` |
-| `Engine.HealthStates` | New | process started → `Starting` · `/health` 503 → `Loading` · 200 → `Ready` · process exits while `Ready` → `Failed` · start while a job runs → refused · second start, same profile → no restart · second start, changed profile → restarted · two starts at once → one server · port taken → `Failed` / `PortInUse`, no process · no `200` within 10 minutes → `Failed` · stop while loading → `Stopped` · stop while a second start waits → nothing more launched · start asked after a stop → not stopped by it · extra `--port 9000` → `Failed`, "Edit the profile.", no process | — | `Engine.feature` |
+| `Engine.HealthStates` | New | process started → `Starting` · `/health` 503 → `Loading` · 200 → `Ready` · process exits while `Ready` → `Failed` · start while a job runs → refused · second start, same profile → no restart · second start, changed model or server settings → restarted · temperature or name changed while ready → no restart · two starts at once → one server · port taken → `Failed` / `PortInUse`, no process · no `200` within 10 minutes → `Failed` · stop while loading → `Stopped` · stop while a second start waits → nothing more launched · start asked after a stop, old server holds the port until it exits → the start waits for the exit, then `Ready` · extra `--port 9000` → `Failed`, "Edit the profile.", no process | — | `Engine.feature` |
 | `Engine.FailureDiagnosis` | New | log `cudaMalloc failed: out of memory`, `--n-cpu-moe 40` → `OutOfMemory`, suggest 45 · same, no `--n-cpu-moe`, `-c 16384` → suggest `-c 8192` · `couldn't bind HTTP server socket` → `PortInUse` · `failed to load model` → `ModelFileInvalid` | — | `Engine.feature` |
 | `Models.CatalogListing` | New | tree with `Q6_K.gguf`, `mmproj-F16.gguf`, `README.md` → one entry `Q6_K` · `BF16-00001-of-00002.gguf` + `-00002-of-00002.gguf` → one entry, size = sum, 2 parts · each variant carries its size and checksum · a second page of the tree is read | — | `Models.feature` |
 | `Models.ResumableDownload` | New | `.part` of 100 bytes, server 206 → request `Range: bytes=100-`, file complete · server 200 to a range request → restarted from 0 · final size 999 of 1000 → error, `.part` kept · SHA-256 mismatch → error, `.part` deleted · free space below remaining size + 10 % → refused, nothing requested · `.part` of 100 bytes, server `416` to the range request → restarted from 0, file complete | — | `Models.feature` |
@@ -381,7 +383,7 @@ scenarios; it is checked manually in Phase 4 against a checklist.
 
 - `Engine.HealthStates`: "The engine is Starting, then Loading while the server says so, then Ready; a server
   that exits, does not get ready in time, finds its port taken or is given arguments the app refuses has
-  Failed. A ready engine is restarted only when its profile changed, starts do not overlap, and it is not
+  Failed. A ready engine is restarted only when its model or server settings changed, starts do not overlap, and it is not
   started while a job runs. A stop ends the starts asked before it, not the ones asked after it."
 - `Engine.ServerLog` (new): "The server's output goes to the log view and to one log file a day; a server that
   has ended writes nothing more."
