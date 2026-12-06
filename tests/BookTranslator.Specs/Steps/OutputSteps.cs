@@ -31,6 +31,10 @@ public sealed class OutputSteps(TempFolder temp, RunContext context)
         foreach (var name in names.Items) File.WriteAllText(Path.Combine(context.Paths.Output, name), "old");
     }
 
+    /// <summary>
+    /// Holds the file with <see cref="FileShare.None"/>. This relies on Windows file sharing: on a system where an
+    /// open file can still be deleted, the cleanup would delete it and the scenario would fail.
+    /// </summary>
     [Given("the file {} in the output folder is open in another program")]
     public void GivenFileOpen(TextArg name) =>
         _open = new FileStream(Path.Combine(context.Paths.Output, name.Value!), FileMode.Open, FileAccess.Read, FileShare.None);
@@ -107,26 +111,33 @@ public sealed class OutputSteps(TempFolder temp, RunContext context)
     [Then("the output name consists of {} and the translated title")]
     public void ThenNameIsPrefixAndTitle(TextArg prefix) => _name.Should().Be(prefix.Value + _longTitle);
 
-    [Then("the output name has at most {int} characters and ends with a whole word of the title")]
-    public void ThenNameIsCutAtAWord(int limit)
-    {
-        _name.Length.Should().BeLessThanOrEqualTo(limit);
-        _name.Should().EndWith("alpha").And.NotContain("(");
-    }
-
     [When("the output is rebuilt")]
     public void WhenOutputRebuilt()
     {
         var files = OutputBuilder.Write(
             ChunkedBook.Load(context.Project, context.Paths), context.Project, context.Paths);
         _files = files;
+        context.LastOutput = files;
         _path = files!.Epub;
         _markdown = files.Markdown;
+    }
+
+    /// <summary>The name of the EPUB written last, without the folder and the extension.</summary>
+    [Then("the output EPUB is named {}")]
+    public void ThenEpubNamed(TextArg name)
+    {
+        context.LastOutput.Should().NotBeNull("no output was written");
+        Path.GetFileNameWithoutExtension(context.LastOutput!.Epub).Should().Be(name.Value);
     }
 
     [Then("the EPUB title is {}")]
     public void ThenEpubTitle(TextArg title) =>
         Opf().Single(e => e.Name.LocalName == "title").Value.Should().Be(title.Value);
+
+    [Then("the EPUB navigation title is {}")]
+    public void ThenNavTitle(TextArg title) =>
+        XDocument.Parse(Entry("OEBPS/nav.xhtml")).Descendants().Single(e => e.Name.LocalName == "h1")
+            .Value.Should().Be(title.Value);
 
     [Then("the EPUB authors are {}")]
     public void ThenEpubAuthors(ListArg authors) =>

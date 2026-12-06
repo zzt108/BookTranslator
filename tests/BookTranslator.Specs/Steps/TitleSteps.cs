@@ -18,6 +18,14 @@ public sealed class TitleSteps(RunContext context)
     [Given("the project has no translated title")]
     public void GivenNoTitle() => context.Project = context.Project with { TranslatedTitle = null };
 
+    /// <summary>
+    /// Writes project.json with the title while the plan's project keeps its own: a title saved by an earlier part of
+    /// the same job, before an engine restart.
+    /// </summary>
+    [Given("the project file already holds the translated title {}")]
+    public void GivenFileHoldsTitle(TextArg title) =>
+        Json.Write(context.Paths.ProjectJson, context.Project with { TranslatedTitle = title.Value });
+
     /// <summary>Read from project.json: what a run saved, not what the test's project object holds.</summary>
     [Then("the saved translated title is {}")]
     public void ThenSavedTitleIs(TextArg title) =>

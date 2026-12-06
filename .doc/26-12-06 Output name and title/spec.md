@@ -63,7 +63,8 @@ public static class OutputName
 ```
 
 - Both titles are trimmed; an empty or whitespace translated title counts as none.
-- No translated title, or one equal to the original (ordinal, ignoring case) → `<code> - <original>`.
+- No translated title → `<code> - <original>`. A translated title equal to the original (ordinal, ignoring case) →
+  `<code> - <translated>`, without brackets (`"  dune "` / `"Dune"` → `hu - dune`).
 - Characters invalid in a Windows file name are removed; runs of whitespace become one space; trailing dots and
   spaces are trimmed (Windows drops them).
 - Longer than 150 characters → the bracketed original is dropped first; still too long → the translated title is
@@ -104,7 +105,8 @@ public TranslationProject WithLanguages(string from, string to);
 In `TranslationRun.ExecuteAsync` (full run and trial, not `RetranslateAsync`):
 - Right before the first chunk that the run actually translates, if `plan.Project.TranslatedTitle` is blank: build
   a request with the same prompt strategy, glossary, `From` and `To` as the chunks, `Source = Book.Title`, no
-  previous context; send it through `RetryPolicy` like a chunk.
+  previous context; send it through `RetryPolicy` like a chunk; its retries are counted in `RunResult.Retries`
+  and the manifest, like the chunks' retries.
 - Accept the answer when `ResponseCleaner.Clean` gives exactly one paragraph, without line breaks, and its length
   is at most 3 × the original title's length (minimum 30 characters, so very short titles can still grow).
   Otherwise drop it and log; the run goes on.
@@ -169,7 +171,7 @@ output folder; a file that cannot be deleted is left for the next rebuild, and o
 
 **`Translation.Title` (new):** A run that translates at least one chunk, a trial or the full run, first translates
 the book's title when the project has none yet; an answer that is not a single line, or is much longer than the
-original, is dropped. Re-translations and runs that translate nothing leave the title alone.
+original, is dropped. Re-translations and runs that translate nothing leave the title alone. Retries of the title request are counted with the chunks' retries.
 
 **`Translation.TitleLanguage` (new):** A translated title belongs to the project's language pair: changing the
 source or target language, by hand or by restoring a run's settings, clears it.
