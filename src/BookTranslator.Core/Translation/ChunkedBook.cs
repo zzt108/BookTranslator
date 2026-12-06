@@ -22,8 +22,11 @@ public sealed record ChunkedBook(Book Book, IReadOnlyList<SourceChunk> Chunks)
     }
 }
 
-/// <summary><paramref name="NotDeleted"/> names old output files that could not be deleted (open or read-only).</summary>
-public sealed record OutputFiles(string Epub, string Markdown, IReadOnlyList<string> NotDeleted);
+/// <summary>
+/// <paramref name="NotDeleted"/> names old output files that could not be deleted (open or read-only).
+/// <paramref name="PathNote"/> says why the full path of the output is over <see cref="OutputName.MaxFullPath"/>; null when it is not.
+/// </summary>
+public sealed record OutputFiles(string Epub, string Markdown, IReadOnlyList<string> NotDeleted, string? PathNote = null);
 
 public static class OutputBuilder
 {
@@ -41,13 +44,23 @@ public static class OutputBuilder
         var code = LanguageCodes.For(project.To);
         var title = string.IsNullOrWhiteSpace(project.TranslatedTitle) ? book.Book.Title : project.TranslatedTitle.Trim();
         var stem = OutputName.Stem(code, project.TranslatedTitle, book.Book.Title,
-            Path.GetFileNameWithoutExtension(project.SourceFile));
+            Path.GetFileNameWithoutExtension(project.SourceFile), OutputName.MaxLengthFor(paths.Output));
         var epub = paths.OutputFile(stem, "epub");
         var markdown = paths.OutputFile(stem, "md");
         Directory.CreateDirectory(paths.Output);
         AtomicFile.WriteAllText(markdown, MarkdownWriter.ToMarkdown(title, chapters));
         EpubWriter.Write(epub, title, code, book.Book.Authors, chapters);
-        return new OutputFiles(epub, markdown, DeleteOthers(paths.Output, [epub, markdown]));
+        return new OutputFiles(epub, markdown, DeleteOthers(paths.Output, [epub, markdown]), PathNoteFor(markdown));
+    }
+
+    /// <summary>Only when the floor of <see cref="OutputName.MinLength"/> was used and the path is still too long.</summary>
+    private static string? PathNoteFor(string markdown)
+    {
+        var length = Path.GetFullPath(markdown).Length + AtomicFile.TempExtension.Length;
+        return length <= OutputName.MaxFullPath
+            ? null
+            : $"The output folder is too long: the full path of the output is {length} characters, over {OutputName.MaxFullPath}; "
+              + "programs that are not long-path aware (Calibre) may not open it. Move the projects root to a shorter folder.";
     }
 
     /// <summary>

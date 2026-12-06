@@ -10,7 +10,7 @@ namespace BookTranslator.Specs.Steps;
 /// </summary>
 public sealed class RunContext(TempFolder temp)
 {
-    public ProjectPaths Paths { get; } = new(temp.Path);
+    public ProjectPaths Paths { get; set; } = new(temp.Path);
 
     public TranslationProject Project { get; set; } = new()
     {
