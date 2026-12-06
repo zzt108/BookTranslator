@@ -20,7 +20,7 @@ Generated from the feature files. Do not edit by hand: run the tests with UPDATE
 | Engine.CudaVariant | The newest CUDA build that is not newer than the driver is installed; without a fitting one, the CPU build. | ✅ | 1 | 5 |  | Engine.feature |
 | Engine.FailureDiagnosis | When llama-server stops, its log is read for the usual causes, each with a suggestion. | ✅ | 1 | 4 |  | Engine.feature |
 | Engine.ServerLog | The server's output goes to the log view and to one log file a day; a server that has ended writes nothing more. | ✅ | 2 | 2 |  | Engine.feature |
-| Engine.HealthStates | The engine is Starting, then Loading while the server says so, then Ready; a server that exits, does not get ready in time, finds its port taken or is given arguments the app refuses has Failed. A ready engine is restarted only when its model or server settings changed, starts do not overlap, and it is not started while a job runs. A stop ends the starts asked before it, not the ones asked after it. | ✅ | 13 | 13 |  | Engine.feature |
+| Engine.HealthStates | The engine is Starting, then Loading while the server says so, then Ready; a server that exits, does not get ready in time, finds its port taken or is given arguments the app refuses has Failed. A ready engine is restarted only when its model or server settings changed, starts do not overlap, and it is not started while a job runs. A stop ends the starts asked before it, not the ones asked after it, also a start whose server is still being launched: the engine is Stopped only after that server has been killed and has exited, and a launch that fails after the stop leaves it Stopped. | ✅ | 17 | 17 |  | Engine.feature |
 
 ## Meta
 

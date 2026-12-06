@@ -10,6 +10,8 @@ Performance only, parked: the book is read once to decide whether the engine is 
 
 ### A stop during the process launch leaves `llama-server` running (2026-12-06)
 
+Done by bug `.doc/26-12-06 Engine stop during launch bug/` (branch `bug/engine-stop-during-launch`).
+
 Found while doing task 53, older than it. In `LlamaServerHost.Launch` the session is published before
 `launcher.Start` returns. A stop in that gap ends a session with no process yet, and the process started right
 after is not killed until the app exits (Job Object). Proposed fix: after `launcher.Start`, kill the process if

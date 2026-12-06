@@ -30,13 +30,22 @@ public sealed class HealthSteps(TempFolder temp)
         public bool HoldsPort => First is { ExitsLate: true, Exited.IsCompleted: false };
         public int Launches { get; private set; }
         public Action<string>? Output { get; private set; }
+        /// <summary>Runs inside <see cref="Start"/>, where a stop can arrive before the process is returned.</summary>
+        public Action? DuringStart { get; set; }
+        public bool Fails { get; set; }
+        public List<FakeProcess> Started { get; } = [];
 
         public IRunningProcess Start(string fileName, IReadOnlyList<string> arguments, Action<string> onOutput)
         {
             Launches++;
             Output = onOutput;
+            var hook = DuringStart;
+            DuringStart = null;
+            hook?.Invoke();
+            if (Fails) throw new System.ComponentModel.Win32Exception("The file cannot be run.");
             Process = new FakeProcess { ExitsLate = FirstExitsLate && Launches == 1 };
             First ??= Process;
+            Started.Add(Process);
             return Process;
         }
     }
@@ -51,6 +60,8 @@ public sealed class HealthSteps(TempFolder temp)
     private int _contextSize = 4096;
     private double _temperature = 0.3;
     private string? _extraArgs;
+    private EngineState? _stateBeforeExit;
+    private int _launchesBeforeExit;
     private bool _portTaken;
     private HttpStatusCode? _always;
     private SkippingTimeProvider? _clock;
@@ -63,6 +74,13 @@ public sealed class HealthSteps(TempFolder temp)
 
     [Given("the health check always answers {}")]
     public void GivenAlways(TextArg code) => _always = (HttpStatusCode)int.Parse(code.Value!, CultureInfo.InvariantCulture);
+
+    [Given("the server cannot be launched")]
+    public void GivenCannotLaunch() => _launcher.Fails = true;
+
+    [Then("no launched server is still running")]
+    public void ThenNoneRunning() =>
+        _launcher.Started.Should().NotBeEmpty().And.OnlyContain(process => process.Exited.IsCompleted);
 
     [Given("the engine port is taken")]
     public void GivenPortTaken() => _portTaken = true;
@@ -139,9 +157,43 @@ public sealed class HealthSteps(TempFolder temp)
         var host = Host(_clock!);
         var stop = host.StopAsync(CancellationToken.None);
         var start = host.StartAsync(Profile(), CancellationToken.None);
-        _launcher.Launches.Should().Be(1, "the old server has not exited yet");
+        _launchesBeforeExit = _launcher.Launches;
+        _stateBeforeExit = host.Status.State;
         _launcher.First!.Exit(-1);
         await Task.WhenAll(stop, start).WaitAsync(TimeSpan.FromSeconds(5));
+    }
+
+    [Then("the number of servers launched before the old server had exited is {int}")]
+    public void ThenLaunchesBeforeExit(int count) => _launchesBeforeExit.Should().Be(count);
+
+    [Then("the engine was {} until the old server had exited")]
+    public void ThenStateBeforeExit(TextArg state) => _stateBeforeExit.ToString().Should().Be(state.Value);
+
+    [When("the engine is stopped while its server is being launched")]
+    public async Task WhenStoppedWhileLaunching()
+    {
+        var host = Host(_clock ??= new SkippingTimeProvider());
+        Task? stop = null;
+        _launcher.DuringStart = () => stop = host.StopAsync(CancellationToken.None);
+        var start = host.StartAsync(Profile(), CancellationToken.None);
+        stop.Should().NotBeNull("the stop is asked inside the launch");
+        await Task.WhenAll(start, stop!).WaitAsync(TimeSpan.FromSeconds(5));
+    }
+
+    [When("the engine is stopped while its server is being launched, and started again before the old server has exited")]
+    public async Task WhenRestartedDuringLaunch()
+    {
+        var host = Host(_clock ??= new SkippingTimeProvider());
+        Task? stop = null;
+        _launcher.DuringStart = () => stop = host.StopAsync(CancellationToken.None);
+        var first = host.StartAsync(Profile(), CancellationToken.None);
+        stop.Should().NotBeNull("the stop is asked inside the launch");
+        await first.WaitAsync(TimeSpan.FromSeconds(5));
+        var second = host.StartAsync(Profile(), CancellationToken.None);
+        _launchesBeforeExit = _launcher.Launches;
+        _stateBeforeExit = host.Status.State;
+        _launcher.First!.Exit(-1);
+        await Task.WhenAll(stop!, second).WaitAsync(TimeSpan.FromSeconds(5));
     }
 
     /// <summary>Lets fake seconds pass until the work is done; fails instead of hanging.</summary>
