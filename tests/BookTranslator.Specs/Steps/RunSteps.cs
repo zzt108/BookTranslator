@@ -26,7 +26,7 @@ public sealed class RunSteps(RunContext context)
     public void GivenBook(int chunks)
     {
         Directory.CreateDirectory(context.Paths.SourceFolder);
-        EpubWriter.Write(context.Paths.Source(context.Project.SourceFile), "Book", "en",
+        EpubWriter.Write(context.Paths.Source(context.Project.SourceFile), "Book", "en", [],
             Enumerable.Range(1, chunks).Select(n => new Chapter([$"Source {n}."])).ToList());
     }
 
@@ -34,7 +34,7 @@ public sealed class RunSteps(RunContext context)
     public void GivenBookOfWords(ListArg words)
     {
         Directory.CreateDirectory(context.Paths.SourceFolder);
-        EpubWriter.Write(context.Paths.Source(context.Project.SourceFile), "Book", "en",
+        EpubWriter.Write(context.Paths.Source(context.Project.SourceFile), "Book", "en", [],
             words.Items.Select(n => new Chapter([string.Join(' ',
                 Enumerable.Repeat("word", int.Parse(n, CultureInfo.InvariantCulture)))])).ToList());
     }
@@ -81,11 +81,20 @@ public sealed class RunSteps(RunContext context)
         File.WriteAllText(TempFile(number), "half");
     }
 
+    /// <summary>
+    /// The title is the first request of a run that has none, so both phrases answer the same request:
+    /// "the model translates the title as" states what the scenario means, "the first model response is" the order.
+    /// </summary>
     [Given("the first model response is {}")]
+    [Given("the model translates the title as {}")]
     public void GivenFirstAnswer(LinesArg text) => _llm.Behaviours.Enqueue(() => new LlmResult(text.Value, 10, 5));
 
     [When("the book is translated")]
-    public Task WhenTranslated() => RunAsync(limit: null);
+    public async Task WhenTranslated()
+    {
+        await RunAsync(limit: null);
+        context.LastOutput = _result?.Output;
+    }
 
     [When("chunk {int} is translated again")]
     public Task WhenRetranslated(int number) =>
@@ -125,6 +134,34 @@ public sealed class RunSteps(RunContext context)
         Directory.Exists(context.Paths.Output).Should().BeFalse();
         Directory.Exists(context.Paths.Chunks).Should().BeFalse();
     }
+
+    /// <summary>The first request of the run: the text to translate is the title, the language is in the prompt.</summary>
+    [Then("the title request asks for {} in {}")]
+    public void ThenTitleRequest(TextArg title, TextArg language)
+    {
+        var request = Calls.First();
+        request[^1].Content.Replace("\r\n", "\n").Should().Contain($"{ChatTranslatorPrompt.TextHeader}\n{title.Value}");
+        string.Join("\n", request.Select(m => m.Content)).Should().Contain(language.Value);
+    }
+
+    [Then("the title note contains {}")]
+    public void ThenTitleNote(TextArg text) => Result.TitleNote.Should().Contain(text.Value);
+
+    /// <summary>Every attempt of the retry policy fails, so the title request is given up; the chunks that follow answer.</summary>
+    [Given("the title request fails with {}")]
+    public void GivenTitleRequestFails(TextArg message)
+    {
+        for (int i = 0; i < RetryPolicy.Attempts; i++)
+            _llm.Behaviours.Enqueue(() => throw new InvalidOperationException(message.Value));
+    }
+
+    /// <summary>One failed attempt; the next request, the retry, gets the next queued answer.</summary>
+    [Given("the title request fails once with {}")]
+    public void GivenTitleRequestFailsOnce(TextArg message) =>
+        _llm.Behaviours.Enqueue(() => throw new InvalidOperationException(message.Value));
+
+    [Then("the run counts {int} retry/retries")]
+    public void ThenRetries(int retries) => Result.Retries.Should().Be(retries);
 
     [Then("the run summary is {}")]
     public void ThenSummary(TextArg summary) => Result.Summary.Should().Be(summary.Value);

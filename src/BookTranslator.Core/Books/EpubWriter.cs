@@ -10,7 +10,8 @@ public static class EpubWriter
 {
     static readonly UTF8Encoding Utf8NoBom = new(false);
 
-    public static void Write(string path, string title, string langCode, IReadOnlyList<Chapter> chapters)
+    public static void Write(string path, string title, string langCode, IReadOnlyList<string> authors,
+                             IReadOnlyList<Chapter> chapters)
     {
         if (File.Exists(path)) File.Delete(path);
         using var fs = File.Create(path);
@@ -26,6 +27,7 @@ public static class EpubWriter
             """);
 
         string t = X(title);
+        string creators = string.Concat(authors.Select(a => $"    <dc:creator>{X(a)}</dc:creator>\n"));
         var manifest = new StringBuilder();
         var spine = new StringBuilder();
         var nav = new StringBuilder();
@@ -69,7 +71,7 @@ public static class EpubWriter
               <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
                 <dc:identifier id="bookid">urn:uuid:{Guid.NewGuid()}</dc:identifier>
                 <dc:title>{t}</dc:title>
-                <dc:language>{langCode}</dc:language>
+            {creators}    <dc:language>{langCode}</dc:language>
                 <meta property="dcterms:modified">{DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture)}</meta>
               </metadata>
               <manifest>
