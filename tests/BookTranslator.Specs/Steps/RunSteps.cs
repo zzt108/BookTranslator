@@ -26,7 +26,7 @@ public sealed class RunSteps(RunContext context)
     public void GivenBook(int chunks)
     {
         Directory.CreateDirectory(context.Paths.SourceFolder);
-        EpubWriter.Write(context.Paths.Source(context.Project.SourceFile), "Book", "en",
+        EpubWriter.Write(context.Paths.Source(context.Project.SourceFile), "Book", "en", [],
             Enumerable.Range(1, chunks).Select(n => new Chapter([$"Source {n}."])).ToList());
     }
 
@@ -34,7 +34,7 @@ public sealed class RunSteps(RunContext context)
     public void GivenBookOfWords(ListArg words)
     {
         Directory.CreateDirectory(context.Paths.SourceFolder);
-        EpubWriter.Write(context.Paths.Source(context.Project.SourceFile), "Book", "en",
+        EpubWriter.Write(context.Paths.Source(context.Project.SourceFile), "Book", "en", [],
             words.Items.Select(n => new Chapter([string.Join(' ',
                 Enumerable.Repeat("word", int.Parse(n, CultureInfo.InvariantCulture)))])).ToList());
     }
@@ -124,6 +124,20 @@ public sealed class RunSteps(RunContext context)
         Directory.GetFiles(context.Paths.Trial(context.Profile.Id), "*.txt").Should().HaveCount(count);
         Directory.Exists(context.Paths.Output).Should().BeFalse();
         Directory.Exists(context.Paths.Chunks).Should().BeFalse();
+    }
+
+    [Then("the output file name is {}")]
+    public void ThenOutputName(TextArg name) =>
+        Path.GetFileNameWithoutExtension(Result.Output!.Epub).Should().Be(name.Value);
+
+    [Then("the title note contains {}")]
+    public void ThenTitleNote(TextArg text) => Result.TitleNote.Should().Contain(text.Value);
+
+    [Given("the first {int} model requests fail with {}")]
+    public void GivenFirstFail(int count, TextArg message)
+    {
+        for (int i = 0; i < count; i++)
+            _llm.Behaviours.Enqueue(() => throw new InvalidOperationException(message.Value));
     }
 
     [Then("the run summary is {}")]
