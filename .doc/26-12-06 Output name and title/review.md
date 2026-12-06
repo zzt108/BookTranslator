@@ -433,3 +433,21 @@ Line 40 (`GivenFileOpen`, 128 characters) predates this round; task 16 only adde
 
 No design change since round 2: tasks 24–26 change scenarios, step code and the generated overview only. The round 1
 class diagram and the round 2 activity diagram still hold.
+
+---
+
+# Task 10 manual check (2026-12-06)
+
+The user checked the output EPUB in Calibre (title, author, language) and in FBReader. One defect and one input
+problem were found with the "Antwort auf Hiob" project; both are logged in `.doc/plans-issues.md` under "Output EPUB
+cannot be opened in Calibre, and its title and author are garbage", to be fixed on `bug/output-name-path-length`.
+
+- **M1 — High (defect, outside this branch): full path over `MAX_PATH`.** Output folder 114 characters (OneDrive),
+  EPUB name 149, full path 264 > 260. Windows hands out the 8.3 alias `HU-JBV~1.EPU`, and Calibre refuses the `.EPU`
+  extension. This is round 1 F8 turned real: the 150-character stem limit is within the spec, but the spec did not
+  take the folder into account. Fix in the bug branch: limit the stem by the full path.
+- **M2 — Medium (input, open design question): source metadata passed through.** An Anna's Archive `dc:title` with
+  author, edition, publisher and hash, and the placeholder author `Unknown Author`, are copied as they are. The
+  writer is correct; the input is junk. Open question in the backlog entry.
+
+**Merge:** decided by the user (2026-12-06): PR #2 waits for the M1 fix.
