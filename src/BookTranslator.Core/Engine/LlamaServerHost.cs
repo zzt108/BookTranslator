@@ -51,6 +51,9 @@ public sealed class LlamaServerHost(
     {
         public ModelProfile Profile { get; } = profile;
         public IRunningProcess? Process { get; set; }
+        /// <summary>Completed when launcher.Start has returned or thrown; null when no process was started.</summary>
+        public TaskCompletionSource<IRunningProcess?> Launched { get; } =
+            new(TaskCreationOptions.RunContinuationsAsynchronously);
         public Queue<string> Tail { get; } = new();
         public bool Ended { get; set; } // guarded by _logLock
     }
@@ -188,23 +191,44 @@ public sealed class LlamaServerHost(
             _session = session;
             status = _status = new EngineStatus(EngineState.Starting, profile.Id, null);
         }
-        StatusChanged?.Invoke(status);
 
         try
         {
-            var arguments = ServerArguments.Build(profile, model, port);
-            Log(session, $"> {server} {string.Join(' ', arguments)}");
-            session.Process = launcher.Start(server, arguments, line => Log(session, line));
-        }
-        catch (Exception ex) when (ex is IOException or System.ComponentModel.Win32Exception or InvalidOperationException)
-        {
-            lock (_state) _session = null;
-            CloseLog(session);
-            return Fail(profile, new EngineFailure(EngineFailureKind.Unknown, $"llama-server did not start: {ex.Message}", null));
-        }
+            StatusChanged?.Invoke(status);
+            try
+            {
+                var arguments = ServerArguments.Build(profile, model, port);
+                Log(session, $"> {server} {string.Join(' ', arguments)}");
+                session.Process = launcher.Start(server, arguments, line => Log(session, line));
+            }
+            catch (Exception ex) when (ex is IOException or System.ComponentModel.Win32Exception or InvalidOperationException)
+            {
+                var message = $"llama-server did not start: {ex.Message}";
+                bool current;
+                lock (_state) // one step: a stop between the check and the clear would publish Failed after Stopping
+                {
+                    current = _session == session;
+                    if (current) _session = null;
+                }
+                if (!current)
+                {
+                    // A stop won while the server was being launched: EndAsync publishes Stopped and closes the log.
+                    Log(session, message);
+                    return null;
+                }
+                CloseLog(session);
+                return Fail(profile, new EngineFailure(EngineFailureKind.Unknown, message, null));
+            }
 
-        session.Process.Exited.ContinueWith(task => OnExited(session, task), TaskScheduler.Default);
-        return session;
+            // A stop in the gap has ended the session; EndAsync, waiting for Launched, kills this process.
+            if (!IsCurrent(session)) return null;
+            session.Process.Exited.ContinueWith(task => OnExited(session, task), TaskScheduler.Default);
+            return session;
+        }
+        finally
+        {
+            session.Launched.TrySetResult(session.Process);
+        }
     }
 
     private async Task WaitUntilReadyAsync(Session session, CancellationToken ct)
@@ -277,7 +301,8 @@ public sealed class LlamaServerHost(
         }
         try
         {
-            if (session.Process is { } process)
+            // A start may still be inside launcher.Start: its process is killed here, not by the start.
+            if (await session.Launched.Task is { } process)
             {
                 process.Kill();
                 await Task.WhenAny(process.Exited, Task.Delay(TimeSpan.FromSeconds(10)));
