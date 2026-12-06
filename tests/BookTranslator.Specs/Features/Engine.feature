@@ -102,7 +102,7 @@ Feature: Engine
       And the day's log file ends with "model loaded"
 
   Rule: Engine.HealthStates
-    The engine is Starting, then Loading while the server says so, then Ready; a server that exits, does not get ready in time, finds its port taken or is given arguments the app refuses has Failed. A ready engine is restarted only when its model or server settings changed, starts do not overlap, and it is not started while a job runs. A stop ends the starts asked before it, not the ones asked after it.
+    The engine is Starting, then Loading while the server says so, then Ready; a server that exits, does not get ready in time, finds its port taken or is given arguments the app refuses has Failed. A ready engine is restarted only when its model or server settings changed, starts do not overlap, and it is not started while a job runs. A stop ends the starts asked before it, not the ones asked after it, also a start whose server is still being launched: the engine is Stopped only after that server has been killed and has exited, and a launch that fails after the stop leaves it Stopped.
 
     Scenario: A server loads and becomes ready
       Given the health check answers "503", "200"
@@ -163,6 +163,8 @@ Feature: Engine
       When the engine is started
       And the engine is stopped and started again before the old server has exited
       Then the number of launched servers is 2
+      And the number of servers launched before the old server had exited is 1
+      And the engine was "Stopping" until the old server had exited
       And the engine states were "Starting", "Ready", "Stopping", "Stopped", "Starting", "Ready"
 
     Scenario: A taken port fails the start without a process
@@ -185,6 +187,37 @@ Feature: Engine
       Then the engine states were "Starting", "Loading", "Failed"
       And the engine failed with Unknown
       And 10 minutes were waited for the server
+
+    Scenario: A stop during the launch ends the server that was being launched
+      Given the health check answers "200"
+      When the engine is stopped while its server is being launched
+      Then the number of launched servers is 1
+      And no launched server is still running
+      And the engine states were "Starting", "Stopping", "Stopped"
+
+    Scenario: A start after a stop during the launch waits for the late server to exit
+      Given the health check answers "200"
+      And the first server process exits late
+      When the engine is stopped while its server is being launched, and started again before the old server has exited
+      Then the number of launched servers is 2
+      And the number of servers launched before the old server had exited is 1
+      And the engine was "Stopping" until the old server had exited
+      And the engine states were "Starting", "Stopping", "Stopped", "Starting", "Ready"
+
+    Scenario: A server that cannot be launched has failed
+      Given the server cannot be launched
+      When the engine is started
+      Then the engine states were "Starting", "Failed"
+      And the engine failed with Unknown
+      And the failure says "did not start"
+      And the number of launched servers is 1
+
+    Scenario: A launch that fails after a stop during it leaves the engine stopped
+      Given the server cannot be launched
+      When the engine is stopped while its server is being launched
+      Then the number of launched servers is 1
+      And the engine states were "Starting", "Stopping", "Stopped"
+      And the log view ends with "llama-server did not start: The file cannot be run."
 
     Scenario: The engine is not started while a job runs
       Given a job is running
