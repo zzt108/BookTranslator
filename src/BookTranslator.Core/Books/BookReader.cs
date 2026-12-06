@@ -30,8 +30,8 @@ public static class BookReader
         var opf = LoadXml(zip, opfPath);
         string baseDir = opfPath.Contains('/') ? opfPath[..(opfPath.LastIndexOf('/') + 1)] : "";
 
-        string title = opf.Descendants().FirstOrDefault(e => e.Name.LocalName == "title")?.Value.Trim()
-                       ?? Path.GetFileNameWithoutExtension(path);
+        string? declared = opf.Descendants().FirstOrDefault(e => e.Name.LocalName == "title")?.Value.Trim();
+        string title = string.IsNullOrEmpty(declared) ? Path.GetFileNameWithoutExtension(path) : declared;
 
         var authors = opf.Descendants()
             .Where(e => e.Name.LocalName == "creator")

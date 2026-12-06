@@ -15,6 +15,25 @@ Found while doing task 53, older than it. In `LlamaServerHost.Launch` the sessio
 after is not killed until the app exits (Job Object). Proposed fix: after `launcher.Start`, kill the process if
 the session is no longer current.
 
+### Output EPUB cannot be opened in Calibre, and its title and author are garbage (2026-12-06)
+
+Two separate causes, both found with the "Antwort auf Hiob" project (Anna's Archive source).
+**1. File name too long for the full path (the real failure).** `OutputName` limits the stem to 150 characters
+regardless of the folder. Here the output folder is 114 characters (OneDrive), the EPUB name 149, so the full path
+is 264 > 260 (`MAX_PATH`). Windows then hands out the 8.3 alias `HU-JBV~1.EPU`; Calibre sees the extension `.EPU` and
+refuses ("Unsupported format"). A shorter copy of the same file opens fine, so the file itself is valid.
+**Expected:** the stem limit takes the folder path into account, so the full path of the `.epub` and the `.md`
+stays comfortably below 260 (for example at most 240, minus the extension).
+**2. Source metadata passed through as it is.** The source EPUB's `dc:title` is the whole Anna's Archive string
+(`... -- Carl Gustav Jung -- 4., átdolgozott kiadás (1952), 1967 -- Rascher Verlag -- <md5> -- Anna’s Archive`), the
+model translated all of it into `translatedTitle`, and the source's only `dc:creator` is `Unknown Author`, copied
+to the output. The writer is correct (checked `content.opf`); the input is junk. Open: a "clean title" step (the
+user edits the translated title by hand today), skipping `Unknown Author`-like placeholders, or nothing.
+Neighbours: the 150-character limit of `OutputName.Stem` (spec §3 "Names"), the output file clean-up, the project
+folder slug; the feature's task 10 manual check.
+Branch `bug/output-name-path-length` to be created when picked up; the feature's `spec.md` is not changed.
+(Reported 26-12-06 during `26-12-06 Output name and title`, task 10.)
+
 ## Ideas
 
 ### Delete projects that are no longer needed (2026-12-06)

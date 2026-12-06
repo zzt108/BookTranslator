@@ -1,5 +1,6 @@
 using BookTranslator.Core.Engine;
 using BookTranslator.Core.Projects;
+using BookTranslator.Core.Translation;
 
 namespace BookTranslator.Specs.Steps;
 
@@ -22,4 +23,7 @@ public sealed class RunContext(TempFolder temp)
         new RequestSettings(0.3, true, PromptStrategyKind.ChatTranslator), false);
 
     public string? Glossary { get; set; }
+
+    /// <summary>The files written last, by <c>the book is translated</c> or <c>the output is rebuilt</c>.</summary>
+    public OutputFiles? LastOutput { get; set; }
 }

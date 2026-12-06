@@ -89,7 +89,8 @@ public sealed class TranslationRun(ILlmClient llm, RetryPolicy retry, TimeProvid
             {
                 if (completed >= plan.Limit) break;
                 if (translated == 0 && string.IsNullOrWhiteSpace(project.TranslatedTitle))
-                    (project, titleNote) = await ProposeTitleAsync(plan, project, book.Book.Title, strategy, glossary, ct);
+                    (project, titleNote) = await ProposeTitleAsync(
+                        plan, project, book.Book.Title, strategy, glossary, () => retries++, ct);
                 var (paragraphs, result) = await TranslateAsync(plan, strategy, glossary, chunk, previous,
                     () => retries++, ct);
                 text = string.Join("\n\n", paragraphs);
@@ -150,14 +151,15 @@ public sealed class TranslationRun(ILlmClient llm, RetryPolicy retry, TimeProvid
     /// </summary>
     private async Task<(TranslationProject Project, string? Note)> ProposeTitleAsync(
         RunPlan plan, TranslationProject project, string originalTitle, IPromptStrategy strategy, string? glossary,
-        CancellationToken ct)
+        Action onRetry, CancellationToken ct)
     {
         var messages = strategy.Build(new TranslationRequest(originalTitle, null, project.From, project.To, glossary));
         string? answer;
         try
         {
             var paragraphs = await retry.ExecuteAsync(async token =>
-                ResponseCleaner.Clean((await llm.ChatAsync(messages, plan.Profile.Request, token)).Text), null, ct);
+                ResponseCleaner.Clean((await llm.ChatAsync(messages, plan.Profile.Request, token)).Text),
+                (_, _) => onRetry(), ct);
             answer = TitleAnswer.Accept(paragraphs, originalTitle, out var rejection);
             if (answer is null) return (project, $"The translated title was dropped: {rejection}");
         }

@@ -50,6 +50,8 @@ Feature: Output
         | "hu"  | "  dune "                 | "Dune"        | "hu - dune"                       |
         | "und" | "A hobbit"                | "The Hobbit"  | "und - A hobbit (The Hobbit)"     |
         | "hu"  | "Miért? A kérdés: igen."  | "Why"         | "hu - Miért A kérdés igen (Why)"  |
+        | "hu"  | "   "                     | "The Hobbit"  | "hu - The Hobbit"                 |
+        | "hu"  | "A   hobbit"              | "The Hobbit"  | "hu - A hobbit (The Hobbit)"      |
 
     Scenario: A long title loses the original in brackets first
       Given a translated title of 140 characters in one word
@@ -59,7 +61,14 @@ Feature: Output
     Scenario: A title that is still too long is cut at a whole word
       Given a translated title of 40 words
       When the output name is built for the language "hu" with that translated title and the original title "The Hobbit"
-      Then the output name has at most 150 characters and ends with a whole word of the title
+      Then the output name is "hu - alpha alpha alpha alpha alpha alpha alpha alpha alpha alpha alpha alpha alpha alpha alpha alpha alpha alpha alpha alpha alpha alpha alpha alpha"
+
+    Scenario: An original title that is empty after cleaning gives the source file name
+      Given a source EPUB titled "???" by the authors (none)
+      And the project has the translated title "A hobbit"
+      And chunk 1 was translated as "Egy hobbit."
+      When the output is rebuilt
+      Then the output EPUB is named "hu - A hobbit (book)"
 
   Rule: Output.Metadata
     The EPUB's title, and the Markdown heading, is the translated title, or the original title when there is none; the EPUB lists the source book's authors.
@@ -70,6 +79,7 @@ Feature: Output
       And chunk 1 was translated as "Egy hobbit."
       When the output is rebuilt
       Then the EPUB title is "A hobbit"
+      And the EPUB navigation title is "A hobbit"
       And the EPUB authors are "J. R. R. Tolkien"
       And the Markdown heading is "A hobbit"
 
@@ -93,11 +103,40 @@ Feature: Output
       When the output is rebuilt
       Then the EPUB authors are (none)
 
-    Scenario: The author of a PDF source is listed
-      Given a source PDF titled "A Wizard of Earthsea" by the author "Ursula K. Le Guin"
+    Scenario Outline: A source EPUB with a blank title falls back to the file name
+      Given a source EPUB titled <title> by the authors (none)
+      And the project has no translated title
+      And chunk 1 was translated as "Egy könyv."
+      When the output is rebuilt
+      Then the EPUB title is "book"
+      And the Markdown heading is "book"
+      And the output EPUB is named "hu - book"
+
+      Examples:
+        | title |
+        | ""    |
+        | "   " |
+
+    Scenario: The author of a PDF source is listed as one author
+      Given a source PDF titled "A Wizard of Earthsea" by the author "Le Guin, Ursula K."
       And chunk 1 was translated as "Egy földtengeri varázsló."
       When the output is rebuilt
-      Then the EPUB authors are "Ursula K. Le Guin"
+      Then the EPUB authors are "Le Guin, Ursula K."
+
+    Scenario: Characters that XML and file names treat specially are kept in the metadata
+      Given a source EPUB titled "The Hobbit" by the authors "Smith & Jones"
+      And the project has the translated title "Kard & toll: miért?"
+      And chunk 1 was translated as "Egy hobbit."
+      When the output is rebuilt
+      Then the EPUB title is "Kard & toll: miért?"
+      And the EPUB authors are "Smith & Jones"
+      And the output EPUB is named "hu - Kard & toll miért (The Hobbit)"
+
+    Scenario: Authors are trimmed and blank ones are skipped
+      Given a source EPUB titled "Good Omens" by the authors "  Neil Gaiman  ", ""
+      And chunk 1 was translated as "Jó omenek."
+      When the output is rebuilt
+      Then the EPUB authors are "Neil Gaiman"
 
   Rule: Output.Cleanup
     After the output is written, only the EPUB and Markdown just written remain in the output folder; a file that cannot be deleted is left for the next rebuild, and other kinds of files are not touched.
@@ -110,6 +149,23 @@ Feature: Output
       When the output is rebuilt
       Then the output folder holds exactly the files "hu - A hobbit (The Hobbit).epub", "hu - A hobbit (The Hobbit).md"
       And no old file is reported as not deleted
+
+    Scenario: A title that only changes case does not delete the files just written
+      Given a source EPUB titled "The Hobbit" by the authors (none)
+      And the project has the translated title "A Hobbit"
+      And chunk 1 was translated as "Egy hobbit."
+      And the output folder holds the files "hu - A hobbit (The Hobbit).epub", "hu - A hobbit (The Hobbit).md"
+      When the output is rebuilt
+      Then the output folder holds exactly the files "hu - A Hobbit (The Hobbit).epub", "hu - A Hobbit (The Hobbit).md"
+      And no old file is reported as not deleted
+
+    Scenario: An old file with an upper-case extension is removed too
+      Given a source EPUB titled "The Hobbit" by the authors (none)
+      And the project has the translated title "A hobbit"
+      And chunk 1 was translated as "Egy hobbit."
+      And the output folder holds the files "old.EPUB"
+      When the output is rebuilt
+      Then the output folder holds exactly the files "hu - A hobbit (The Hobbit).epub", "hu - A hobbit (The Hobbit).md"
 
     Scenario: A file open in another program stays and is not an error
       Given a source EPUB titled "The Hobbit" by the authors (none)
