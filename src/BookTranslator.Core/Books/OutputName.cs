@@ -5,18 +5,41 @@ namespace BookTranslator.Core.Books;
 /// <summary>The file name (without extension) of the output: <c>hu - A hobbit (The Hobbit)</c>.</summary>
 public static class OutputName
 {
+    /// <summary>The cap for short folders.</summary>
     public const int MaxLength = 150;
+
+    /// <summary>The longest full path the output builder writes, the temporary file included.</summary>
+    public const int MaxFullPath = 240;
+
+    /// <summary>The floor: a name is never cut below this, however long the folder.</summary>
+    public const int MinLength = 30;
+
+    // The Markdown is written to "<stem>.md.tmp" and then moved: the longest name the builder ever creates.
+    private static readonly string LongestSuffix = ".md" + AtomicFile.TempExtension;
 
     // The characters Windows refuses in a file name; fixed here so the result does not depend on the OS running it.
     private static readonly char[] Invalid = ['<', '>', ':', '"', '/', '\\', '|', '?', '*'];
 
     /// <summary>
-    /// <c>&lt;code&gt; - &lt;translated&gt; (&lt;original&gt;)</c>, safe as a file name, at most <see cref="MaxLength"/> characters.
+    /// The stem limit for files written into <paramref name="folder"/>: the full path of the longest file stays within
+    /// <see cref="MaxFullPath"/>, the limit is at most <see cref="MaxLength"/> and at least <see cref="MinLength"/>.
+    /// Pure string arithmetic: the folder need not exist.
+    /// </summary>
+    public static int MaxLengthFor(string folder)
+    {
+        var room = MaxFullPath - Path.GetFullPath(folder).Length - 1 - LongestSuffix.Length;
+        return Math.Max(MinLength, Math.Min(MaxLength, room));
+    }
+
+    /// <summary>
+    /// <c>&lt;code&gt; - &lt;translated&gt; (&lt;original&gt;)</c>, safe as a file name, at most <paramref name="maxLength"/> characters.
     /// The part in brackets is left out when there is no translated title or it equals the original.
     /// <paramref name="fallbackTitle"/> stands in for an original title that is empty after cleaning.
     /// </summary>
-    public static string Stem(string languageCode, string? translatedTitle, string originalTitle, string fallbackTitle = "")
+    public static string Stem(string languageCode, string? translatedTitle, string originalTitle, string fallbackTitle = "",
+        int maxLength = MaxLength)
     {
+        ArgumentOutOfRangeException.ThrowIfLessThan(maxLength, MinLength);
         var original = Clean(originalTitle);
         if (original.Length == 0) original = Clean(fallbackTitle);
         var translated = Clean(translatedTitle);
@@ -26,11 +49,11 @@ public static class OutputName
         bool brackets = translated.Length > 0 && original.Length > 0
                         && !translated.Equals(original, StringComparison.OrdinalIgnoreCase);
         var stem = brackets ? $"{prefix}{main} ({original})" : prefix + main;
-        if (stem.Length <= MaxLength) return stem.TrimEnd();
+        if (stem.Length <= maxLength) return stem.TrimEnd();
 
         // Too long: the original in brackets goes first, then the title itself is cut.
         stem = prefix + main;
-        return stem.Length <= MaxLength ? stem.TrimEnd() : prefix + Cut(main, MaxLength - prefix.Length);
+        return stem.Length <= maxLength ? stem.TrimEnd() : prefix + Cut(main, maxLength - prefix.Length);
     }
 
     /// <summary>Edge space, runs of whitespace, invalid characters and trailing dots removed.</summary>

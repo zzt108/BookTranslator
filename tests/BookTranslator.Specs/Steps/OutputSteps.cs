@@ -2,6 +2,7 @@ using System.IO.Compression;
 using System.Text;
 using System.Xml.Linq;
 using BookTranslator.Core.Books;
+using BookTranslator.Core.Projects;
 using BookTranslator.Core.Translation;
 using Reqnroll;
 using SpecCatalog;
@@ -15,6 +16,8 @@ public sealed class OutputSteps(TempFolder temp, RunContext context)
     private string _path = "";
     private string _code = "";
     private string? _longTitle;
+    private string _folder = "";
+    private int _limit;
     private string _name = "";
     private string _markdown = "";
     private OutputFiles? _files;
@@ -104,6 +107,79 @@ public sealed class OutputSteps(TempFolder temp, RunContext context)
     [When("the output name is built for the language {} with that translated title and the original title {}")]
     public void WhenNameBuiltForLongTitle(TextArg code, TextArg original) =>
         _name = OutputName.Stem(code.Value!, _longTitle, original.Value!);
+
+    /// <summary>A made-up folder of the given length (drive letter, then padding); it need not exist.</summary>
+    [Given("an output folder of {int} characters")]
+    public void GivenFolderOfCharacters(int length) => _folder = "C:/" + new string('x', length - 3);
+
+    [When("the name limit for an output folder of {int} characters is looked up")]
+    public void WhenLimitLookedUp(int length)
+    {
+        GivenFolderOfCharacters(length);
+        _limit = OutputName.MaxLengthFor(_folder);
+    }
+
+    [Then("the name limit is {int}")]
+    public void ThenLimitIs(int limit) => _limit.Should().Be(limit);
+
+    [When("the output name is built in that folder for the language {} with the translated title {} and the original title {}")]
+    public void WhenNameBuiltInFolder(TextArg code, TextArg translated, TextArg original) =>
+        _name = OutputName.Stem(code.Value!, translated.Value, original.Value!, maxLength: OutputName.MaxLengthFor(_folder));
+
+    [When("the output name is built in that folder for the language {} with that translated title and the original title {}")]
+    public void WhenLongNameBuiltInFolder(TextArg code, TextArg original) =>
+        _name = OutputName.Stem(code.Value!, _longTitle, original.Value!, maxLength: OutputName.MaxLengthFor(_folder));
+
+    /// <summary>
+    /// Nests the project folder under the scenario's temporary folder, in one padding folder, until its output
+    /// folder is exactly this long. Must come before the steps that write into the project.
+    /// </summary>
+    [Given("the project's output folder is {int} characters long")]
+    public void GivenProjectOutputFolderLength(int length)
+    {
+        var outputName = Path.GetFileName(context.Paths.Output);
+        var padding = length - outputName.Length - 1 - temp.Path.Length - 1;
+        padding.Should().BeGreaterThan(0, "the temporary folder is already longer than the wanted output folder");
+        var root = Path.Combine(temp.Path, new string('x', padding));
+        Directory.CreateDirectory(root);
+        context.Paths = new ProjectPaths(root);
+        context.Paths.Output.Length.Should().Be(length);
+    }
+
+    [Given("the project has that translated title")]
+    public void GivenProjectHasLongTitle() => context.Project = context.Project with { TranslatedTitle = _longTitle };
+
+    [Given("the output folder holds an old EPUB and Markdown whose names have {int} characters")]
+    public void GivenOldFilesOfLength(int length)
+    {
+        Directory.CreateDirectory(context.Paths.Output);
+        var stem = "hu - " + new string('x', length - 5);
+        foreach (var extension in new[] { "epub", "md" })
+            File.WriteAllText(context.Paths.OutputFile(stem, extension), "old");
+    }
+
+    [Then("the output folder holds only the EPUB and Markdown just written")]
+    public void ThenFolderHoldsOnlyNew() =>
+        Directory.GetFiles(context.Paths.Output).Should().BeEquivalentTo([_files!.Epub, _files.Markdown]);
+
+    /// <summary>The temporary name is the Markdown name plus a literal ".tmp", not the production constant.</summary>
+    [Then("the full path of the temporary Markdown file is {int} characters")]
+    public void ThenTempPathIs(int length) =>
+        Path.GetFullPath(_files!.Markdown + ".tmp").Length.Should().Be(length);
+
+    [Then("no path warning is reported")]
+    public void ThenNoPathNote() => _files!.PathNote.Should().BeNull();
+
+    [Then("a path warning of {int} characters is reported")]
+    public void ThenPathNote(int length) =>
+        _files!.PathNote.Should().Contain("too long").And.Contain(length.ToString());
+
+    [Then("the output EPUB and Markdown exist")]
+    public void ThenFilesExist()
+    {
+        File.Exists(_files!.Epub).Should().BeTrue();
+        File.Exists(_files.Markdown).Should().BeTrue();
+    }
 
     [Then("the output name is {}")]
     public void ThenNameIs(TextArg name) => _name.Should().Be(name.Value);
