@@ -207,6 +207,17 @@ Exit and its confirmation are NOT yet verified by hand (task 27 checklist).
   **Added (user request):** a tooltip on every control (84) and a one-line explanation on each page and tab.
   Checked in the app with the fake model.
 
+  **Manual checklist (2026-12-06), run by the user:** all OK — tray `Open` and double-click; second launch;
+  browser closed during a job; tray `Exit` answered `No` during a job; `powercfg /requests` during a job; tray
+  `Exit` answered `Yes` during a job (`llama-server` gone too); app ended in Task Manager (`llama-server`
+  gone too); tray `Exit` without a job.
+  Still open: `Open folder`, `Start with Windows`, `Reset run`, a trial of the real PDF in the app.
+  **Real PDF (2026-12-06):** a 7-page Danish document; extraction only, checked by statistics: 45 paragraphs,
+  1,936 words, 1 chapter, no replacement characters, Danish letters kept. Found: the source language list has
+  no Danish.
+  Limitation for `review.md`: the setup from an empty data folder ran once, from a process started inside the
+  Claude desktop app, so its files landed in that app's package folder and were moved afterwards.
+
 - [ ] **28. README and final docs.** New English `README.md` describing the final app (what it is,
   requirements, first start and setup wizard, profiles, a project from upload to EPUB, overnight runs,
   monitoring, data locations, troubleshooting); `CLAUDE.md` gets the measured filter property names with

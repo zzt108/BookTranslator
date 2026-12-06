@@ -4,6 +4,59 @@ Backlog of ideas and issues.
 
 ## Ideas
 
+### Delete projects that are no longer needed (2026-12-06)
+
+Current state: the UI cannot delete a project. Workaround: delete the project's folder under the projects root
+(default `Documents\BookTranslator`) while no job of that project runs or is scheduled.
+
+Open questions:
+- Delete for good, move to the Recycle Bin, or move to an archive folder?
+- Delete everything, or keep the output files?
+- OneDrive marks synced folders read-only (see "Re-run from scratch"): deleting has to cope with that.
+
+### Table of contents and layout in the translated output (2026-12-06)
+
+Request: take over the table of contents from the source EPUB; possibly produce a translated PDF that
+corresponds to the source PDF.
+
+Current state: the reader follows the EPUB spine and ignores its `nav` / `toc.ncx`. The written EPUB has a
+table of contents whose entries are the first 60 characters of each chapter's first paragraph. Headings,
+images and formatting are not kept.
+
+Open questions:
+- EPUB: translate the source's entries and keep their hierarchy? What about entries that point inside a file?
+- PDF: is a reflowed PDF enough (calibre's `ebook-convert` is installed on this machine), or must it keep the
+  source layout? The latter is much more work: a PDF holds positioned text, not paragraphs or headings.
+
+### Translated title next to the original one (2026-12-06)
+
+Request: the original document's name appears everywhere (project name and so on); the translated name is
+needed next to it.
+
+Current state: the output takes the title from the source file's metadata; the project's Title field is not
+used for it.
+
+Open questions:
+- Proposed by the model and editable, or typed by the user?
+- Where is it used: project list and pages, output file name, EPUB `dc:title`?
+
+### Drag and drop a book to create a project (2026-12-06)
+
+Request: drag and drop creates a new project if the file is not in a project already.
+
+Not part of the current spec. Needs its own feature folder (Phase 1).
+
+Current state: the Projects page has a file picker (`InputFile`) that always creates a new project; nothing
+detects that a book already has one.
+
+Open questions:
+- Where can the file be dropped: the app page in the browser, or also the tray icon or the exe?
+- When is a file "already in a project": same content (hash) or same file name? The browser does not give the
+  original path.
+- If it is already in a project: open that project? Offer to create a second one (another target language)?
+- Should the existing file picker follow the same duplicate rule?
+- Several files dropped at once?
+
 ### Build a topic glossary from an existing translation (2026-12-05)
 
 Request: given an English book and its Hungarian translation (a different book than the one to translate),
