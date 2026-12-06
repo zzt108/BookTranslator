@@ -1,7 +1,146 @@
 # Review — BookTranslator app (Phase 4)
 
-Three rounds, newest first. Round 3 reviews the follow-ups of round 2 (N1–N8); round 2 those of round 1 and
-`test-quality.md`; round 1 is kept for the record, its findings are referred to as F1–F12.
+Four rounds, newest first. Round 4 reviews the follow-ups of round 3 (P1–P3, TQ10–TQ14); round 3 those of
+round 2 (N1–N8); round 2 those of round 1 and `test-quality.md`; round 1 is kept for the record, its findings
+are referred to as F1–F12.
+
+# Round 4 — follow-ups (`todo.md` section I, tasks 61–65)
+
+Reviewed: `git diff 074d7dc 514f518` (commit "fix: address the third review round findings"; code and tests:
+`LlamaServerHost.cs`, `Engine.feature`, `Translation.feature`, `HealthSteps.cs`,
+`BookArgumentTransformations.cs`) against `spec.md` as updated in tasks 61–62 (C1, C2 approved by the user).
+Date: 2026-12-06.
+
+## R4.1 Summary & verdict
+
+Every task of section I is done, with its break check recorded in `todo.md`. P1 is fixed: a start after a stop
+waits for the old server's end (`_ending`) before it launches, so it no longer meets the old server's port, and
+the late `Stopped` can no longer overwrite a launch failure, because no start publishes before the old end has.
+P2 is fixed with the narrowed `Engine.HealthStates` wording (C1). The deviation in task 61 (no `Stopping` check
+in `EndAsync`, the "newer session" guard removed) was approved by the user, and I agree with its reasoning: I
+checked every caller of `Launch` and `Publish`, and each one either runs after the wait for `_ending` or holds
+the session being ended.
+
+- Build: `dotnet build BookTranslator.slnx`: green, 0 warnings, 0 errors.
+- Tests: `dotnet test BookTranslator.slnx`: 142 passed, 0 failed, 0 skipped (round 3: 141). The `Engine`
+  feature (33 scenarios) ran green three more times in a row.
+- Rules overview: ✅ 32 · ◐ 1 (`Meta.OverviewCurrent`, template gap) · ❌ 0; `Engine.HealthStates` 13
+  scenarios, description as C1.
+
+**Verdict: approve.** No High, Medium or Low finding; three Nits. Task 27 (manual checks) is still the only
+open item before the merge.
+
+## R4.2 Round 3 findings: status
+
+| Finding | Task | Status | Note |
+|---|---|---|---|
+| P1 start after a stop meets the old port | 61 | ✅ fixed | `_ending`; scenario holds the port until the exit; see Q2 for the 10 s limit |
+| P2 temperature / name restarts the server | 62 | ✅ fixed | `IsReadyWith` compares `Id`, `Model`, `Server`; drift still sees the request settings (`RunFingerprint`) |
+| P3 misaligned `Translation.ResponseCleanup` tables | 65 | ✅ fixed | whitespace only |
+| P4 refusal in `Build` unreachable from `Launch` | — | ✅ no change | as recommended |
+| TQ10 port not modelled by the fake | 61 | ✅ fixed | `FakeLauncher.HoldsPort` |
+| TQ11 scenario name | 63 | ✅ fixed | |
+| TQ12 refused argument not named | 63 | ✅ fixed | `the failure says {}` (drafted phrase clashed, reason recorded) |
+| TQ13 `\r` in the doc comments | 64 | ✅ fixed | |
+| TQ14 log file day | 64 | ✅ fixed | premise did not hold; the `Then` now names `llama-server-20000101.log` |
+
+## R4.3 Spec compliance (changed items only)
+
+| Spec item | Status | Note |
+|---|---|---|
+| §3.3 interface: `IsReadyWith(profile)`, ready with the same `Id`, `Model` and `Server` | ✅ | |
+| §3.3 `LlamaServerHost` 1: the name and the request settings do not restart | ✅ | `JobService` (`JobService.cs:244`) uses the same check |
+| §3.3 `LlamaServerHost` 4: a start after a stop waits for the old server's exit, launches after its state | ✅ | "exit" means at most 10 s (Q2) |
+| §5 `Engine.HealthStates` row and description (C1, C2) | ✅ | matches the feature file and the overview |
+
+## R4.4 Findings
+
+Severity as in round 1.
+
+### Q1 — Nit: a stop that loses the race to another stop returns before the server has exited
+
+`StopAsync` (`src/BookTranslator.Core/Engine/LlamaServerHost.cs:117`) returns as soon as `StopCoreAsync` finds no
+session. When two stops overlap (a double click, or a stop next to a start's own `StopCoreAsync`), the one that
+does not get the session returns at once, while the status is still `Stopping` and the process may still run.
+Nothing in the app depends on it today: a following start waits for `_ending` anyway. Fix if it ever matters:
+let `StopAsync` await `_ending` after `StopCoreAsync`.
+
+### Q2 — Nit: "waits for the old server to exit" means at most 10 seconds
+
+`EndAsync` (`LlamaServerHost.cs:283`) gives the killed process 10 s, then publishes `Stopped` and releases the
+waiting start. A process that is still alive after that (a stuck driver call) makes the start fail with
+`PortInUse` or out of memory, which is a correct and explained failure. Spec §3.3 step 4 could say "up to 10 s";
+no code change.
+
+### Q3 — Nit: the in-step check in "A start asked after a stop" does not prove the wait
+
+`HealthSteps` (`tests/BookTranslator.Specs/Steps/HealthSteps.cs:142`) asserts `Launches == 1` with the reason "the
+old server has not exited yet". Without the wait for `_ending` the count is also 1 at that point (the start
+fails on the held port instead of launching), so this line is green either way; the final
+`the number of launched servers is 2` is what catches the break (the break check of task 61 confirms it). A
+check that the status is still `Stopping` (not `Failed`) at that point would make the step's own reason true.
+Test-review material, not a defect.
+
+## R4.5 Recommended follow-ups
+
+1. Task 27: the manual checks on this build (`Open folder`, `Start with Windows`, `Reset run`, "Re-run from
+   scratch" on a real OneDrive folder). Still the only item before the merge.
+2. Q1–Q3: none needed for the merge; Q2 is one phrase in the spec, Q3 one line in a step. Park them in
+   `.doc/plans-issues.md` or take them with the next edit of those files.
+
+## R4.6 Diagrams (as built)
+
+### Stop, then start before the old server has exited
+
+Matches spec §3.3 step 4; replaces the P1 diagram of round 3.
+
+```plantuml
+@startuml
+participant User
+participant LlamaServerHost as Host
+participant "old llama-server" as Old
+participant "new llama-server" as New
+User -> Host : StopAsync
+Host -> Host : take the session, publish Stopping
+Host -> Host : _ending = end of this stop
+Host -> Old : kill
+User -> Host : StartAsync(profile)
+Host -> Host : take _lifecycle, no session to stop
+Host -> Host : await _ending
+Old --> Host : exited (or 10 s passed)
+Host -> Host : publish Stopped, complete _ending
+Host -> Host : port free?
+alt port free
+  Host -> New : launch, publish Starting
+  Host -> New : GET /health until 200
+  Host --> User : Ready
+else old process outlived the 10 s
+  Host -> Host : publish Failed PortInUse
+  note right of Host : Q2 - not overwritten any more
+end
+@enduml
+```
+
+### Ready engine, edited profile
+
+```plantuml
+@startuml
+start
+:StartAsync(profile);
+if (Ready and same Id, Model and Server?) then (yes)
+  :Leave the server alone;
+  note right: name and request settings\nare sent with each request
+  stop
+else (no)
+  :Stop the running server;
+  :Wait for _ending;
+  :Launch with the new settings;
+  stop
+endif
+@enduml
+```
+
+---
 
 # Round 3 — follow-ups (`todo.md` section H, tasks 53–60)
 
