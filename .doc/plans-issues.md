@@ -70,6 +70,70 @@ Open questions:
 - Should the existing file picker follow the same duplicate rule?
 - Several files dropped at once?
 
+Suggested first slice: drop on the Projects page in the browser only, next to the existing `InputFile`, with
+the duplicate check by content hash. No shell integration, no second app instance.
+
+Related entries (split from this one, request: "drag'n'drop and things compatible with it"): "Drop files on a
+project's tabs", "Drag the output out of the app", "Open a book from the Windows shell", "Paste a book from the
+clipboard".
+
+### Drop files on a project's tabs (2026-12-06)
+
+Request: part of "drag'n'drop and things compatible with it".
+
+Not part of the current spec. Needs its own feature folder (Phase 1). Builds on "Drag and drop a book to create
+a project".
+
+Open questions:
+- Which drops: a glossary file on the Glossary tab, a new edition of the source book on the project page?
+- Glossary: which file formats, and merge with or replace the current glossary?
+- New source edition: what happens to the existing translation and the run state?
+
+### Drag the output out of the app (2026-12-06)
+
+Request: part of "drag'n'drop and things compatible with it".
+
+Not part of the current spec. Needs its own feature folder (Phase 1).
+
+Current state: the Output tab can rebuild and download the EPUB.
+
+Open questions:
+- Targets: Explorer, Calibre, FBReader?
+- Chromium browsers support dragging a download link (`DownloadURL`); to be checked for the browser the app
+  opens in. Other browsers would need a fallback (download button only).
+- Overlaps with "Add translations to the Calibre and FBReader libraries": is drag enough, or is that still
+  needed?
+
+### Open a book from the Windows shell (2026-12-06)
+
+Priority: low (user, 2026-12-06).
+
+Request: part of "drag'n'drop and things compatible with it".
+
+Not part of the current spec. Needs its own feature folder (Phase 1).
+
+Entry points: a file dropped on the exe or its shortcut, "Open with" / "Send to" BookTranslator, a command-line
+argument. Unlike the browser, these give the original path.
+
+Open questions:
+- Single instance: a second app instance has to hand the path to the running tray app (named pipe or similar)
+  and exit.
+- Registering "Open with" / "Send to" without an installer project: done by the app at first start, or a manual
+  step?
+- With the path known, is a book "already in a project" decided by path instead of (or as well as) content
+  hash?
+
+### Paste a book from the clipboard (2026-12-06)
+
+Request: part of "drag'n'drop and things compatible with it".
+
+Not part of the current spec. Small; could go into the same feature as "Drag and drop a book to create a
+project".
+
+Open questions:
+- Does the browser expose a file copied in Explorer to a paste event on the page (to be checked)?
+- Same duplicate rule as drag and drop.
+
 ### Build a topic glossary from an existing translation (2026-12-05)
 
 Request: given an English book and its Hungarian translation (a different book than the one to translate),
