@@ -1,0 +1,99 @@
+@inherits LiveComponent
+@inject ProjectService ProjectsService
+@inject IProfileStore Profiles
+
+<ErrorBox Message="@Error" />
+
+<p class="hint">Step 1. Set the languages, press Save, and check that the text below was read correctly. A chunk is the piece of text sent to the model in one request.</p>
+<div class="card">
+    <div class="row">
+        <label title="Name of the project in this app. The EPUB keeps the title stored in the source book.">Title <input class="wide" @bind="_title" /></label>
+    </div>
+    <div class="row">
+        <label title="Language of the book">From
+            <select @bind="_from">
+                @foreach (var name in LanguageCodes.Names)
+                {
+                    <option value="@name">@name</option>
+                }
+            </select>
+        </label>
+        <label title="Language to translate into">To
+            <select @bind="_to">
+                @foreach (var name in LanguageCodes.Names)
+                {
+                    <option value="@name">@name</option>
+                }
+            </select>
+        </label>
+        <label title="How much text goes to the model at once. Changing it during a run requires a reset.">Words per chunk <input type="number" min="50" @bind="_chunkWords" /></label>
+        <label title="PDF only: how many pages make one chapter">PDF pages per chapter <input type="number" min="1" @bind="_pdfPages" /></label>
+        <label title="The model used by the run on the Run tab and by Translate again">Profile
+            <select @bind="_profileId">
+                @foreach (var profile in Profiles.All())
+                {
+                    <option value="@profile.Id">@profile.Name</option>
+                }
+            </select>
+        </label>
+        <button title="Saves these settings and reads the book again" @onclick="SaveAsync">Save</button>
+    </div>
+</div>
+
+@if (_busy)
+{
+    <p>Reading the book…</p>
+}
+else if (_info is not null)
+{
+    <p>
+        <strong>@_info.Title</strong>: @_info.Chapters chapters, @_info.Words.ToString("N0") words, @_info.Chunks chunks
+        @if (_info.Oversized > 0)
+        {
+            <span class="warning">, @_info.Oversized oversized (a sentence longer than the chunk size)</span>
+        }
+    </p>
+    <p>Check the extracted text before a long run, especially for a PDF. Saved as <code>@ProjectsService.Paths(Project.Slug).SourceMarkdown</code></p>
+    <pre class="log">@_info.Preview</pre>
+}
+
+@code {
+    [Parameter, EditorRequired] public TranslationProject Project { get; set; } = default!;
+    [Parameter] public EventCallback Saved { get; set; }
+
+    private string _title = "";
+    private string _from = "";
+    private string _to = "";
+    private int _chunkWords;
+    private int _pdfPages;
+    private string _profileId = "";
+    private SourceInfo? _info;
+    private bool _busy;
+
+    protected override async Task OnInitializedAsync()
+    {
+        (_title, _from, _to) = (Project.Title, Project.From, Project.To);
+        (_chunkWords, _pdfPages, _profileId) = (Project.ChunkWords, Project.PdfPagesPerChapter, Project.ProfileId);
+        await AnalyzeAsync(Project);
+    }
+
+    private async Task AnalyzeAsync(TranslationProject project)
+    {
+        _busy = true;
+        await Try(async () => _info = await ProjectsService.AnalyzeAsync(project));
+        _busy = false;
+    }
+
+    private async Task SaveAsync()
+    {
+        var changed = Project with
+        {
+            Title = _title.Trim(), From = _from, To = _to, ChunkWords = _chunkWords,
+            PdfPagesPerChapter = _pdfPages, ProfileId = _profileId,
+        };
+        await Try(() => ProjectsService.Save(changed));
+        if (Error is not null) return;
+        await Saved.InvokeAsync();
+        await AnalyzeAsync(changed);
+    }
+}

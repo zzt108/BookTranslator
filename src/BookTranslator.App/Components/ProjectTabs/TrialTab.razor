@@ -1,0 +1,82 @@
+@inherits LiveComponent
+@inject ProjectService ProjectsService
+@inject JobService Jobs
+@inject IProfileStore Profiles
+
+<ErrorBox Message="@Error" />
+
+<p class="hint">Step 3. Translates only the first chunks, to judge quality before the long run. The trial is kept apart: the full run translates these chunks again.</p>
+<div class="row">
+    <label title="How many chunks from the start of the book to translate and show">Chunks <input type="number" min="1" @bind="_count" @bind:after="LoadAsync" /></label>
+    <label title="The model to try">Profile
+        <select @bind="_profileId">
+            @foreach (var profile in Profiles.All())
+            {
+                <option value="@profile.Id">@profile.Name</option>
+            }
+        </select>
+    </label>
+    <button title="Translates the trial chunks that are still missing; existing ones are kept" @onclick="() => Try(() => Jobs.StartTrial(Project.Slug, _profileId, _count))" disabled="@Jobs.IsRunning">Run trial</button>
+    <button title="Deletes this profile's trial and translates again; use it after changing the glossary" @onclick="() => Try(() => Jobs.RerunTrial(Project.Slug, _profileId, _count))" disabled="@Jobs.IsRunning">Re-run from scratch</button>
+</div>
+
+@if (_view is not null && _view.Columns.Count > 0)
+{
+    <table>
+        <thead>
+            <tr>
+                <th>Source</th>
+                @foreach (var column in _view.Columns)
+                {
+                    <th>@column.Profile.Name</th>
+                }
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var chunk in _view.Source)
+            {
+                <tr @key="chunk.Id">
+                    <td class="text">@chunk.Text</td>
+                    @foreach (var column in _view.Columns)
+                    {
+                        <td class="text">@column.Chunks.GetValueOrDefault(chunk.Id)</td>
+                    }
+                </tr>
+            }
+        </tbody>
+    </table>
+}
+else
+{
+    <p>No trial yet.</p>
+}
+
+@code {
+    [Parameter, EditorRequired] public TranslationProject Project { get; set; } = default!;
+
+    private int _count = 3;
+    private string _profileId = "";
+    private TrialView? _view;
+    private (string? Slug, int? Completed) _seen;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _profileId = Project.ProfileId;
+        Watch(Jobs.Changes);
+        await LoadAsync();
+    }
+
+    protected override async Task OnChangedAsync()
+    {
+        // Read the files again only when a chunk was added or the job ended.
+        var now = (Jobs.Current?.Slug, Jobs.Current?.Progress?.Completed);
+        if (now != _seen)
+        {
+            _seen = now;
+            await LoadAsync();
+        }
+        StateHasChanged();
+    }
+
+    private Task LoadAsync() => Try(async () => _view = await ProjectsService.TrialsAsync(Project, Math.Max(1, _count)));
+}

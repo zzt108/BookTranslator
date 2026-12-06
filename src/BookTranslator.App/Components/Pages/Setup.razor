@@ -1,0 +1,173 @@
+@page "/setup"
+@inherits LiveComponent
+@inject EngineService Engine
+@inject IProfileStore Profiles
+@inject SettingsStore Settings
+
+<PageTitle>Setup</PageTitle>
+<ErrorBox Message="@Error" />
+<ActivityPanel />
+
+<p class="hint">Needed once: install the engine (llama-server), get a model file, test it.</p>
+<h2>1. Engine</h2>
+<div class="card">
+    <p>
+        llama-server in use:
+        @if (Engine.ServerPath is { } path)
+        {
+            <code>@path</code>
+        }
+        else
+        {
+            <strong>none</strong>
+        }
+        @if (Settings.Current.ActiveBuild is { } build && Settings.Current.ExternalServerPath is null)
+        {
+            <span> (installed build @build)</span>
+        }
+    </p>
+
+    <h3>Install</h3>
+    <div class="row">
+        <button title="Looks up the newest stable llama.cpp build that suits your graphics driver" @onclick="CheckBuildAsync" disabled="@_checking">@(_checking ? "Checking…" : "Check the latest build")</button>
+        @if (Settings.Current.PreviousBuild is { } previous)
+        {
+            <button title="Switches back to the previously installed engine build" @onclick="() => Try(Engine.Rollback)">Go back to build @previous</button>
+        }
+    </div>
+    @if (_plan is not null)
+    {
+        <p>Build <strong>@_plan.Build.Build</strong> (stable @_plan.Build.Stable), variant <strong>@_plan.Cuda.Variant</strong>. @_plan.Cuda.Reason</p>
+        <button title="Downloads and unpacks this build. The engine must be stopped." @onclick="() => Try(() => Engine.Install(_plan))">Install</button>
+        <details>
+            <summary title="The same installation as PowerShell commands, to run yourself">Manual commands (PowerShell)</summary>
+            <pre>@_plan.ManualCommands</pre>
+        </details>
+    }
+
+    <h3>Or use an existing one</h3>
+    @if (Engine.ServerOnPath is { } onPath)
+    {
+        <p>Found on PATH: <code>@onPath</code> <button title="Use the llama-server already installed on this computer" @onclick="() => UseExternal(onPath)">Use it</button></p>
+    }
+    <div class="row">
+        <label title="Full path of your own llama-server.exe">Path of llama-server.exe <input class="wide" @bind="_externalPath" /></label>
+        <button title="Use the program at this path instead of an installed build" @onclick="() => UseExternal(_externalPath)">Use this</button>
+        @if (Settings.Current.ExternalServerPath is not null)
+        {
+            <button title="Go back to the build this app installed" @onclick="() => UseExternal(null)">Use the installed build</button>
+        }
+    </div>
+    <p>Manual alternative: <code>winget install llama.cpp</code></p>
+</div>
+
+<h2>2. Model</h2>
+<div class="card">
+    <div class="row">
+        <label title="The model to download or test">Profile
+            <select @bind="_profileId">
+                @foreach (var p in Profiles.All())
+                {
+                    <option value="@p.Id">@p.Name</option>
+                }
+            </select>
+        </label>
+    </div>
+    @if (Profiles.Get(_profileId) is { } profile)
+    {
+        <p>
+            @(Engine.HasModel(profile) ? "The model file is present." : "The model file is missing.")
+            @if (profile.Model.LocalPath is { } local)
+            {
+                <code>@local</code>
+            }
+        </p>
+        @if (profile.Model.Repo is not null)
+        {
+            <button title="Downloads the model file (many GB); an interrupted download continues" @onclick="() => Try(() => Engine.DownloadModel(profile))">Download model</button>
+        }
+        <div class="row">
+            <label title="Full path of a model file you already have">Or an existing .gguf file <input class="wide" @bind="_modelPath" placeholder="C:\models\model.gguf" /></label>
+            <button title="Copies the selected profile and points it to this file" @onclick="() => Try(() => UseLocalModel(profile))">Make a profile with this file</button>
+        </div>
+    }
+</div>
+
+<h2>3. Test</h2>
+<div class="card">
+    <EngineStatusLine />
+    <div class="row">
+        <button title="Loads the selected model" @onclick="() => Try(() => Engine.StartInBackground(_profileId))">Start the engine</button>
+        <button title="Translates one sentence; available when the engine is Ready" @onclick="TestAsync" disabled="@(_testing || (!Settings.Current.FakeModel && Engine.Status.State != EngineState.Ready))">
+            Translate a test sentence into Hungarian
+        </button>
+    </div>
+    @if (_testResult is not null)
+    {
+        <p>@_testResult</p>
+    }
+</div>
+
+<h2>App</h2>
+<div class="card">
+    <div class="row">
+        <label title="Starts the app in the tray when you sign in to Windows" class="check"><input type="checkbox" checked="@AutoStart.IsEnabled" @onchange="e => Try(() => AutoStart.Set(e.Value is true))" /> Start with Windows</label>
+        <label title="Opens this page in the browser when the app starts" class="check"><input type="checkbox" checked="@Settings.Current.OpenBrowser" @onchange="e => Try(() => Settings.Update(s => s with { OpenBrowser = e.Value is true }))" /> Open the browser at start</label>
+    </div>
+    <p>Projects folder: <code>@Settings.ProjectsRoot</code><br />Ports and folders: <code>@Settings.FilePath</code> (restart after editing)</p>
+</div>
+
+@code {
+    private string _profileId = BuiltInProfiles.QwenId;
+    private string? _externalPath;
+    private string? _modelPath;
+    private string? _testResult;
+    private bool _checking;
+    private bool _testing;
+    private EnginePlan? _plan;
+
+    protected override void OnInitialized()
+    {
+        _externalPath = Settings.Current.ExternalServerPath;
+        Watch(Engine.Changes);
+    }
+
+    private async Task CheckBuildAsync()
+    {
+        _checking = true;
+        await Try(async () => _plan = await Engine.PlanInstallAsync(CancellationToken.None));
+        _checking = false;
+    }
+
+    private Task UseExternal(string? path) => Try(() =>
+    {
+        var value = string.IsNullOrWhiteSpace(path) ? null : path.Trim().Trim('"');
+        if (value is not null && !(File.Exists(value) && value.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)))
+            throw new InvalidOperationException("There is no program at that path.");
+        Settings.SetExternalServer(value);
+        _externalPath = value;
+        Engine.Changed();
+    });
+
+    private void UseLocalModel(ModelProfile profile)
+    {
+        var path = _modelPath?.Trim().Trim('"') ?? "";
+        if (!(File.Exists(path) && path.EndsWith(".gguf", StringComparison.OrdinalIgnoreCase)))
+            throw new InvalidOperationException("There is no .gguf file at that path.");
+        var copy = Profiles.Clone(profile.Id);
+        Profiles.Save(copy with
+        {
+            Name = $"{profile.Name} — {Path.GetFileName(path)}",
+            Model = new ModelRef(null, null, path),
+        });
+        _profileId = copy.Id;
+    }
+
+    private async Task TestAsync()
+    {
+        _testing = true;
+        _testResult = null;
+        await Try(async () => _testResult = await Engine.TestTranslationAsync("Hungarian", CancellationToken.None));
+        _testing = false;
+    }
+}

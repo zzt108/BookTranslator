@@ -1,0 +1,26 @@
+@inherits LiveComponent
+@inject ProjectService ProjectsService
+
+<ErrorBox Message="@Error" />
+<p class="hint">Step 2, optional. One "Source = Target" per line, for names and recurring terms, for example: near-death experience = halálközeli élmény. Save, then check the effect on the Trial tab.</p>
+<textarea title="One 'Source = Target' pair per line" rows="18" @bind="_text" @bind:event="oninput" @bind:after="() => _saved = false"></textarea>
+<button title="Saves the glossary. Not possible while a job runs on this project." @onclick="Save">Save</button>
+@if (_saved)
+{
+    <span> Saved.</span>
+}
+
+@code {
+    [Parameter, EditorRequired] public TranslationProject Project { get; set; } = default!;
+
+    private string _text = "";
+    private bool _saved;
+
+    protected override void OnInitialized() => _text = ProjectsService.ReadGlossary(Project.Slug);
+
+    private async Task Save()
+    {
+        await Try(() => ProjectsService.SaveGlossary(Project.Slug, _text));
+        _saved = Error is null;
+    }
+}

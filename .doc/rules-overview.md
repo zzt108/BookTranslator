@@ -1,0 +1,88 @@
+# Rules overview
+
+Generated from the feature files. Do not edit by hand: run the tests with UPDATE_RULES_OVERVIEW=1 to regenerate.
+
+✅ 32 · ◐ 1 · ❌ 0 · ⛔ 0 · 🐞 0
+
+## Chunking
+
+| ID | Rule | Status | Scenarios | Cases | Gaps | Feature |
+|---|---|---|---|---|---|---|
+| Chunking.ParagraphBoundaries | A chapter is cut into chunks of at most the chosen number of words, on paragraph boundaries. | ✅ | 1 | 3 |  | Chunking.feature |
+| Chunking.LongParagraph | A paragraph longer than the limit is split after sentence ends; a single sentence longer than the limit stays whole and its chunk is marked oversized. | ✅ | 2 | 2 |  | Chunking.feature |
+
+## Engine
+
+| ID | Rule | Status | Scenarios | Cases | Gaps | Feature |
+|---|---|---|---|---|---|---|
+| Engine.ServerArguments | llama-server is started with the profile's GPU layers, CPU MoE layers, context size and template switch, on the loopback address, followed by the extra arguments. | ✅ | 5 | 6 |  | Engine.feature |
+| Engine.ReleaseResolution | The installed build is the one the latest stable llama.cpp release names; when it names none, setup says so instead of guessing. | ✅ | 3 | 3 |  | Engine.feature |
+| Engine.CudaVariant | The newest CUDA build that is not newer than the driver is installed; without a fitting one, the CPU build. | ✅ | 1 | 5 |  | Engine.feature |
+| Engine.FailureDiagnosis | When llama-server stops, its log is read for the usual causes, each with a suggestion. | ✅ | 1 | 4 |  | Engine.feature |
+| Engine.ServerLog | The server's output goes to the log view and to one log file a day; a server that has ended writes nothing more. | ✅ | 2 | 2 |  | Engine.feature |
+| Engine.HealthStates | The engine is Starting, then Loading while the server says so, then Ready; a server that exits, does not get ready in time, finds its port taken or is given arguments the app refuses has Failed. A ready engine is restarted only when its model or server settings changed, starts do not overlap, and it is not started while a job runs. A stop ends the starts asked before it, not the ones asked after it. | ✅ | 13 | 13 |  | Engine.feature |
+
+## Meta
+
+| ID | Rule | Status | Scenarios | Cases | Gaps | Feature |
+|---|---|---|---|---|---|---|
+| Meta.FeatureStructure | Every feature file parses, and every scenario is inside a `Rule:`. | ✅ | 3 | 3 |  | Meta.feature |
+| Meta.FeatureRuleIds | Every `Rule:` in the feature files is titled with an ID `<Area>.<RuleName>`, unique across all feature files. | ✅ | 3 | 3 |  | Meta.feature |
+| Meta.RuleStatusDerived | A rule with scenarios is ✅, one without is ❌; `@partial` makes it ◐ and requires at least one scenario and a `Gaps:` line; `@deprecated` makes it ⛔ and allows no scenarios; `@defect` adds 🐞. | ✅ | 9 | 9 |  | Meta.feature |
+| Meta.SingleCatalog | No rule ID is both in `.doc/rules.md` and in a feature file. | ✅ | 3 | 3 |  | Meta.feature |
+| Meta.OverviewCurrent | `.doc/rules-overview.md` equals the overview rendered from the feature files (line endings ignored); `UPDATE_RULES_OVERVIEW=1` rewrites it. | ◐ | 3 | 3 | the UPDATE_RULES_OVERVIEW rewrite, the stale or missing file message and the line-ending normalisation are checked by hand only. | Meta.feature |
+
+## Models
+
+| ID | Rule | Status | Scenarios | Cases | Gaps | Feature |
+|---|---|---|---|---|---|---|
+| Models.ResumableDownload | A download resumes where it stopped, starts over when the server cannot resume, and only a file of the right size and checksum is accepted. A download that does not fit on the disk with 10 % to spare is refused before it starts. | ✅ | 6 | 6 |  | Models.feature |
+| Models.ModelLocation | A downloaded model lives under `models\<repo>\<file>`; a repository or file name that points outside the models folder is refused. | ✅ | 2 | 3 |  | Models.feature |
+| Models.CatalogListing | A repository lists one entry per model variant: projector files and other files are left out, and the parts of a split model are one entry. | ✅ | 2 | 2 |  | Models.feature |
+
+## Monitoring
+
+| ID | Rule | Status | Scenarios | Cases | Gaps | Feature |
+|---|---|---|---|---|---|---|
+| Monitoring.NvidiaSmi | GPU memory and utilization are read from nvidia-smi; a value it cannot report is shown as unknown, and no output means no GPU. | ✅ | 2 | 4 |  | Monitoring.feature |
+
+## Output
+
+| ID | Rule | Status | Scenarios | Cases | Gaps | Feature |
+|---|---|---|---|---|---|---|
+| Output.Epub | The result is a valid EPUB 3: mimetype first and uncompressed, text escaped, one spine item and one table of contents entry per chapter. | ✅ | 3 | 3 |  | Output.feature |
+| Output.LanguageCode | The EPUB carries the ISO 639-1 code of the target language, or "und" for a language the app does not know. | ✅ | 2 | 4 |  | Output.feature |
+
+## Projects
+
+| ID | Rule | Status | Scenarios | Cases | Gaps | Feature |
+|---|---|---|---|---|---|---|
+| Projects.Slug | A project is named after its file: lower case, accents removed, other characters become hyphens, and a number is added when the name is taken. | ✅ | 1 | 6 |  | Projects.feature |
+| Projects.Storage | A project lives in a folder named after its slug and keeps the uploaded book under a safe file name: no folder part, no invalid characters, only `.epub` or `.pdf`. A project loaded from a folder takes that folder's name. | ✅ | 3 | 4 |  | Projects.feature |
+
+## Reading
+
+| ID | Rule | Status | Scenarios | Cases | Gaps | Feature |
+|---|---|---|---|---|---|---|
+| Reading.EpubParagraphs | Block elements of an EPUB page become paragraphs; head, style and script are dropped, line breaks become spaces and entities are decoded. | ✅ | 1 | 5 |  | Reading.feature |
+| Reading.SpineOrder | Chapters follow the reading order of the EPUB spine; a spine entry without a manifest item is skipped; a href may be URL-encoded and carry a fragment. | ✅ | 3 | 3 |  | Reading.feature |
+| Reading.PdfParagraphs | PDF text is rebuilt into paragraphs: bare page numbers are dropped, hyphenated words are joined, and a clearly short line that ends a sentence ends the paragraph. | ✅ | 4 | 4 |  | Reading.feature |
+
+## Run
+
+| ID | Rule | Status | Scenarios | Cases | Gaps | Feature |
+|---|---|---|---|---|---|---|
+| Run.SettingsDrift | A run is not resumed with settings that would change the translation without telling the user; resetting a run moves its chunks to the archive. | ✅ | 9 | 9 |  | Run.feature |
+| Run.Resume | A run translates only the chunks that are not there yet; half-written files are removed; the output is written even when nothing was left to translate. | ✅ | 3 | 3 |  | Run.feature |
+| Run.TrialLimit | A trial translates the first chunks of the book into a folder of its own, per profile. | ✅ | 5 | 5 |  | Run.feature |
+| Run.ScheduledStart | A run set for a time of day starts at the next occurrence of that time; the current minute starts now. | ✅ | 1 | 4 |  | Run.feature |
+
+## Translation
+
+| ID | Rule | Status | Scenarios | Cases | Gaps | Feature |
+|---|---|---|---|---|---|---|
+| Translation.ResponseCleanup | Thinking blocks and surrounding space are removed from a response and it is split into paragraphs on blank lines; an empty response is an error. A response cut off at the length limit is an error too. | ✅ | 3 | 6 |  | Translation.feature |
+| Translation.ParagraphCountCheck | A chunk whose translation has a different number of paragraphs than its source gets a warning; it is not translated again. | ✅ | 1 | 3 |  | Translation.feature |
+| Translation.PromptStrategy | For any target language a chat model gets a system and a user message; the system message carries the glossary and, for a Hungarian target only, also the Hungarian dialogue rules. | ✅ | 2 | 3 |  | Translation.feature |
+| Translation.Retry | A failed request is tried three times, 10 seconds apart; the last error fails the job. A cancelled job is not retried. | ✅ | 3 | 3 |  | Translation.feature |
+| Translation.PreviousContext | Each request carries the last two paragraphs of the previous chunk's translation as context, also when that chunk was translated earlier. | ✅ | 3 | 3 |  | Translation.feature |

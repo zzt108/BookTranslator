@@ -1,0 +1,28 @@
+@inherits LiveComponent
+@inject EngineService Engine
+
+@if (Engine.Activity is { } activity)
+{
+    <div class="card">
+        <strong>@activity.Title</strong>
+        @if (activity.Running)
+        {
+            @if (activity.Progress is { } p)
+            {
+                <div>@p.Phase: @p.File — @Gb(p.Done)@(p.Total is long total ? $" of {Gb(total)}" : "")</div>
+                <progress value="@p.Done" max="@(p.Total ?? p.Done)"></progress>
+            }
+            <button title="Stops the download. The downloaded part is kept and is continued next time." @onclick="Engine.CancelActivity">Cancel</button>
+        }
+        else
+        {
+            <div class="@(activity.Failed ? "error" : "")">@activity.Message</div>
+        }
+    </div>
+}
+
+@code {
+    protected override void OnInitialized() => Watch(Engine.Changes);
+
+    private static string Gb(long bytes) => $"{bytes / 1e9:F2} GB";
+}

@@ -1,0 +1,28 @@
+:root { color-scheme: light dark; }
+body { font-family: "Segoe UI", system-ui, sans-serif; margin: 0; }
+nav { display: flex; gap: 1.2rem; padding: .7rem 1.5rem; border-bottom: 1px solid #8886; }
+nav a { text-decoration: none; }
+nav a.active { font-weight: 600; text-decoration: underline; }
+main { padding: 1rem 1.5rem; max-width: 90rem; }
+.card { border: 1px solid #8886; border-radius: 6px; padding: .8rem 1rem; margin: 0 0 1rem; }
+.error { color: #d33; }
+.warning { color: #b80; }
+.state-Ready { color: #2a2; }
+.state-Failed { color: #d33; }
+.row { display: flex; gap: .6rem; flex-wrap: wrap; align-items: end; margin: .5rem 0; }
+.row label { display: flex; flex-direction: column; font-size: .85rem; gap: .15rem; }
+.row label.check { flex-direction: row; align-items: center; }
+.tabs { display: flex; gap: .3rem; margin-bottom: 1rem; flex-wrap: wrap; }
+.tabs button[aria-selected="true"] { font-weight: 600; border-bottom: 3px solid #47c; }
+progress { width: 100%; max-width: 40rem; }
+table { border-collapse: collapse; }
+th, td { border: 1px solid #8886; padding: .3rem .6rem; text-align: left; vertical-align: top; }
+pre, .text { white-space: pre-wrap; }
+pre.log { max-height: 60vh; overflow: auto; border: 1px solid #8886; padding: .5rem; font-size: .8rem; }
+textarea { width: 100%; box-sizing: border-box; font: inherit; }
+.split { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+.chunk-list { max-height: 14rem; overflow: auto; border: 1px solid #8886; padding: .4rem; }
+.chunk-list button { margin: .15rem; }
+.chunk-list button[aria-selected="true"] { outline: 2px solid #47c; }
+input.wide { width: 32rem; max-width: 100%; }
+.hint { opacity: .75; font-size: .9rem; margin: .3rem 0 .6rem; }

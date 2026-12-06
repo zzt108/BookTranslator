@@ -1,0 +1,101 @@
+@inherits LiveComponent
+@inject ProjectService ProjectsService
+@inject JobService Jobs
+
+<ErrorBox Message="@Error" />
+
+<p class="hint">Step 5, optional. Shows the full run's translation next to the source (not the trial). After corrections, rebuild the output on the Output tab.</p>
+@if (_items is null)
+{
+    <p>Reading the book…</p>
+}
+else
+{
+    <p>
+        @_items.Count(i => i.Translation is not null) of @_items.Count chunks translated.
+        <label title="Lists only chunks with a warning, for example a different number of paragraphs"><input type="checkbox" @bind="_onlyFlagged" /> Only with warnings</label>
+    </p>
+    <div class="chunk-list">
+        @foreach (var item in _items.Where(i => !_onlyFlagged || i.Warning is not null || i.Oversized))
+        {
+            <button title="Show this chunk" @key="item.Id" aria-selected="@(_selected?.Id == item.Id ? "true" : "false")" @onclick="() => Select(item)">
+                @item.Id
+                @if (item.Warning is not null || item.Oversized)
+                {
+                    <span class="warning">⚠</span>
+                }
+                @if (item.Translation is null)
+                {
+                    <span> (not translated)</span>
+                }
+            </button>
+        }
+    </div>
+
+    @if (_selected is not null)
+    {
+        <h3>Chunk @_selected.Id</h3>
+        @if (_selected.Warning is not null)
+        {
+            <p class="warning">@_selected.Warning</p>
+        }
+        @if (_selected.Oversized)
+        {
+            <p class="warning">Oversized: a sentence longer than the chunk size.</p>
+        }
+        <div class="split">
+            <div class="text">@_selected.Source</div>
+            <div>
+                <textarea title="The translation of this chunk; edit it, then Save" rows="20" @bind="_text" disabled="@(_selected.Translation is null)"></textarea>
+                <button title="Saves your text for this chunk" @onclick="() => Try(Save)" disabled="@(_selected.Translation is null || Jobs.IsBusyWith(Project.Slug))">Save</button>
+                <button title="Asks the model for this chunk again and replaces the text, your edits included" @onclick="() => Try(() => Jobs.Retranslate(Project.Slug, _selected.Id))"
+                        disabled="@(_selected.Translation is null || Jobs.IsRunning)">Translate again</button>
+            </div>
+        </div>
+    }
+}
+
+@code {
+    [Parameter, EditorRequired] public TranslationProject Project { get; set; } = default!;
+
+    private IReadOnlyList<ReviewItem>? _items;
+    private ReviewItem? _selected;
+    private string _text = "";
+    private bool _onlyFlagged;
+    private bool _wasBusy;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _wasBusy = Jobs.IsBusyWith(Project.Slug);
+        Watch(Jobs.Changes);
+        await LoadAsync();
+    }
+
+    protected override async Task OnChangedAsync()
+    {
+        var busy = Jobs.IsBusyWith(Project.Slug);
+        if (_wasBusy && !busy) await LoadAsync();
+        _wasBusy = busy;
+        StateHasChanged();
+    }
+
+    private async Task LoadAsync()
+    {
+        await Try(async () => _items = await ProjectsService.ReviewAsync(Project));
+        _items ??= [];
+        if (_selected is not null && _items.FirstOrDefault(i => i.Id == _selected.Id) is { } fresh) Select(fresh);
+    }
+
+    private void Select(ReviewItem item)
+    {
+        _selected = item;
+        _text = item.Translation ?? "";
+    }
+
+    private void Save()
+    {
+        var saved = ProjectsService.SaveTranslation(Project.Slug, _selected!, _text);
+        _items = _items!.Select(i => i.Id == saved.Id ? saved : i).ToList();
+        Select(saved);
+    }
+}

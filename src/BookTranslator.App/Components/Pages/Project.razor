@@ -1,0 +1,74 @@
+@page "/projects/{Slug}"
+@inject ProjectService ProjectsService
+
+@if (_project is null)
+{
+    <p>There is no such project. <a title="Back to the list of projects" href="projects">Projects</a></p>
+}
+else
+{
+    <PageTitle>@_project.Title</PageTitle>
+    <h2>@_project.Title</h2>
+    <JobPanel />
+
+    <div class="tabs" role="tablist">
+        @foreach (var tab in Tabs)
+        {
+            <button title="@TabHint(tab)" role="tab" aria-selected="@(_tab == tab ? "true" : "false")" @onclick="() => Select(tab)">@tab</button>
+        }
+    </div>
+
+    <div @key="@($"{Slug}/{_tab}")">
+        @switch (_tab)
+        {
+            case "Source":
+                <SourceTab Project="_project" Saved="Reload" />
+                break;
+            case "Glossary":
+                <GlossaryTab Project="_project" />
+                break;
+            case "Trial":
+                <TrialTab Project="_project" />
+                break;
+            case "Run":
+                <RunTab Project="_project" Restored="Reload" />
+                break;
+            case "Review":
+                <ReviewTab Project="_project" />
+                break;
+            case "Output":
+                <OutputTab Project="_project" />
+                break;
+        }
+    </div>
+}
+
+@code {
+    private static readonly string[] Tabs = ["Source", "Glossary", "Trial", "Run", "Review", "Output"];
+
+    [Parameter] public string Slug { get; set; } = "";
+
+    private TranslationProject? _project;
+    private string _tab = "Source";
+
+    protected override void OnParametersSet() => Reload();
+
+    private static string TabHint(string tab) => tab switch
+    {
+        "Source" => "Step 1: languages and settings, and check the text read from the book",
+        "Glossary" => "Step 2: fix how names and special terms are translated",
+        "Trial" => "Step 3: translate the first few chunks to judge the quality",
+        "Run" => "Step 4: translate the whole book, now or later",
+        "Review" => "Step 5: read and correct the translation chunk by chunk",
+        "Output" => "Step 6: get the translated EPUB",
+        _ => "",
+    };
+
+    private void Select(string tab)
+    {
+        Reload(); // a tab may have changed the settings
+        _tab = tab;
+    }
+
+    private void Reload() => _project = ProjectsService.Get(Slug);
+}

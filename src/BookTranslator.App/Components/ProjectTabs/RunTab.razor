@@ -1,0 +1,83 @@
+@inherits LiveComponent
+@inject ProjectService ProjectsService
+@inject JobService Jobs
+@inject IProfileStore Profiles
+@inject TimeProvider Time
+
+<ErrorBox Message="@Error" />
+
+<p class="hint">Step 4. Translates the whole book. Finished chunks are saved, so a stopped run continues where it was. The EPUB is written at the end.</p>
+<p>Profile: <strong>@(Profiles.Get(Project.ProfileId)?.Name ?? Project.ProfileId)</strong> (change it on the Source tab)</p>
+@if (_run is not null)
+{
+    <p>
+        Run started @_run.Started.ToString("g"):
+        @_run.CompletedChunks of @_run.TotalChunks chunks,
+        @(_run.Finished is { } finished ? $"finished {finished:g}" : "not finished")
+    </p>
+}
+
+@if (_drift.Count > 0)
+{
+    <div class="card">
+        <p class="warning">These settings changed since the run started: <strong>@string.Join(", ", _drift)</strong>.
+            Continuing would mix two different translations.</p>
+        <button title="Puts the languages, settings and glossary back to what the run started with, so it can continue" @onclick="RestoreAsync" disabled="@Jobs.IsRunning">Restore previous settings</button>
+        <button title="Starts over with the new settings; the translated chunks are moved to the archive folder, not deleted" @onclick="() => Try(() => { Jobs.ResetRun(Project.Slug); Load(); })" disabled="@Jobs.IsRunning">Reset run (chunks move to the archive)</button>
+    </div>
+}
+else
+{
+    <div class="row">
+        <button title="Translates the whole book, continuing after the chunks already done" @onclick="() => Try(() => Jobs.Start(Project.Slug))" disabled="@Jobs.IsRunning">Start now</button>
+        <label title="Clock time for a delayed start; a time already past means tomorrow">or at <input type="time" @bind="_at" /></label>
+        <button title="Starts the run at that time. The app must stay open; the computer is kept awake." @onclick="() => Try(Schedule)" disabled="@Jobs.IsRunning">Schedule</button>
+    </div>
+}
+<p>The computer is kept awake while a job waits or runs. Closing a laptop lid can still suspend it, depending on the power settings.</p>
+<p>Closing this tab stops nothing; exiting from the tray icon does.</p>
+
+@code {
+    [Parameter, EditorRequired] public TranslationProject Project { get; set; } = default!;
+    [Parameter] public EventCallback Restored { get; set; }
+
+    private TimeOnly _at = new(23, 0);
+    private IReadOnlyList<string> _drift = [];
+    private RunManifest? _run;
+    private string? _jobSlug;
+
+    protected override void OnInitialized()
+    {
+        _jobSlug = Jobs.Current?.Slug;
+        Watch(Jobs.Changes);
+    }
+
+    protected override Task OnParametersSetAsync() => Try(Load);
+
+    protected override async Task OnChangedAsync()
+    {
+        if (Jobs.Current?.Slug != _jobSlug || Jobs.Current?.Progress is not null)
+        {
+            _jobSlug = Jobs.Current?.Slug;
+            await Try(Load);
+        }
+        StateHasChanged();
+    }
+
+    private void Load()
+    {
+        _run = RunManifest.Load(ProjectsService.Paths(Project.Slug));
+        _drift = Jobs.IsBusyWith(Project.Slug) ? [] : Jobs.Drift(Project.Slug);
+    }
+
+    private void Schedule() => Jobs.Start(Project.Slug, RunScheduler.NextStart(_at, Time.GetLocalNow()));
+
+    private async Task RestoreAsync()
+    {
+        IReadOnlyList<string> unrestored = [];
+        await Try(() => unrestored = Jobs.RestoreSettings(Project.Slug));
+        if (Error is not null) return;
+        await Restored.InvokeAsync();
+        if (unrestored.Count > 0) Error = string.Join(" ", unrestored);
+    }
+}
