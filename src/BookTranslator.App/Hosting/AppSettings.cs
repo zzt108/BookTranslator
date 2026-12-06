@@ -46,7 +46,7 @@ public sealed class SettingsStore : IEngineSelection
         var existing = Json.Read<AppSettings>(_path);
         _current = existing ?? new AppSettings();
         if (existing is not null) return;
-        // An unreadable file is kept for the user to repair, not overwritten.
+        // An unreadable file is overwritten with the defaults; a copy is kept as .invalid for the user to repair.
         if (File.Exists(_path)) File.Copy(_path, _path + ".invalid", overwrite: true);
         Json.Write(_path, _current);
     }

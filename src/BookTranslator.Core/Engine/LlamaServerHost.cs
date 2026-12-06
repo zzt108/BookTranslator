@@ -46,10 +46,14 @@ public sealed class LlamaServerHost(
         public ModelProfile Profile { get; } = profile;
         public IRunningProcess? Process { get; set; }
         public Queue<string> Tail { get; } = new();
+        public bool Ended { get; set; } // guarded by _logLock
     }
 
     private readonly Lock _state = new();
     private readonly Lock _logLock = new();
+    /// <summary>Held over a whole start (stop, launch, wait) and over a stop.</summary>
+    private readonly SemaphoreSlim _lifecycle = new(1, 1);
+    private int _stopRequests; // guarded by _state: a stop also cancels the starts that came before it
     private readonly Queue<string> _log = new();
     private StreamWriter? _logFile;
     private string? _logFileName;
@@ -71,27 +75,51 @@ public sealed class LlamaServerHost(
     public async Task StartAsync(ModelProfile profile, CancellationToken ct)
     {
         Refuse("started or switched");
-        var current = Status;
-        if (current.State == EngineState.Ready && current.ProfileId == profile.Id && IsSameProfile(profile)) return;
-        await StopCoreAsync();
-        ct.ThrowIfCancellationRequested();
+        int stopsBefore;
+        lock (_state) stopsBefore = _stopRequests;
 
-        if (Launch(profile) is not { } session) return;
+        await _lifecycle.WaitAsync(ct);
         try
         {
-            await WaitUntilReadyAsync(session, ct);
-        }
-        catch (OperationCanceledException)
-        {
+            Refuse("started or switched"); // a job may have begun while this call waited
+            var current = Status;
+            if (current.State == EngineState.Ready && current.ProfileId == profile.Id && IsSameProfile(profile)) return;
             await StopCoreAsync();
-            throw;
+            ct.ThrowIfCancellationRequested();
+
+            if (Launch(profile, stopsBefore) is not { } session) return;
+            try
+            {
+                await WaitUntilReadyAsync(session, ct);
+            }
+            catch (OperationCanceledException)
+            {
+                await StopCoreAsync();
+                throw;
+            }
+        }
+        finally
+        {
+            _lifecycle.Release();
         }
     }
 
     public async Task StopAsync(CancellationToken ct)
     {
         Refuse("stopped");
+        lock (_state) _stopRequests++;
+        // Before waiting: a start that is still loading holds the semaphore for minutes, and killing its server
+        // is what ends it.
         await StopCoreAsync();
+        await _lifecycle.WaitAsync(ct);
+        try
+        {
+            await StopCoreAsync();
+        }
+        finally
+        {
+            _lifecycle.Release();
+        }
     }
 
     public void Dispose()
@@ -104,7 +132,7 @@ public sealed class LlamaServerHost(
         }
         session?.Process?.Kill();
         session?.Process?.Dispose();
-        CloseLogFile();
+        if (session is not null) CloseLog(session);
     }
 
     /// <summary><see cref="LlamaServerOptions.IsJobRunning"/> is false for the calls of the job itself.</summary>
@@ -119,7 +147,7 @@ public sealed class LlamaServerHost(
         lock (_state) return _session?.Profile == profile;
     }
 
-    private Session? Launch(ModelProfile profile)
+    private Session? Launch(ModelProfile profile, int stopsBefore)
     {
         var server = options.ServerPath();
         if (server is null)
@@ -149,6 +177,7 @@ public sealed class LlamaServerHost(
         EngineStatus status;
         lock (_state)
         {
+            if (_stopRequests != stopsBefore) return null; // stopped since this start was asked for
             if (_session is not null) throw new InvalidOperationException("The engine is already starting.");
             _session = session;
             status = _status = new EngineStatus(EngineState.Starting, profile.Id, null);
@@ -164,6 +193,7 @@ public sealed class LlamaServerHost(
         catch (Exception ex) when (ex is IOException or System.ComponentModel.Win32Exception or InvalidOperationException)
         {
             lock (_state) _session = null;
+            CloseLog(session);
             return Fail(profile, new EngineFailure(EngineFailureKind.Unknown, $"llama-server did not start: {ex.Message}", null));
         }
 
@@ -213,9 +243,15 @@ public sealed class LlamaServerHost(
     private async Task StopCoreAsync()
     {
         Session? session;
-        lock (_state) session = _session;
-        if (session is null) return;
-        Publish(new EngineStatus(EngineState.Stopping, session.Profile.Id, null));
+        EngineStatus stopping;
+        // One step: published after another stop had ended the session, "Stopping" would stay for ever.
+        lock (_state)
+        {
+            session = _session;
+            if (session is null) return;
+            stopping = _status = new EngineStatus(EngineState.Stopping, session.Profile.Id, null);
+        }
+        StatusChanged?.Invoke(stopping);
         await EndAsync(session, new EngineStatus(EngineState.Stopped, null, null));
     }
 
@@ -236,7 +272,7 @@ public sealed class LlamaServerHost(
             await Task.WhenAny(process.Exited, Task.Delay(TimeSpan.FromSeconds(10)));
             process.Dispose();
         }
-        CloseLogFile();
+        CloseLog(session);
         Publish(final);
     }
 
@@ -254,7 +290,7 @@ public sealed class LlamaServerHost(
                 FailureDiagnosis.Diagnose(code, tail, session.Profile));
         }
         session.Process?.Dispose();
-        CloseLogFile();
+        CloseLog(session);
         StatusChanged?.Invoke(status);
     }
 
@@ -290,6 +326,7 @@ public sealed class LlamaServerHost(
     {
         lock (_logLock)
         {
+            if (session.Ended) return; // a late line must not reopen the file
             _log.Enqueue(line);
             while (_log.Count > LogCapacity) _log.Dequeue();
             session.Tail.Enqueue(line);
@@ -312,10 +349,11 @@ public sealed class LlamaServerHost(
         }
     }
 
-    private void CloseLogFile()
+    private void CloseLog(Session session)
     {
         lock (_logLock)
         {
+            session.Ended = true;
             _logFile?.Dispose();
             _logFile = null;
             _logFileName = null;

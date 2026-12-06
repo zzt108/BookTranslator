@@ -19,9 +19,9 @@ Feature: Chunking
     A paragraph longer than the limit is split after sentence ends; a single sentence longer than the limit stays whole and its chunk is marked oversized.
 
     Scenario: A long paragraph is split after a sentence end
-      Given one paragraph of 10 sentences of 100 words
+      Given one paragraph of 4 sentences of 300 words
       When the chapter is chunked with at most 800 words
-      Then the chunks are [800], [200]
+      Then the chunks are [600], [600]
       And every chunk ends with a sentence end
       And the oversized chunks are (none)
 

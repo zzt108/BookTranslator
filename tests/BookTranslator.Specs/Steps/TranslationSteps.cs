@@ -14,7 +14,8 @@ public sealed class TranslationSteps
     private string? _glossary;
     private IReadOnlyList<ChatMessage> _messages = [];
 
-    [When("the model response {} is cleaned")]
+    // An escaped line break in a table cell arrives as a real one, so the argument may span lines.
+    [When(@"the model response ([\s\S]*) is cleaned")]
     public void WhenCleaned(LinesArg response)
     {
         try { _paragraphs = ResponseCleaner.Clean(response.Value); }
@@ -26,6 +27,28 @@ public sealed class TranslationSteps
     {
         _error.Should().BeNull();
         _paragraphs.Should().Equal(expected.Items);
+    }
+
+    private string _finishReason = "";
+
+    [Given("the model server sends a response that ends with {}")]
+    public void GivenFinishReason(TextArg reason) => _finishReason = reason.Value!;
+
+    [When("the chunk is requested from the model server")]
+    public async Task WhenRequestedFromServer()
+    {
+        var body = $$$"""{"choices":[{"finish_reason":"{{{_finishReason}}}","message":{"content":"Half a"}}]}""";
+        var client = new LlmClient(new StubFactory(body), () => new Uri("http://127.0.0.1:8080/"));
+        try { await client.ChatAsync([], new RequestSettings(0.3, false, PromptStrategyKind.ChatTranslator), CancellationToken.None); }
+        catch (InvalidDataException ex) { _error = ex; }
+    }
+
+    [Then("the response is rejected as cut off")]
+    public void ThenCutOff() => _error!.Message.Should().Contain("cut off");
+
+    private sealed class StubFactory(string body) : IHttpClientFactory
+    {
+        public HttpClient CreateClient(string name) => new(new StubHttp(_ => StubHttp.Text(body)));
     }
 
     [Then("the response is rejected as empty")]

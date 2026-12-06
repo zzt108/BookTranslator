@@ -4,8 +4,12 @@ using BookTranslator.Core.Projects;
 
 namespace BookTranslator.Core.Translation;
 
-/// <summary>A run to execute. With a <see cref="Limit"/> it is a trial of the first chunks.</summary>
-public sealed record RunPlan(TranslationProject Project, ProjectPaths Paths, ModelProfile Profile, int? Limit = null)
+/// <summary>
+/// A run to execute. With a <see cref="Limit"/> it is a trial of the first chunks; <see cref="FromScratch"/>
+/// throws that trial's chunks away first.
+/// </summary>
+public sealed record RunPlan(TranslationProject Project, ProjectPaths Paths, ModelProfile Profile, int? Limit = null,
+                             bool FromScratch = false)
 {
     public bool IsTrial => Limit is not null;
     public string ChunkFolder => IsTrial ? Paths.Trial(Profile.Id) : Paths.Chunks;
@@ -41,14 +45,17 @@ public sealed class TranslationRun(ILlmClient llm, RetryPolicy retry, TimeProvid
     {
         var chunks = ChunkedBook.Load(plan.Project, plan.Paths).Chunks;
         var store = new ChunkStore(plan.ChunkFolder);
-        return chunks.Take(plan.Limit ?? chunks.Count).Any(c => !store.Exists(c.Id));
+        return chunks.Take(plan.Limit ?? chunks.Count).Any(c => plan.FromScratch || !store.Exists(c.Id));
     }
 
     public async Task<RunResult> ExecuteAsync(RunPlan plan, IProgress<RunProgress>? progress, CancellationToken ct)
     {
         var book = ChunkedBook.Load(plan.Project, plan.Paths);
+        if (plan is { FromScratch: true, IsTrial: false })
+            throw new InvalidOperationException("Only a trial is run again from scratch; a full run is reset.");
         var store = new ChunkStore(plan.ChunkFolder);
-        store.CleanupTemp();
+        if (plan.FromScratch) store.Clear();
+        else store.CleanupTemp();
 
         var glossary = plan.ReadGlossary();
         var manifest = plan.IsTrial ? null : OpenManifest(plan, glossary, book.Chunks.Count);

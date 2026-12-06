@@ -10,12 +10,27 @@ Feature: Engine
     Scenario: Without CPU MoE layers the switch is left out
       Given the profile has no CPU MoE layers
       When the server arguments are built for the model "m.gguf" and port 8080
-      Then the server arguments do not contain "--n-cpu-moe"
+      Then the server arguments are "-m m.gguf -ngl 99 -c 16384 --jinja --host 127.0.0.1 --port 8080"
 
     Scenario: Extra arguments are appended
       Given the profile has the extra arguments "--flash-attn on"
       When the server arguments are built for the model "m.gguf" and port 8080
       Then the last server arguments are "--flash-attn", "on"
+
+    Scenario: A quoted extra argument stays one argument
+      Given the profile has the extra arguments "--chat-template "a b""
+      When the server arguments are built for the model "m.gguf" and port 8080
+      Then the last server arguments are "--chat-template", "a b"
+
+    Scenario Outline: The extra arguments cannot move the server
+      Given the profile has the extra arguments <extra>
+      When the server arguments are built for the model "m.gguf" and port 8080
+      Then building the arguments is refused
+
+      Examples:
+        | extra            |
+        | "--host 0.0.0.0" |
+        | "--port=9000"    |
 
   Rule: Engine.ReleaseResolution
     The installed build is the one the latest stable llama.cpp release names; when it names none, setup says so instead of guessing.
@@ -30,19 +45,28 @@ Feature: Engine
       When the llama.cpp build is resolved
       Then the resolution fails with "Cannot resolve llama.cpp build"
 
+    Scenario: An unanswered release request ends with the resolution error
+      Given the release server does not answer
+      When the llama.cpp build is resolved
+      Then the resolution fails with "Cannot resolve llama.cpp build: No answer within 30 seconds."
+      And 30 seconds were waited for the answer
+
   Rule: Engine.CudaVariant
     The newest CUDA build that is not newer than the driver is installed; without a fitting one, the CPU build.
 
     Scenario Outline: The driver decides the variant
+      Given the release has no CUDA runtime zip for <no runtime>
       When a variant is chosen for a driver with CUDA <driver> from the CUDA builds "12.4", "13.5"
       Then the chosen variant is <variant>
+      And the chosen assets are <assets>
 
       Examples:
-        | driver | variant     |
-        | "13.3" | "cuda-12.4" |
-        | "13.5" | "cuda-13.5" |
-        | "12.2" | "cpu-x64"   |
-        | (null) | "cpu-x64"   |
+        | driver | no runtime | variant     | assets                                                                           |
+        | "13.3" | (none)     | "cuda-12.4" | "llama-b1-bin-win-cuda-12.4-x64.zip", "cudart-llama-bin-win-cuda-12.4-x64.zip" |
+        | "13.5" | (none)     | "cuda-13.5" | "llama-b1-bin-win-cuda-13.5-x64.zip", "cudart-llama-bin-win-cuda-13.5-x64.zip" |
+        | "13.5" | "13.5"     | "cuda-12.4" | "llama-b1-bin-win-cuda-12.4-x64.zip", "cudart-llama-bin-win-cuda-12.4-x64.zip" |
+        | "12.2" | (none)     | "cpu-x64"   | "llama-b1-bin-win-cpu-x64.zip"                                                   |
+        | (null) | (none)     | "cpu-x64"   | "llama-b1-bin-win-cpu-x64.zip"                                                   |
 
   Rule: Engine.FailureDiagnosis
     When llama-server stops, its log is read for the usual causes, each with a suggestion.
@@ -59,7 +83,7 @@ Feature: Engine
         | "40"   | "failed to load model"              | ModelFileInvalid | "Download the model again or choose another .gguf file."  |
 
   Rule: Engine.HealthStates
-    The engine is Starting, then Loading while the server says so, then Ready; a server that exits has Failed. It is not started while a job runs.
+    The engine is Starting, then Loading while the server says so, then Ready; a server that exits, does not get ready in time or finds its port taken has Failed. A ready engine is restarted only when its profile changed, starts do not overlap, and it is not started while a job runs.
 
     Scenario: A server loads and becomes ready
       Given the health check answers "503", "200"
@@ -71,6 +95,47 @@ Feature: Engine
       When the engine is started
       And the server process exits
       Then the engine states were "Starting", "Ready", "Failed"
+      And the engine failed with Unknown
+
+    Scenario: A ready engine with the same profile is not restarted
+      Given the health check answers "200"
+      When the engine is started
+      And the engine is started again
+      Then the number of launched servers is 1
+      And the engine states were "Starting", "Ready"
+
+    Scenario: A ready engine whose profile changed is restarted
+      Given the health check answers "200", "200"
+      When the engine is started
+      And the profile's context size changes to 8192
+      And the engine is started again
+      Then the number of launched servers is 2
+      And the engine states were "Starting", "Ready", "Stopping", "Stopped", "Starting", "Ready"
+
+    Scenario: Two starts at the same time launch one server
+      Given the health check answers "503", "200", "200"
+      When the engine is started twice at the same time
+      Then the number of launched servers is 1
+      And the engine states were "Starting", "Loading", "Ready"
+
+    Scenario: A stop ends a server that is still loading
+      Given the health check answers "503", "200"
+      When the engine is stopped while it loads
+      Then the number of launched servers is 1
+      And the engine states were "Starting", "Loading", "Stopping", "Stopped"
+
+    Scenario: A taken port fails the start without a process
+      Given the engine port is taken
+      When the engine is started
+      Then the engine failed with PortInUse
+      And the number of launched servers is 0
+
+    Scenario: A server that is not ready within 10 minutes has failed
+      Given the health check always answers "503"
+      When the engine is started
+      Then the engine states were "Starting", "Loading", "Failed"
+      And the engine failed with Unknown
+      And 10 minutes were waited for the server
 
     Scenario: The engine is not started while a job runs
       Given a job is running

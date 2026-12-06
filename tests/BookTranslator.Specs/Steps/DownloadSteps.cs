@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Security.Cryptography;
 using BookTranslator.Core.Downloads;
+using BookTranslator.Core.Engine;
 using Reqnroll;
 using SpecCatalog;
 
@@ -16,6 +17,9 @@ public sealed class DownloadSteps(TempFolder temp)
     private string? _sha;
     private StubHttp? _http;
     private DownloadException? _error;
+    private long? _free;
+    private string? _modelPath;
+    private InvalidOperationException? _refusal;
 
     private string Target => temp.File("model.gguf");
     private string Part => Target + ResumableDownloader.PartExtension;
@@ -35,6 +39,30 @@ public sealed class DownloadSteps(TempFolder temp)
     [Given("the expected checksum is wrong")]
     public void GivenWrongChecksum() => _sha = new string('0', 64);
 
+    [Given("only {int} bytes are free on the disk")]
+    public void GivenFree(int bytes) => _free = bytes;
+
+    [Then("the download is refused and nothing is requested")]
+    public void ThenNotStarted()
+    {
+        _error!.Message.Should().StartWith("Not enough disk space");
+        _http!.Requests.Should().BeEmpty();
+        File.Exists(Target).Should().BeFalse();
+    }
+
+    [When("the model path is resolved for the file {} of the repository {}")]
+    public void WhenResolved(TextArg file, TextArg repo)
+    {
+        try { _modelPath = ModelPaths.Resolve(new ModelRef(repo.Value, file.Value, null), temp.File("models")); }
+        catch (InvalidOperationException ex) { _refusal = ex; }
+    }
+
+    [Then("the model path is {}")]
+    public void ThenModelPath(TextArg path) => _modelPath.Should().Be(temp.File(path.Value!));
+
+    [Then("the model name is refused")]
+    public void ThenNameRefused() => _refusal.Should().NotBeNull();
+
     [When("the file is downloaded")]
     public async Task WhenDownloaded()
     {
@@ -53,7 +81,7 @@ public sealed class DownloadSteps(TempFolder temp)
         using var client = new HttpClient(_http, disposeHandler: false);
         try
         {
-            await new ResumableDownloader(client, _ => null).DownloadAsync(new Uri("https://example.test/model.gguf"),
+            await new ResumableDownloader(client, _ => _free).DownloadAsync(new Uri("https://example.test/model.gguf"),
                 Target, _content.Length, _sha ?? Convert.ToHexStringLower(SHA256.HashData(_content)), null,
                 CancellationToken.None);
         }

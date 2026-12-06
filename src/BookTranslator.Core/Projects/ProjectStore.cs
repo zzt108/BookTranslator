@@ -41,8 +41,11 @@ public sealed class FileProjectStore(Func<string> projectsRoot) : IProjectStore
         return project;
     }
 
+    /// <summary>The folder name wins over the stored one: a folder copied by hand must not write into the original.</summary>
     public TranslationProject? Load(string slug) =>
-        ProjectSlug.IsValid(slug) ? Json.Read<TranslationProject>(PathsFor(slug).ProjectJson) : null;
+        ProjectSlug.IsValid(slug) && Json.Read<TranslationProject>(PathsFor(slug).ProjectJson) is { } project
+            ? project with { Slug = slug }
+            : null;
 
     public void Save(TranslationProject project) => Json.Write(PathsFor(project.Slug).ProjectJson, project);
 

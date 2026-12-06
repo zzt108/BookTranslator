@@ -2,7 +2,7 @@
 
 Generated from the feature files. Do not edit by hand: run the tests with UPDATE_RULES_OVERVIEW=1 to regenerate.
 
-✅ 29 · ◐ 1 · ❌ 0 · ⛔ 0 · 🐞 0
+✅ 31 · ◐ 1 · ❌ 0 · ⛔ 0 · 🐞 0
 
 ## Chunking
 
@@ -15,11 +15,11 @@ Generated from the feature files. Do not edit by hand: run the tests with UPDATE
 
 | ID | Rule | Status | Scenarios | Cases | Gaps | Feature |
 |---|---|---|---|---|---|---|
-| Engine.ServerArguments | llama-server is started with the profile's GPU layers, CPU MoE layers, context size and template switch, on the loopback address, followed by the extra arguments. | ✅ | 3 | 3 |  | Engine.feature |
-| Engine.ReleaseResolution | The installed build is the one the latest stable llama.cpp release names; when it names none, setup says so instead of guessing. | ✅ | 2 | 2 |  | Engine.feature |
-| Engine.CudaVariant | The newest CUDA build that is not newer than the driver is installed; without a fitting one, the CPU build. | ✅ | 1 | 4 |  | Engine.feature |
+| Engine.ServerArguments | llama-server is started with the profile's GPU layers, CPU MoE layers, context size and template switch, on the loopback address, followed by the extra arguments. | ✅ | 5 | 6 |  | Engine.feature |
+| Engine.ReleaseResolution | The installed build is the one the latest stable llama.cpp release names; when it names none, setup says so instead of guessing. | ✅ | 3 | 3 |  | Engine.feature |
+| Engine.CudaVariant | The newest CUDA build that is not newer than the driver is installed; without a fitting one, the CPU build. | ✅ | 1 | 5 |  | Engine.feature |
 | Engine.FailureDiagnosis | When llama-server stops, its log is read for the usual causes, each with a suggestion. | ✅ | 1 | 4 |  | Engine.feature |
-| Engine.HealthStates | The engine is Starting, then Loading while the server says so, then Ready; a server that exits has Failed. It is not started while a job runs. | ✅ | 3 | 3 |  | Engine.feature |
+| Engine.HealthStates | The engine is Starting, then Loading while the server says so, then Ready; a server that exits, does not get ready in time or finds its port taken has Failed. A ready engine is restarted only when its profile changed, starts do not overlap, and it is not started while a job runs. | ✅ | 9 | 9 |  | Engine.feature |
 
 ## Meta
 
@@ -35,14 +35,15 @@ Generated from the feature files. Do not edit by hand: run the tests with UPDATE
 
 | ID | Rule | Status | Scenarios | Cases | Gaps | Feature |
 |---|---|---|---|---|---|---|
-| Models.ResumableDownload | A download resumes where it stopped, starts over when the server cannot resume, and only a file of the right size and checksum is accepted. | ✅ | 4 | 4 |  | Models.feature |
-| Models.CatalogListing | A repository lists one entry per model variant: projector files and other files are left out, and the parts of a split model are one entry. | ✅ | 1 | 1 |  | Models.feature |
+| Models.ResumableDownload | A download resumes where it stopped, starts over when the server cannot resume, and only a file of the right size and checksum is accepted. A download that does not fit on the disk with 10 % to spare is refused before it starts. | ✅ | 5 | 5 |  | Models.feature |
+| Models.ModelLocation | A downloaded model lives under `models\<repo>\<file>`; a repository or file name that points outside the models folder is refused. | ✅ | 2 | 3 |  | Models.feature |
+| Models.CatalogListing | A repository lists one entry per model variant: projector files and other files are left out, and the parts of a split model are one entry. | ✅ | 2 | 2 |  | Models.feature |
 
 ## Monitoring
 
 | ID | Rule | Status | Scenarios | Cases | Gaps | Feature |
 |---|---|---|---|---|---|---|
-| Monitoring.NvidiaSmi | GPU memory and utilization are read from nvidia-smi; a value it cannot report is shown as unknown, and no output means no GPU. | ✅ | 3 | 3 |  | Monitoring.feature |
+| Monitoring.NvidiaSmi | GPU memory and utilization are read from nvidia-smi; a value it cannot report is shown as unknown, and no output means no GPU. | ✅ | 2 | 4 |  | Monitoring.feature |
 
 ## Output
 
@@ -55,7 +56,8 @@ Generated from the feature files. Do not edit by hand: run the tests with UPDATE
 
 | ID | Rule | Status | Scenarios | Cases | Gaps | Feature |
 |---|---|---|---|---|---|---|
-| Projects.Slug | A project is named after its file: lower case, accents removed, other characters become hyphens, and a number is added when the name is taken. | ✅ | 1 | 3 |  | Projects.feature |
+| Projects.Slug | A project is named after its file: lower case, accents removed, other characters become hyphens, and a number is added when the name is taken. | ✅ | 1 | 6 |  | Projects.feature |
+| Projects.Storage | A project lives in a folder named after its slug and keeps the uploaded book under a safe file name: no folder part, no invalid characters, only `.epub` or `.pdf`. A project loaded from a folder takes that folder's name. | ✅ | 3 | 4 |  | Projects.feature |
 
 ## Reading
 
@@ -69,17 +71,17 @@ Generated from the feature files. Do not edit by hand: run the tests with UPDATE
 
 | ID | Rule | Status | Scenarios | Cases | Gaps | Feature |
 |---|---|---|---|---|---|---|
-| Run.SettingsDrift | A run is not resumed with settings that would change the translation without telling the user; resetting a run moves its chunks to the archive. | ✅ | 6 | 6 |  | Run.feature |
+| Run.SettingsDrift | A run is not resumed with settings that would change the translation without telling the user; resetting a run moves its chunks to the archive. | ✅ | 9 | 9 |  | Run.feature |
 | Run.Resume | A run translates only the chunks that are not there yet; half-written files are removed; the output is written even when nothing was left to translate. | ✅ | 3 | 3 |  | Run.feature |
 | Run.TrialLimit | A trial translates the first chunks of the book into a folder of its own, per profile. | ✅ | 5 | 5 |  | Run.feature |
-| Run.ScheduledStart | A run set for a time of day starts at the next occurrence of that time; the current minute starts now. | ✅ | 1 | 3 |  | Run.feature |
+| Run.ScheduledStart | A run set for a time of day starts at the next occurrence of that time; the current minute starts now. | ✅ | 1 | 4 |  | Run.feature |
 
 ## Translation
 
 | ID | Rule | Status | Scenarios | Cases | Gaps | Feature |
 |---|---|---|---|---|---|---|
-| Translation.ResponseCleanup | Thinking blocks and surrounding space are removed from a response and it is split into paragraphs on blank lines; an empty response is an error. | ✅ | 2 | 3 |  | Translation.feature |
+| Translation.ResponseCleanup | Thinking blocks and surrounding space are removed from a response and it is split into paragraphs on blank lines; an empty response is an error. A response cut off at the length limit is an error too. | ✅ | 3 | 4 |  | Translation.feature |
 | Translation.ParagraphCountCheck | A chunk whose translation has a different number of paragraphs than its source gets a warning; it is not translated again. | ✅ | 1 | 3 |  | Translation.feature |
 | Translation.PromptStrategy | For any target language a chat model gets a system and a user message; the system message carries the glossary and, for a Hungarian target only, also the Hungarian dialogue rules. | ✅ | 2 | 3 |  | Translation.feature |
 | Translation.Retry | A failed request is tried three times, 10 seconds apart; the last error fails the job. A cancelled job is not retried. | ✅ | 3 | 3 |  | Translation.feature |
-| Translation.PreviousContext | Each request carries the last two paragraphs of the previous chunk's translation as context, also when that chunk was translated earlier. | ✅ | 2 | 2 |  | Translation.feature |
+| Translation.PreviousContext | Each request carries the last two paragraphs of the previous chunk's translation as context, also when that chunk was translated earlier. | ✅ | 3 | 3 |  | Translation.feature |

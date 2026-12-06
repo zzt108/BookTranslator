@@ -1,6 +1,8 @@
 using System.Globalization;
+using BookTranslator.Core.Engine;
 using BookTranslator.Core.Translation;
 using Reqnroll;
+using SpecCatalog;
 
 namespace BookTranslator.Specs.Steps;
 
@@ -8,6 +10,8 @@ namespace BookTranslator.Specs.Steps;
 public sealed class DriftSteps(RunContext context)
 {
     private IReadOnlyList<string> _drift = [];
+    private IReadOnlyList<string> _unrestored = [];
+    private readonly List<ModelProfile> _others = [];
 
     [Given("a run was started with these settings")]
     public void GivenStarted() => new RunManifest
@@ -16,9 +20,10 @@ public sealed class DriftSteps(RunContext context)
         Glossary = context.Glossary,
     }.Save(context.Paths);
 
-    [Given("a chunk file {string} exists")]
-    public void GivenChunkFile(string name)
+    [Given("a chunk file {} exists")]
+    public void GivenChunkFile(TextArg file)
     {
+        var name = file.Value!;
         Directory.CreateDirectory(context.Paths.Chunks);
         File.WriteAllText(Path.Combine(context.Paths.Chunks, name), "old");
     }
@@ -41,21 +46,46 @@ public sealed class DriftSteps(RunContext context)
     [When("the previous settings are restored")]
     public void WhenRestored()
     {
-        var restored = RunRestore.From(RunManifest.Load(context.Paths)!, context.Project, [context.Profile]);
-        restored.Unrestored.Should().BeEmpty();
+        var restored = RunRestore.From(RunManifest.Load(context.Paths)!, context.Project, Profiles());
         context.Project = restored.Project;
         context.Glossary = restored.Glossary;
+        _unrestored = restored.Unrestored;
     }
+
+    /// <summary>The new profile comes first, so only matching can bring the old one back.</summary>
+    [Given("the project switches to a profile with temperature {double}")]
+    public void GivenSwitched(double temperature)
+    {
+        var other = context.Profile with
+        {
+            Id = "other", Request = context.Profile.Request with { Temperature = temperature },
+        };
+        _others.Add(other);
+        context.Project = context.Project with { ProfileId = other.Id };
+    }
+
+    [Then("the project uses a profile with temperature {double}")]
+    public void ThenProfileTemperature(double temperature) =>
+        Profiles().Single(p => p.Id == context.Project.ProfileId).Request.Temperature.Should().Be(temperature);
+
+    [Then("everything could be restored")]
+    public void ThenEverything() => _unrestored.Should().BeEmpty();
+
+    [Then("the restore reports {}")]
+    public void ThenReports(TextArg message) => _unrestored.Should().Equal(message.Value);
+
+    private List<ModelProfile> Profiles() => [.. _others, context.Profile];
 
     [Then("the changed settings are {}")]
     public void ThenDriftIs(ListArg fields) => _drift.Should().Equal(fields.Items);
 
-    [When("the run is reset at {string}")]
-    public void WhenReset(string time) =>
-        RunManifest.Reset(context.Paths, DateTimeOffset.Parse(time, CultureInfo.InvariantCulture));
+    [When("the run is reset at {}")]
+    public void WhenReset(TextArg time) =>
+        RunManifest.Reset(context.Paths, DateTimeOffset.Parse(time.Value!, CultureInfo.InvariantCulture));
 
-    [Then("the file {string} exists in the project")]
-    public void ThenFileExists(string path) => File.Exists(Path.Combine(context.Paths.Root, path)).Should().BeTrue();
+    [Then("the file {} exists in the project")]
+    public void ThenFileExists(TextArg path) =>
+        File.Exists(Path.Combine(context.Paths.Root, path.Value!)).Should().BeTrue();
 
     [Then("the project has no chunks and no run manifest")]
     public void ThenNoChunks()

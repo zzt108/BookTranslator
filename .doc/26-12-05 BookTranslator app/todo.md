@@ -61,7 +61,7 @@ and keep the `Meta` scenarios green.
 ## C. Translation (Core, tested)
 
 - [x] **8. Prompts and response handling.** `IPromptStrategy`, `ChatTranslatorPrompt` (from `Prompts.cs`),
-  `TranslateGemmaPrompt` (Q1: glossary included), `ResponseCleaner`, paragraph count check (Q4: warning only).
+  `ResponseCleaner`, paragraph count check (Q4: warning only).
   `git mv` the archived `Prompts.cs` into Core first. `Translation.feature`: `Translation.ResponseCleanup`,
   `Translation.ParagraphCountCheck`, `Translation.PromptStrategy`.
   **Verification:** `--filter "Description=Translation"` green, count > 0; the three rules ✅.
@@ -88,8 +88,8 @@ and keep the `Meta` scenarios green.
 
 ## D. Engine and models (Core, tested)
 
-- [x] **13. Profiles and server arguments.** `ModelProfile` and its records, `BuiltInProfiles` (the two
-  profiles of spec §3.3, verified file names), `IProfileStore` + JSON store under `profiles\`, `ServerArguments`.
+- [x] **13. Profiles and server arguments.** `ModelProfile` and its records, `BuiltInProfiles` (the
+  profile of spec §3.3, verified file names), `IProfileStore` + JSON store under `profiles\`, `ServerArguments`.
   `Engine.feature`: `Engine.ServerArguments`.
   **Verification:** `--filter "Description=Engine"` green, count > 0; `Engine.ServerArguments` ✅.
 
@@ -184,9 +184,9 @@ Exit and its confirmation are NOT yet verified by hand (task 27 checklist).
 
 ## F. End to end and docs
 
-- [ ] **27. Real end-to-end run.** ⚠️ Needs the user's go-ahead first: downloads TranslateGemma
-  (7.3 GB) and Qwen Q6_K (29.3 GB). Setup from scratch, trial run with both built-in profiles on a real
-  book the user picks, compare in the Trial tab (decides Q1 in practice), then the spec §5 manual
+- [ ] **27. Real end-to-end run.** ⚠️ Needs the user's go-ahead first: downloads Qwen Q6_K
+  (29.3 GB). Setup from scratch, trial run with the built-in profile on a real
+  book the user picks, check it in the Trial tab, then the spec §5 manual
   checklist (tray, second launch, closed browser, killed app, `powercfg /requests`).
   **Verification:** checklist results written to `review.md` input notes; issues found become backlog
   entries in `.doc/plans-issues.md`.
@@ -215,6 +215,8 @@ Exit and its confirmation are NOT yet verified by hand (task 27 checklist).
   **Real PDF (2026-12-06):** a 7-page Danish document; extraction only, checked by statistics: 45 paragraphs,
   1,936 words, 1 chapter, no replacement characters, Danish letters kept. Found: the source language list has
   no Danish.
+  **Real PDF trial in the app (2026-12-06), run by the user:** successful. Still open: `Open folder`, `Start with
+  Windows`, `Reset run`, "Re-run from scratch" on a real OneDrive folder.
   Limitation for `review.md`: the setup from an empty data folder ran once, from a process started inside the
   Claude desktop app, so its files landed in that app's package folder and were moved afterwards.
 
@@ -229,3 +231,334 @@ Exit and its confirmation are NOT yet verified by hand (task 27 checklist).
   measured and written to `CLAUDE.md`, overview regenerated (no change), 103 tests green, all spec §5 rules ✅.
   The App project could not be copied to `bin` because the app was running; only documentation changed since
   the last successful full build.
+
+## G. Review follow-ups (`review.md` F1–F12, `test-quality.md` TQ1–TQ9)
+
+Added 2026-12-06 after Phase 4 and 5. Order: spec first, then engine correctness, then the test fixes, then
+robustness and hygiene. Task 27 (manual checks) stays open and is best finished after this section, on the
+fixed build. Every test-fixing task ends with a **break check**: change the production code so the rule is
+violated, show the non-empty `git diff`, see the scenario go red, revert, see it green again.
+
+### Approvals needed before Phase 3 reaches the task
+
+The user owns rule wording and the spec §5 examples.
+**Approved 2026-12-06 by the user: A1–A7 as drafted below; A7 = refuse `--host` and `--port` in `ExtraArgs`.**
+
+- **A1 (task 37) — `Chunking.LongParagraph` example.** Replace "one 1000-word paragraph of 100-word sentences,
+  max 800 → chunks of 800 and 200 words" with "one paragraph of 4 sentences of 300 words, max 800 → chunks
+  `[600], [600]`" (a cut after 800 words would give `[800], [400]`; the old example cannot tell them apart).
+  Rule description unchanged.
+- **A2 (tasks 30, 31, 46) — `Engine.HealthStates` description.** Current: "The engine is Starting, then Loading
+  while the server says so, then Ready; a server that exits has Failed. It is not started while a job runs."
+  Proposed: "The engine is Starting, then Loading while the server says so, then Ready; a server that exits, does
+  not get ready in time or finds its port taken has Failed. A ready engine is restarted only when its profile
+  changed, starts do not overlap, and it is not started while a job runs."
+- **A3 (task 45) — new rule `Projects.Storage`** in `Projects.feature`: "A project lives in a folder named after
+  its slug and keeps the uploaded book under a safe file name: no folder part, no invalid characters, only
+  `.epub` or `.pdf`. A project loaded from a folder takes that folder's name."
+- **A4 (task 49) — new rule `Models.ModelLocation`** in `Models.feature`: "A downloaded model lives under
+  `models\<repo>\<file>`; a repository or file name that points outside the models folder is refused."
+- **A5 (task 43) — `Translation.ResponseCleanup` description.** Append: "A response cut off at the length limit
+  is an error too."
+- **A6 (task 49) — `Models.ResumableDownload` description.** Append: "A download that does not fit on the disk
+  with 10 % to spare is refused before it starts."
+- **A7 (task 29) — `ExtraArgs` and the loopback binding (`review.md` F7).** Refuse `--host` and `--port` in a
+  profile's extra arguments (recommended: the app owns both), or only document that they override it.
+
+### G1. Spec and engine correctness
+
+- [x] **29. Spec update.** Needs A1–A7 answered. In `spec.md`: §3.3 stop kills at once (F5); §3.5 sleep blocked
+  from the moment a job is queued, also while it waits (F6), `JobService` method names as built, restart only
+  after the engine had been ready (F3), drift check also for re-translating a chunk (F4); §4 security wording:
+  uploads and downloads never use a browser path, explicit path settings (existing `llama-server`, local `.gguf`)
+  are trusted local input, plus the A7 decision (F7); §2 the types and files added during Phase 3 (F12 list),
+  Danish source language; §5 table rows for A1–A6. Fix the stale TranslateGemma wording in tasks 8 and 13 of
+  this file, the `SettingsStore` comment ("a copy is kept as `.invalid`"), drop `*_forditas/` from `.gitignore`.
+  **Verification:** `Select-String spec.md,todo.md -Pattern TranslateGemma` finds only the dated change notes;
+  every A1–A6 rule is in the §5 table; build green.
+  **Done (2026-12-06):** spec, todo wording, comment and `.gitignore` updated. No task held the A7 code, so it
+  was done here: `ServerArguments.Build` refuses `--host` / `--port`, with one outline under
+  `Engine.ServerArguments` (new step phrase `building the arguments is refused`: no step expects a refusal).
+
+- [x] **30. A job never reuses an engine with an outdated profile (F1).** `JobService.EnsureEngineAsync` calls
+  `EngineService.StartAsync` every time and lets `LlamaServerHost` decide (it already returns at once for a ready
+  server with an equal profile). Scenarios under `Engine.HealthStates` (A2) in `Engine.feature`: "A ready
+  engine with the same profile is not restarted" and "A ready engine whose profile changed is restarted". New
+  step phrase needed (no existing step starts the engine a second time); reason goes in the done note.
+  **Verification:** `--filter "Description=Engine"` green; break check: compare only the profile id in
+  `StartAsync` → the "changed" scenario goes red; manual: change `-c` of a user profile while the engine is
+  ready, start a trial → the log shows a restart.
+  **Done (2026-12-06):** two scenarios; new step phrases `the engine is started again`, `the profile's context
+  size changes to {int}`, `the number of launched servers is {int}` (no step started the engine twice or counted
+  launches). Break check red/green. Manual check against a stand-in server (scratch data folder): `-c` changed
+  while ready, trial → `Stopping`, `Stopped`, `Starting` with the new `-c`.
+
+- [x] **31. Engine starts do not overlap (F2, spec §4).** `SemaphoreSlim(1, 1)` in `LlamaServerHost` around stop
+  + launch + wait-until-ready and around stop; a caller that gets it re-checks the status (an equal ready
+  profile returns at once). `StatusChanged` stays outside `_state`. Scenario under `Engine.HealthStates` (A2):
+  "Two starts at the same time launch one server".
+  **Verification:** `--filter "Description=Engine"` green; break check: remove the semaphore → red (two
+  launches or "already starting").
+  **Done (2026-12-06):** `StopAsync` kills the current server **before** it waits for the semaphore, and a stop
+  cancels the starts asked for before it; otherwise Stop would wait up to 10 minutes for a loading model. A
+  second scenario pins that ("A stop ends a server that is still loading"). New step phrases `the engine is
+  started twice at the same time`, `the engine is stopped while it loads` (no step overlapped two calls).
+  Break check (semaphore lets 100 in) red/green.
+
+- [x] **32. Restart once only after a failure mid-run (F3).** `JobService.RunAsync` retries with a restart only
+  when the engine had reached `Ready` in the failed attempt. App code, no scenario (spec §5: app-only code is
+  checked by hand).
+  **Verification:** build + all tests green; manual: a user profile with extra argument `--no-such-flag` (the
+  server exits at once) → the job fails after one start, the app log shows one `Engine Starting`.
+  **Done (2026-12-06):** checked as described, against a stand-in server that exits on that flag: one
+  `Engine Starting`, no restart warning, the job failed with "The engine did not start".
+
+- [x] **33. Re-translating one chunk checks the drift (F4).** `JobService.RunAsync` runs the drift check for
+  `JobKind.Retranslate` too; the Review tab shows the refusal with the changed fields.
+  **Verification:** build + all tests green; manual (fake model): finish a run, change the glossary, "Translate
+  again" on one chunk → refused, the message names `GlossarySha256`.
+  **Done (2026-12-06):** `Retranslate` checks before it queues (the refusal shows on the Review tab) and the
+  job checks again. Checked as described.
+
+### G2. Test fixes (`test-quality.md`)
+
+- [x] **34. TQ1 — the half-written file scenario can fail.** `Run.Resume` in `Run.feature`: the half-written file
+  belongs to chunk 2 (already translated, so nothing rewrites it); chunk 3 stays missing and is translated.
+  Existing steps only.
+  **Verification:** `--filter "Description=Run"` green; break check: skip `CleanupTemp()` in
+  `TranslationRun.ExecuteAsync` → red.
+  **Done (2026-12-06):** break check (no `CleanupTemp()`) red/green.
+
+- [x] **35. TQ3 — the release stub answers only the expected URLs.** `Engine.ReleaseResolution` in
+  `Engine.feature`: the stub answers `404` unless the path is `/releases/latest`, the tag file, or
+  `/releases/tags/<build>`.
+  **Verification:** `--filter "Description=Engine"` green; break check: request `/tags/<stable>` → red.
+  **Done (2026-12-06):** break check (`/tags/<stable>`) red/green.
+
+- [x] **36. TQ4 — the CUDA selection names both zips.** `Engine.CudaVariant` in `Engine.feature`: an `assets`
+  column (list form) next to `variant`; one more row: driver `"13.5"`, CUDA builds `"12.4"`, `"13.5"` but no
+  `cudart` zip for 13.5 → `cuda-12.4`.
+  **Verification:** `--filter "Description=Engine"` green; break check: return only the first asset → red.
+  **Done (2026-12-06):** assets column; the missing-`cudart` row needs the new step phrase `the release has no CUDA runtime zip
+  for {}`, plus `the chosen assets are {}` (nothing asserted the assets). Break check red/green.
+
+- [x] **37. TQ2 — the long-paragraph example tells sentence ends from word counts.** Needs A1.
+  `Chunking.LongParagraph` in `Chunking.feature`: 4 sentences of 300 words, max 800 → `[600], [600]`.
+  **Verification:** `--filter "Description=Chunking"` green; break check: cut `SplitLong` after `maxWords` words
+  → red.
+  **Done (2026-12-06):** break check (cut after `maxWords` words) red/green.
+
+- [x] **38. TQ5 — the catalog keeps the LFS checksum and size.** `Models.CatalogListing` in `Models.feature`: a
+  `sha256` column (first part); the fixture `hf-tree-qwen.json` gets one entry whose outer `size` is the pointer
+  size (keep the rest a copy of the real response).
+  **Verification:** `--filter "Description=Models"` green; break checks: take the git `oid` → red; take the
+  outer `size` → red.
+  **Done (2026-12-06):** break checks (git `oid`, outer `size`) red/green.
+
+- [x] **39. TQ6 — context assertions follow the prompt, not its wording.** `ChatTranslatorPrompt` exposes its two
+  headers as public constants; the steps `request N has no previous passage` / `has the previous passage` use
+  them. Rename "request 1" to the chunk it is for if a phrase change is needed (reason in the done note).
+  Rule `Translation.PreviousContext` in `Translation.feature`.
+  **Verification:** `--filter "Description=Translation"` green; break check: send the previous passage with a
+  reworded header → the "no previous passage" scenario goes red.
+  **Done (2026-12-06):** `PreviousPassageHeader` and `TextHeader` are public constants; no step phrase changed. Break check
+  (reworded header, sent for chunk 1 too) red/green.
+
+- [x] **40. TQ7 — "re-run from scratch" lives in Core.** One Core entry point clears a trial folder and runs the
+  trial (for example `RunPlan.FromScratch`); `JobService.RerunTrial` and the step
+  `the trial of N chunks is run again from scratch` both call it. Rule `Run.TrialLimit` in `Run.feature`.
+  **Verification:** `--filter "Description=Run"` green; break check: delete the folder instead of clearing it →
+  red; manual: "Re-run from scratch" in the app on a OneDrive project.
+  **Done (2026-12-06):** `RunPlan.FromScratch`; the job passes it on, so the trial is now cleared inside the job (and a restart
+  after an engine failure keeps what it already translated). Break check (delete the folder) red/green. Checked
+  in the app on a trial folder marked read-only (the attribute OneDrive sets); not on a real OneDrive folder.
+
+- [x] **41. TQ8 — the drift guard and the restore are covered.** `Run.SettingsDrift` in `Run.feature`: "A drifted
+  run is refused before the first request" (`TranslationRun.ExecuteAsync` throws, the model is asked 0 times);
+  "Restoring picks the profile the run used" (temperature changed, two profiles, the one with the old
+  temperature is chosen); "A restore without a matching profile says so" (`Unrestored` message). Move the
+  assertion out of the restore `When` step.
+  **Verification:** `--filter "Description=Run"` green; break checks: remove the fingerprint check from
+  `OpenManifest` → red; ignore temperature in `RunRestore` matching → red.
+  **Done (2026-12-06):** three scenarios; new step phrases `the run is refused because {} changed`, `the project switches to a
+  profile with temperature {double}`, `the project uses a profile with temperature {double}`, `everything could
+  be restored`, `the restore reports {}`. The `Unrestored` message now formats the temperature with the
+  invariant culture (it read `0,3` on a Hungarian system). Break checks red/green.
+
+### G3. Robustness
+
+- [x] **42. API calls time out (F9).** GitHub and Hugging Face API requests get a 30 s timeout (downloads keep
+  none, they have the stall watch); a timeout becomes `"Cannot resolve llama.cpp build: …"` /
+  a catalog error. Scenario under `Engine.ReleaseResolution`: "An unanswered release request ends with the
+  resolution error" (stub never answers, fake time).
+  **Verification:** `--filter "Description=Engine"` green; manual: Setup "Check" with the network off → error
+  within 30 s, the button is enabled again.
+  **Done (2026-12-06):** new `ApiRequest` helper in Core (30 s per request, `TimeProvider`); resolver and catalog use it. New step
+  phrases `the release server does not answer`, `{int} seconds were waited for the answer`. Break check
+  red/green. Manual: instead of switching the network off, the app ran behind a local proxy that never answers
+  (`HTTPS_PROXY`): Setup "Check" showed the error after 30 s and the button was enabled again.
+
+- [x] **43. A cut-off response is an error (F11).** Needs A5. `LlmClient` reads `choices[0].finish_reason`;
+  `"length"` throws (retried like an empty response). Scenario under `Translation.ResponseCleanup` with a stub
+  HTTP response (new step phrase: no step sends a raw server response; reason in the done note).
+  **Verification:** `--filter "Description=Translation"` green; break check: ignore `finish_reason` → red.
+  **Done (2026-12-06):** new step phrases for a raw server response (`the model server sends a response that ends with {}`, `the
+  chunk is requested from the model server`, `the response is rejected as cut off`): no step went through
+  `LlmClient`. Break check red/green.
+
+- [x] **44. Log files are pruned (F8).** At start, delete `app-*.log` and `llama-server-*.log` older than 14 days;
+  `LlamaServerHost.Log` ignores lines of a session that is no longer current, so no file is reopened after a stop.
+  **Verification:** build + all tests green; manual: a dummy `app-20250101.log` in `logs\` is gone after a start.
+  **Done (2026-12-06):** old days are deleted at start (`LogCleanup`, by the date in the name); a session that ended takes no
+  more lines. Manual check: dummy `app-20250101.log` and `llama-server-20250101.log` were gone after a start.
+  The "late line does not reopen the file" part is not covered by a test or a manual check.
+
+- [x] **45. Project storage rule (F10 + upload names).** Needs A3. `FileProjectStore.Load` sets `Slug` to the folder
+  name. New rule `Projects.Storage` in `Projects.feature`: `"../x/Book.epub"` → `"Book.epub"`, `"a:b.pdf"` →
+  `"ab.pdf"`, `"book.txt"` → refused, a project copied to `the-hobbit-2` loads as `the-hobbit-2`.
+  **Verification:** `--filter "Description=Projects"` green, `Projects.Storage` ✅ in the overview; break check:
+  use the stored slug on load → red.
+  **Done (2026-12-06):** new step phrases for upload, copy and load (no step created or loaded a project). Break check (stored
+  slug) red/green.
+
+- [x] **46. Engine gaps (`review.md` §4).** Needs A2 for the last two. `Engine.ServerArguments`: a quoted extra
+  argument (`--chat-template "a b"` → one argument `a b`). `Engine.HealthStates`: port taken → `Failed` /
+  `PortInUse`, no process; no `200` within 10 minutes → `Failed` (fake time).
+  **Verification:** `--filter "Description=Engine"` green; break check per scenario.
+  **Done (2026-12-06):** three scenarios; new step phrases `the engine port is taken`, `the health check always answers {}`, `the
+  engine failed with {word}`, `{int} minutes were waited for the server`. Break checks red/green.
+
+- [x] **47. Models gaps (`review.md` §4).** `Models.CatalogListing`: a second page via the `Link` header is read.
+  **Verification:** `--filter "Description=Models"` green; break check: ignore `Link` → red.
+  **Done (2026-12-06):** new step phrases `a second page with the file {} of {int} bytes`, `the model variants include {}`. Break
+  check red/green.
+
+- [x] **48. Re-translation scenario (`review.md` §4).** `Translation.PreviousContext`: re-translating chunk 2
+  sends the last two paragraphs of chunk 1; the chunk's warning in `run.json` is updated.
+  **Verification:** `--filter "Description=Translation"` green.
+  **Done (2026-12-06):** new step phrases `chunk {int} is translated again`, `the run warns {} for chunk {int}`.
+
+- [x] **49. Model location and disk space.** Needs A4 and A6. New rule `Models.ModelLocation`: repo `"a/b"`, file
+  `"m.gguf"` → `models\a\b\m.gguf`; file `"..\..\x.gguf"` → refused. `Models.ResumableDownload`: free space below
+  remaining size + 10 % → refused, nothing requested.
+  **Verification:** `--filter "Description=Models"` green, `Models.ModelLocation` ✅; break checks.
+  **Done (2026-12-06):** new rule `Models.ModelLocation`. **The old code did not refuse `..\..\x.gguf`** for repo `a/b` (it ends
+  up directly in `models\`, which passed the check); `ModelPaths.Resolve` now keeps the file inside its
+  repository folder. New step phrases for free space and model paths. Break checks red/green.
+
+### G4. Test hygiene (`test-quality.md` TQ9, §3, §4)
+
+- [x] **50. Cells and parameters.** `Reading.PdfParagraphs`, `Reading.SpineOrder` and `Models.CatalogListing`
+  tables read cells through `TextArg` (an unquoted cell fails); `DriftSteps` uses `{}` + `TextArg` instead of
+  `{string}`; `Translation.ResponseCleanup` cells use the same `\n` form as step text. No behaviour change.
+  **Verification:** all tests green, same scenario count; an unquoted cell in a scratch copy fails loudly.
+  **Done (2026-12-06):** the three tables and the drift steps go through `TextArg`; the `ResponseCleanup` cells use
+  `\n`, which arrives as a real line break, so that step now has a multi-line regex. An unquoted cell failed loudly.
+
+- [x] **51. Stronger assertions.** `Translation.Retry` "Three failures…" also asserts 20 s waited;
+  `Engine.HealthStates` happy paths assert no error was caught, the exit scenario asserts a `Failure`;
+  `Engine.ServerArguments` "Without CPU MoE layers…" asserts the full argument string; the ETA scenario's
+  `every request takes N seconds` no longer depends on the book step.
+  **Verification:** all tests green; break check for the `Failure` assertion (publish `Failed` without a
+  diagnosis → red).
+  **Done (2026-12-06):** new step phrase `{int} seconds were waited between the attempts`; the unused `do not contain` step for
+  server arguments is gone. Break check for the `Failure` assertion red/green.
+
+- [x] **52. Examples and environment.** `Monitoring.NvidiaSmi` becomes one Scenario Outline; `Projects.Slug` gets
+  `"con.epub"` → `"con-book"`, a 70-character name → 60 characters, `"!!!.epub"` → `"book"`;
+  `RunScheduler.NextStart` takes a `TimeZoneInfo` (seam), `Run.ScheduledStart` runs in a fixed zone and gets a
+  daylight-saving example; one culture guard scenario runs `NvidiaSmiParser` under `hu-HU`.
+  **Verification:** all tests green; overview regenerated, `Meta` green; break check for the DST example.
+  **Done (2026-12-06):** new step phrases `the GPU reading is {}` (replaces two), `the system culture is {}`, `the time zone is {}`.
+  Break check (today's offset instead of that day's) red/green.
+
+## H. Round 2 review follow-ups (`review.md` round 2, N1–N8 and the open items of R2.2)
+
+Added 2026-12-06 after the second Phase 4. Order: engine code first, then the tests, then the spec, so the spec
+records the final state. Every test task ends with a **break check** (as in section G). Task 27 (manual checks)
+stays open and runs after this section, on the final build.
+
+### Approvals needed before Phase 3 reaches the task
+
+The user owns rule wording and the spec §5 examples.
+**Approved 2026-12-06 by the user: B1–B4 as drafted below.**
+
+- **B1 (task 53) — `Engine.HealthStates` description.** Append: "A stop ends the starts asked before it, not
+  the ones asked after it."
+- **B2 (task 54) — `Engine.HealthStates` description.** Change "a server that exits, does not get ready in
+  time or finds its port taken has Failed" to "a server that exits, does not get ready in time, finds its port
+  taken or is given arguments the app refuses has Failed".
+- **B3 (task 55) — new rule `Engine.ServerLog`** in `Engine.feature`: "The server's output goes to the log
+  view and to one log file a day; a server that has ended writes nothing more."
+- **B4 (task 57) — new §5 examples, rule wording unchanged.** `Models.ResumableDownload`: "`.part` of 100
+  bytes, server `416` to the range request → restarted from 0, file complete". `Translation.ResponseCleanup`:
+  `"A\r\n\r\nB"` → `"A"`, `"B"`; `"<think>hmm"` (never closed) → empty-response error.
+
+### H1. Engine
+
+- [ ] **53. A stop does not hit a later start (N1).** Needs B1. In `LlamaServerHost.StopAsync` drop the second
+  `StopCoreAsync` under `_lifecycle` (and the wait for it); the outer kill plus the `_stopRequests` check in
+  `Launch` already end every start asked before the stop. If a case turns up that still needs the second stop,
+  keep it but let it stop only a session whose start was asked before the stop (`stopsBefore` on `Session`).
+  Scenarios under `Engine.HealthStates` in `Engine.feature`: "A start asked after a stop is not stopped by it"
+  (fake launcher whose process exits late, fake time) and "A stop while a start waits launches nothing"
+  (the `_stopRequests` path).
+  **Verification:** `--filter "Description=Engine"` green; break checks: restore the second stop → the first
+  scenario goes red; remove the `_stopRequests` check from `Launch` → the second goes red.
+
+- [ ] **54. Refused extra arguments are found when the profile is saved (N2).** Needs B2. Public
+  `ServerArguments.RefusedArgument(string? extraArgs)` (returns the first `--host` / `--port` argument or
+  null), used by `Build` and by the Profiles form, which refuses to save and names the argument. In
+  `LlamaServerHost.Launch` a refused argument fails before the process starts, with the suggestion
+  "Edit the profile." Scenario under `Engine.HealthStates`: "A profile that moves the server fails the start
+  without a process".
+  **Verification:** `--filter "Description=Engine"` green; break check: drop the suggestion → red; manual:
+  Profiles page, extra arguments `--port 9000` → save refused with the argument named.
+
+- [ ] **55. The server log after a stop (N5).** Needs B3. New rule `Engine.ServerLog` in `Engine.feature`:
+  "Output lines go to the log view and to the day's file" and "A line after the stop writes nothing". The fake
+  launcher keeps its `onOutput` callback so a step can emit lines.
+  **Verification:** `--filter "Description=Engine"` green, `Engine.ServerLog` ✅ in the overview; break check:
+  remove the `Session.Ended` check from `Log` → red.
+
+- [ ] **56. The job phase follows a restart for an edited profile (N7).** `ILlamaServerHost` (via
+  `EngineService`) answers `IsReadyWith(ModelProfile)` with the full profile comparison that is private in the
+  host today (`IsSameProfile`); `JobService.EnsureEngineAsync` uses it to set `StartingEngine`. App code, no
+  scenario.
+  **Verification:** build + all tests green; manual (scratch data folder, stand-in server as in task 30): a job
+  scheduled two minutes ahead, change `-c` of the ready profile → when the start time comes the job card shows
+  "Starting engine" during the restart.
+
+### H2. Tests
+
+- [ ] **57. Open test gaps.** Needs B4. `Models.ResumableDownload` in `Models.feature`: the `416` example.
+  `Translation.ResponseCleanup` in `Translation.feature`: the CRLF and the unclosed `<think>` examples (the
+  outline and the empty-response scenario).
+  **Verification:** `--filter "Description=Models"` and `--filter "Description=Translation"` green; break
+  checks: treat `416` like any error → red; drop `|\z` from the `<think>` regex → red.
+
+- [ ] **58. An unexpected drift fails with its own message (N3).** `RunSteps`: the steps that read the run
+  result or the model calls go through one accessor that fails with the drift message when the run was
+  refused; only `the run is refused because {} changed` reads `_drift`. No step phrase changes.
+  **Verification:** `--filter "Description=Run|Description=Translation"` green, same count; break check: add
+  `When the temperature changes to 0.5` to "Existing chunks are not translated again" in a scratch edit → the
+  failure names `Temperature` (not a `NullReferenceException`); revert.
+
+- [ ] **59. Scenario readability (N6, N8).** `Translation.PreviousContext`: the steps name the chunk a request
+  is for (`the request for chunk {int} has …`), replacing `request {int} has …` in all its scenarios (reason
+  for the new phrase: the request number hid which chunk was asked; the old phrase is removed, not kept next to
+  it). `Models.ModelLocation`: a comment above the outline explains the `\\` table escape; align the table.
+  **Verification:** all tests green, same scenario count; overview regenerated, `Meta` green.
+
+### H3. Docs
+
+- [ ] **60. Spec and backlog (N4).** Needs B1–B4 answered. In `spec.md`: fix the `Models.ResumableDownload`
+  and `Models.ModelLocation` rows of the §5 table; add the examples of tasks 34–52 and 53–57 to their rows
+  (list in `review.md` N4); §4 Concurrency: the `SemaphoreSlim` is in `LlamaServerHost`, `JobService` runs one
+  job through a lock and a one-slot queue; §3.4 `RunScheduler.NextStart(at, now, zone?)` and
+  `RunPlan.FromScratch` (cleared inside the job; after an engine restart the re-run continues); §6.3 diagram:
+  the host decides whether the ready server fits; the B1–B3 wording in "Rule descriptions changed or added".
+  `.doc/plans-issues.md`: an Issues entry "`TranslationRun.NeedsModel` reads and chunks the book a second
+  time" (performance only, parked).
+  **Verification:** `Select-String spec.md -Pattern 'Models.feature \| — \| Models.feature'` finds nothing;
+  every rule of the overview is in the §5 table; the spec's PlantUML passes `-checkonly`; build green.

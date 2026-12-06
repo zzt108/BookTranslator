@@ -20,25 +20,25 @@ Feature: Reading
 
     Scenario: Chapters follow the spine, not the manifest
       Given an EPUB with the manifest items:
-        | id | href     | file     | text |
-        | c1 | c1.xhtml | c1.xhtml | one  |
-        | c2 | c2.xhtml | c2.xhtml | two  |
+        | id   | href       | file       | text  |
+        | "c1" | "c1.xhtml" | "c1.xhtml" | "one" |
+        | "c2" | "c2.xhtml" | "c2.xhtml" | "two" |
       And the EPUB spine is "c2", "c1"
       When the EPUB is read
       Then the chapters are "two", "one"
 
     Scenario: A spine entry without a manifest item is skipped
       Given an EPUB with the manifest items:
-        | id | href     | file     | text |
-        | c1 | c1.xhtml | c1.xhtml | one  |
+        | id   | href       | file       | text  |
+        | "c1" | "c1.xhtml" | "c1.xhtml" | "one" |
       And the EPUB spine is "missing", "c1"
       When the EPUB is read
       Then the chapters are "one"
 
     Scenario: An encoded href with a fragment finds its file
       Given an EPUB with the manifest items:
-        | id | href                   | file            | text |
-        | c1 | text/ch%201.xhtml#p3   | text/ch 1.xhtml | one  |
+        | id   | href                   | file              | text  |
+        | "c1" | "text/ch%201.xhtml#p3" | "text/ch 1.xhtml" | "one" |
       And the EPUB spine is "c1"
       When the EPUB is read
       Then the chapters are "one"

@@ -26,12 +26,14 @@ public sealed class FakeLlmClient : ILlmClient
 {
     public List<IReadOnlyList<ChatMessage>> Calls { get; } = [];
     public Queue<Func<LlmResult>> Behaviours { get; } = new();
+    public Action? OnEveryCall { get; set; }
 
     public Task<bool> IsReadyAsync(CancellationToken ct) => Task.FromResult(true);
 
     public Task<LlmResult> ChatAsync(IReadOnlyList<ChatMessage> messages, RequestSettings settings, CancellationToken ct)
     {
         Calls.Add(messages);
+        OnEveryCall?.Invoke();
         ct.ThrowIfCancellationRequested();
         return Task.FromResult(Behaviours.Count > 0
             ? Behaviours.Dequeue()()

@@ -12,9 +12,9 @@ public sealed class RunSteps(RunContext context)
 {
     private readonly FakeLlmClient _llm = new();
     private RunResult? _result;
+    private SettingsDriftException? _drift;
     private readonly List<RunProgress> _progress = [];
     private TimeProvider _clock = TimeProvider.System;
-    private int _chunkCount;
 
     /// <summary>One paragraph per chapter, so every chapter is one chunk: <c>0001_0001</c>, <c>0002_0001</c>, ...</summary>
     [Given("a book of {int} chunks")]
@@ -32,7 +32,6 @@ public sealed class RunSteps(RunContext context)
         EpubWriter.Write(context.Paths.Source(context.Project.SourceFile), "Book", "en",
             words.Items.Select(n => new Chapter([string.Join(' ',
                 Enumerable.Repeat("word", int.Parse(n, CultureInfo.InvariantCulture)))])).ToList());
-        _chunkCount = words.Items.Count;
     }
 
     [Given("every request takes {int} seconds")]
@@ -40,12 +39,7 @@ public sealed class RunSteps(RunContext context)
     {
         var clock = new FakeTimeProvider();
         _clock = clock;
-        for (int i = 0; i < _chunkCount; i++)
-            _llm.Behaviours.Enqueue(() =>
-            {
-                clock.Advance(TimeSpan.FromSeconds(seconds));
-                return new LlmResult("Szia.", 10, 5);
-            });
+        _llm.OnEveryCall = () => clock.Advance(TimeSpan.FromSeconds(seconds));
     }
 
     [Then("the reported progress is {}")]
@@ -69,11 +63,7 @@ public sealed class RunSteps(RunContext context)
         new DirectoryInfo(context.Paths.Trial(context.Profile.Id)).Attributes |= FileAttributes.ReadOnly;
 
     [When("the trial of {int} chunks is run again from scratch")]
-    public Task WhenTrialAgain(int limit)
-    {
-        new ChunkStore(context.Paths.Trial(context.Profile.Id)).Clear();
-        return RunAsync(limit);
-    }
+    public Task WhenTrialAgain(int limit) => RunAsync(limit, fromScratch: true);
 
     [Given("chunk {int} was translated as {}")]
     public void GivenTranslatedAs(int number, LinesArg text) =>
@@ -91,6 +81,15 @@ public sealed class RunSteps(RunContext context)
 
     [When("the book is translated")]
     public Task WhenTranslated() => RunAsync(limit: null);
+
+    [When("chunk {int} is translated again")]
+    public Task WhenRetranslated(int number) =>
+        new TranslationRun(_llm, new RetryPolicy(new SkippingTimeProvider()), _clock).RetranslateAsync(
+            new RunPlan(context.Project, context.Paths, context.Profile), new ChunkId(number, 1), CancellationToken.None);
+
+    [Then("the run warns {} for chunk {int}")]
+    public void ThenWarns(TextArg warning, int number) =>
+        RunManifest.Load(context.Paths)!.Warnings[new ChunkId(number, 1).ToString()].Should().Be(warning.Value);
 
     [When("a trial of {int} chunks is run")]
     public Task WhenTrial(int limit) => RunAsync(limit);
@@ -126,21 +125,30 @@ public sealed class RunSteps(RunContext context)
     public void ThenSummary(TextArg summary) => _result!.Summary.Should().Be(summary.Value);
 
     [Then("request {int} has no previous passage")]
-    public void ThenNoPrevious(int call) => _llm.Calls[call - 1][^1].Content.Should().NotContain("PREVIOUS PASSAGE");
+    public void ThenNoPrevious(int call) =>
+        _llm.Calls[call - 1][^1].Content.Should().NotContain(ChatTranslatorPrompt.PreviousPassageHeader);
 
     [Then("request {int} has the previous passage {}")]
     public void ThenPrevious(int call, LinesArg passage)
     {
         var content = _llm.Calls[call - 1][^1].Content.Replace("\r\n", "\n");
-        content.Should().Contain($"do NOT repeat or translate it):\n{passage.Value}\n\nTEXT TO TRANSLATE:");
+        content.Should().Contain(
+            $"{ChatTranslatorPrompt.PreviousPassageHeader}\n{passage.Value}\n\n{ChatTranslatorPrompt.TextHeader}");
     }
 
-    private async Task RunAsync(int? limit)
+    [Then("the run is refused because {} changed")]
+    public void ThenRefused(ListArg fields) => _drift!.Changed.Should().Equal(fields.Items);
+
+    private async Task RunAsync(int? limit, bool fromScratch = false)
     {
         var run = new TranslationRun(_llm, new RetryPolicy(new SkippingTimeProvider()), _clock);
-        _result = await run.ExecuteAsync(
-            new RunPlan(context.Project, context.Paths, context.Profile, limit), new Collect(_progress),
-            CancellationToken.None);
+        try
+        {
+            _result = await run.ExecuteAsync(
+                new RunPlan(context.Project, context.Paths, context.Profile, limit, fromScratch),
+                new Collect(_progress), CancellationToken.None);
+        }
+        catch (SettingsDriftException ex) { _drift = ex; }
     }
 
     /// <summary>Unlike <see cref="Progress{T}"/>, reports on the calling thread, so the order is certain.</summary>

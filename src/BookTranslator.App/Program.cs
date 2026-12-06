@@ -20,6 +20,8 @@ if (instance is null)
     return;
 }
 
+LogCleanup.Prune(paths.Logs, DateTime.Now);
+
 var builder = WebApplication.CreateBuilder(new WebApplicationOptions
 {
     Args = args,

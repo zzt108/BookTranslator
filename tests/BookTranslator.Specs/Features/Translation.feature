@@ -1,7 +1,7 @@
 Feature: Translation
 
   Rule: Translation.ResponseCleanup
-    Thinking blocks and surrounding space are removed from a response and it is split into paragraphs on blank lines; an empty response is an error.
+    Thinking blocks and surrounding space are removed from a response and it is split into paragraphs on blank lines; an empty response is an error. A response cut off at the length limit is an error too.
 
     Scenario Outline: A response becomes paragraphs
       When the model response <response> is cleaned
@@ -9,12 +9,17 @@ Feature: Translation
 
       Examples:
         | response                      | paragraphs |
-        | "<think>hmm</think>\\n\\nSzia." | "Szia."    |
-        | "A\\n\\n\\nB"                   | "A", "B"   |
+        | "<think>hmm</think>\n\nSzia."   | "Szia."    |
+        | "A\n\n\nB"                      | "A", "B"   |
 
     Scenario: A blank response is an error
       When the model response "   " is cleaned
       Then the response is rejected as empty
+
+    Scenario: A response cut off at the length limit is an error
+      Given the model server sends a response that ends with "length"
+      When the chunk is requested from the model server
+      Then the response is rejected as cut off
 
   Rule: Translation.ParagraphCountCheck
     A chunk whose translation has a different number of paragraphs than its source gets a warning; it is not translated again.
@@ -63,6 +68,7 @@ Feature: Translation
       And the model fails with "third"
       When the chunk is requested with retries
       Then the request fails with "third" after 3 calls
+      And 20 seconds were waited between the attempts
 
     Scenario: A cancellation is not retried
       Given the job is cancelled during the call
@@ -84,3 +90,13 @@ Feature: Translation
       And chunk 1 was translated as "X\n\nY\n\nZ"
       When the book is translated
       Then request 1 has the previous passage "Y\n\nZ"
+
+    Scenario: A chunk translated again gets the previous chunk's end and a new warning
+      Given a book of 2 chunks
+      And a run was started with these settings
+      And chunk 1 was translated as "X\n\nY\n\nZ"
+      And chunk 2 was translated as "old"
+      And the first model response is "A\n\nB"
+      When chunk 2 is translated again
+      Then request 1 has the previous passage "Y\n\nZ"
+      And the run warns "Paragraph count 2/1" for chunk 2

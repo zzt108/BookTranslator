@@ -13,9 +13,17 @@ public static class ServerArguments
         args.AddRange(["-c", Text(server.ContextSize)]);
         if (server.Jinja) args.Add("--jinja");
         args.AddRange(["--host", "127.0.0.1", "--port", Text(port)]);
-        args.AddRange(Split(server.ExtraArgs));
+        var extra = Split(server.ExtraArgs).ToList();
+        if (extra.FirstOrDefault(IsBinding) is { } refused)
+            throw new InvalidOperationException(
+                $"The extra argument {refused} is not allowed: the app sets the server's address and port.");
+        args.AddRange(extra);
         return args;
     }
+
+    /// <summary>The app owns the binding: the server must stay on the loopback address.</summary>
+    private static bool IsBinding(string argument) =>
+        argument.Split('=')[0] is "--host" or "--port";
 
     /// <summary>Splits on white space; a quoted part stays together and loses its quotes.</summary>
     private static IEnumerable<string> Split(string? text)
@@ -48,10 +56,15 @@ public static class ModelPaths
         if (string.IsNullOrWhiteSpace(model.Repo) || string.IsNullOrWhiteSpace(model.File))
             throw new InvalidOperationException("The profile names no model.");
 
+        // The file must stay in its repository's folder, and that folder in the models folder.
         var root = Path.GetFullPath(modelsRoot);
-        var path = Path.GetFullPath(Path.Combine(root, model.Repo, model.File));
-        return path.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)
+        var repository = Path.GetFullPath(Path.Combine(root, model.Repo));
+        var path = Path.GetFullPath(Path.Combine(repository, model.File));
+        return IsUnder(repository, root) && IsUnder(path, repository)
             ? path
             : throw new InvalidOperationException("The model name points outside the models folder.");
     }
+
+    private static bool IsUnder(string path, string folder) =>
+        path.StartsWith(folder + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
 }

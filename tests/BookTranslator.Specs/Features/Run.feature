@@ -32,6 +32,28 @@ Feature: Run
       And the previous settings are restored
       And the settings are compared
       Then the changed settings are (none)
+      And everything could be restored
+
+    Scenario: A drifted run is refused before the first request
+      Given a run was started with these settings
+      And a book of 2 chunks
+      When the temperature changes to 0.5
+      And the book is translated
+      Then the run is refused because "Temperature" changed
+      And the model was asked 0 times
+
+    Scenario: Restoring picks the profile the run used
+      Given a run was started with these settings
+      And the project switches to a profile with temperature 0.5
+      When the previous settings are restored
+      Then the project uses a profile with temperature 0.3
+      And everything could be restored
+
+    Scenario: A restore without a matching profile says so
+      Given a run was started with these settings
+      When the temperature changes to 0.5
+      And the previous settings are restored
+      Then the restore reports "No profile uses model.gguf with temperature 0.3 any more."
 
     Scenario: A reset moves the chunks to the archive
       Given a run was started with these settings
@@ -54,9 +76,9 @@ Feature: Run
     Scenario: A half-written chunk is translated again
       Given a book of 5 chunks
       And the chunks "1", "2" are already translated
-      And a half-written file for chunk 3
+      And a half-written file for chunk 2
       When the book is translated
-      Then there is no half-written file for chunk 3
+      Then there is no half-written file for chunk 2
       And the model was asked for the chunks "3", "4", "5"
 
     Scenario: A complete book only rebuilds the output
@@ -103,11 +125,13 @@ Feature: Run
     A run set for a time of day starts at the next occurrence of that time; the current minute starts now.
 
     Scenario Outline: The next occurrence is chosen
+      Given the time zone is "Europe/Budapest"
       When a start at <at> is scheduled at <now>
       Then the run starts on <start>
 
       Examples:
-        | at      | now                | start              |
-        | "23:00" | "2026-12-05 21:30" | "2026-12-05 23:00" |
-        | "23:00" | "2026-12-05 23:30" | "2026-12-06 23:00" |
-        | "23:00" | "2026-12-05 23:00" | "2026-12-05 23:00" |
+        | at      | now                | start                     |
+        | "23:00" | "2026-12-05 21:30" | "2026-12-05 23:00 +01:00" |
+        | "23:00" | "2026-12-05 23:30" | "2026-12-06 23:00 +01:00" |
+        | "23:00" | "2026-12-05 23:00" | "2026-12-05 23:00 +01:00" |
+        | "23:00" | "2027-03-27 23:30" | "2027-03-28 23:00 +02:00" |

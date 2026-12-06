@@ -1,3 +1,4 @@
+using System.Globalization;
 using BookTranslator.Core.Engine;
 using BookTranslator.Core.Projects;
 
@@ -27,6 +28,9 @@ public static class RunRestore
         return new RestoredSettings(
             profile is null ? restored : restored with { ProfileId = profile.Id },
             run.Glossary ?? "",
-            profile is null ? [$"No profile uses {was.ModelFile} with temperature {was.Temperature} any more."] : []);
+            profile is null
+                ? [string.Create(CultureInfo.InvariantCulture,
+                    $"No profile uses {was.ModelFile} with temperature {was.Temperature} any more.")]
+                : []);
     }
 }

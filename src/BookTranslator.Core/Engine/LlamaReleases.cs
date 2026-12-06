@@ -13,8 +13,10 @@ public sealed class ReleaseResolutionException(string message) : Exception(messa
 /// The latest stable llama.cpp release names a nightly build in <c>nightly-tag.txt</c>; the binaries are on
 /// that build. This keeps the app off builds that are hours old.
 /// </summary>
-public sealed partial class LlamaReleaseResolver(HttpClient http)
+public sealed partial class LlamaReleaseResolver(HttpClient http, TimeProvider? time = null)
 {
+    private readonly TimeProvider _time = time ?? TimeProvider.System;
+
     private const string Api = "https://api.github.com/repos/ggml-org/llama.cpp/releases";
     private const string TagAsset = "nightly-tag.txt";
     private const string Failure = "Cannot resolve llama.cpp build";
@@ -37,7 +39,7 @@ public sealed partial class LlamaReleaseResolver(HttpClient http)
             return new EngineBuild(stable, build, binaries);
         }
         catch (Exception ex) when (ex is HttpRequestException or JsonException or KeyNotFoundException
-                                       or InvalidOperationException)
+                                       or InvalidOperationException or TimeoutException)
         {
             throw new ReleaseResolutionException($"{Failure}: {ex.Message}");
         }
@@ -64,7 +66,7 @@ public sealed partial class LlamaReleaseResolver(HttpClient http)
     {
         using var request = new HttpRequestMessage(HttpMethod.Get, url);
         request.Headers.UserAgent.ParseAdd("BookTranslator"); // GitHub refuses requests without one
-        using var response = await http.SendAsync(request, ct);
+        using var response = await ApiRequest.SendAsync(http, request, _time, ct);
         response.EnsureSuccessStatusCode();
         return await response.Content.ReadAsStringAsync(ct);
     }

@@ -1,6 +1,7 @@
 # Spec — BookTranslator app
 
-Input: `001 App with UI.md`. Status: approved 2026-12-05.
+Input: `001 App with UI.md`. Status: approved 2026-12-05. Updated 2026-12-06 with the Phase 4/5 follow-ups
+(`review.md` F1-F12, `test-quality.md`; rule changes A1-A7 approved by the user).
 
 ## 1. Context & Goal
 
@@ -60,6 +61,15 @@ Solution layout (all paths relative to the repository root `C:\Git\BookTranslato
 | `README.md` | archive to `.doc/archive/README.hu.md`, then rewrite in English for the final app |
 | `CLAUDE.md` | replace the `TBD`s: stack, projects, build/test commands, measured filter properties |
 | `.gitignore` | update: `bin/`, `obj/`, `*.part`, test output |
+
+Added during Phase 3 (not planned above):
+
+- Core: `AtomicFile`, `Json`; `ChunkedBook`, `OutputBuilder`, `RunRestore`.
+- App: `JobGate`, `ChangeNotifier`, `ProjectService`, `DebugLlmClient` / `SwitchingLlmClient`, `FileLogger`,
+  `AppSettings` / `SettingsStore` / `AppPaths`, shared components (`LiveComponent` and panels).
+- Several types share a file: `LlamaReleases.cs`, `Monitoring.cs`, `Prompting.cs`; `EngineStatus` lives in
+  `LlamaServerHost.cs`.
+- Danish is offered as a source language (user request).
 
 Runtime data (not in the repository):
 
@@ -147,7 +157,8 @@ public interface ILlamaServerHost
   Built-in profiles are read-only; "Clone" creates an editable user profile.
 - **`ServerArguments.Build(profile, modelPath, port)`** returns the argument list: `-m <path> -ngl <n>`,
   `--n-cpu-moe <n>` only when set, `-c <n>`, `--jinja` when set, `--host 127.0.0.1 --port <port>`,
-  then `ExtraArgs` split on whitespace (quoted parts kept).
+  then `ExtraArgs` split on whitespace (quoted parts kept). `--host` and `--port` in `ExtraArgs` are refused:
+  the app owns the binding.
 - **`LlamaReleaseResolver`**: `GET /repos/ggml-org/llama.cpp/releases/latest` returns the latest stable
   release (e.g. `v1.1.1`), which carries one asset `nightly-tag.txt` naming the build (e.g. `b12977`).
   Then `GET /repos/ggml-org/llama.cpp/releases/tags/<build>` lists the binaries. Result:
@@ -172,14 +183,16 @@ public interface ILlamaServerHost
   final size, then the SHA-256 (with progress, a 29 GB hash takes about a minute), then renames to
   `target`. A mismatch deletes the `.part` file and throws.
 - **`LlamaServerHost`**:
-  1. `StartAsync`: refuse when a job is running or the port is taken (`PortInUse` without starting);
+  1. `StartAsync`: refuse when a job is running or the port is taken (`PortInUse` without starting); a ready
+     server with an equal profile is left alone, a changed profile restarts it; starts and stops are
+     serialized, so two overlapping starts launch one server;
      resolve the model path; launch via `IProcessLauncher` (Windows: process assigned to a Job Object with
      `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`, so the server dies with the app); capture stdout/stderr into
      the ring buffer and the daily log file; state `Starting`.
   2. Poll `GET /health` every second: `503` → `Loading`, `200` → `Ready`; timeout 10 minutes.
   3. Process exit while not `Stopping` → `Failed` with `FailureDiagnosis.Diagnose(exitCode, logTail, profile)`.
-  4. `StopAsync`: close the process gracefully (Ctrl+Break is not available to a GUI parent, so kill
-     after a 5 s grace via the Job Object), state `Stopped`.
+  4. `StopAsync`: kill the process at once (a GUI parent cannot send Ctrl+Break to its console child, so
+     there is nothing graceful to wait for), state `Stopped`.
   5. Profile switch = `StopAsync` + `StartAsync`, refused while a job is running.
 - **`FailureDiagnosis`**: maps log patterns to `EngineFailureKind` (`OutOfMemory`, `PortInUse`,
   `ModelFileInvalid`, `Unknown`) and a suggestion, e.g. out of memory with `--n-cpu-moe 40` → "Raise
@@ -235,8 +248,8 @@ public interface ILlmClient
 - **Trial run** = `TranslationRun` with `Limit = N` (default 3) into `trials\<profileId>\`; no fingerprint
   check; "Re-run" clears that trial folder first. The Trial tab shows source and each profile's trial
   side by side.
-- **Settings drift**: before a full run starts or resumes, the stored fingerprint is compared with the
-  current one. On a difference the UI lists the changed fields and offers "Restore previous settings" or
+- **Settings drift**: before a full run starts or resumes, and before one chunk is translated again, the
+  stored fingerprint is compared with the current one. On a difference the UI lists the changed fields and offers "Restore previous settings" or
   "Reset run" (moves `chunks\` and `run.json` into `archive\<timestamp>\`, never deletes).
 - **`RunScheduler.NextStart(TimeOnly at, DateTimeOffset now)`**: the next occurrence of `at` (today if
   still ahead, else tomorrow), local time.
@@ -245,12 +258,14 @@ public interface ILlmClient
 
 - **`EngineService`**: owns `ILlamaServerHost`, `EngineInstaller`, model downloads; exposes state and
   progress events to the pages.
-- **`JobService`** (`BackgroundService`): one active job. `ScheduleAsync(projectId, at?)`,
-  `StartTrialAsync(projectId, profileId, n)`, `CancelAsync()`, `RetranslateChunkAsync(projectId, chunkId)`.
-  Before a run: settings drift check, start the engine with the project's profile if it is not `Ready`
-  with that profile. During a run it holds `ISleepBlocker.Block("Translating <title>")`. On engine failure
-  mid-run it restarts the engine once and continues; a second failure fails the job. At startup it finds
-  projects whose `run.json` is unfinished and offers "Resume" on the dashboard.
+- **`JobService`** (`BackgroundService`): one active job. `Start(slug, at?)`,
+  `StartTrial(slug, profileId, n)`, `RerunTrial(slug, profileId, n)`, `Retranslate(slug, chunkId)`,
+  `Cancel()`, `CancelAndWaitAsync()`. Before a run: settings drift check, then it asks the engine to start
+  the project's profile (a no-op when that exact profile is already `Ready`). It holds
+  `ISleepBlocker.Block("Translating <title>")` from the moment the job is taken, also while it waits for
+  its start time (a sleeping computer would never start). When an engine that had been `Ready` fails mid-run
+  it restarts it once and continues; a failed first start is not repeated. At startup it finds projects
+  whose `run.json` is unfinished and offers "Resume" on the dashboard.
 - **`MonitorService`**: every 2 s takes a `ResourceSnapshot` (`IGpuQuery` → `nvidia-smi
   --query-gpu=memory.used,memory.total,utilization.gpu --format=csv,noheader,nounits`, parsed by
   `NvidiaSmiParser`; RAM via `GlobalMemoryStatusEx`) only while at least one browser circuit is connected
@@ -307,8 +322,13 @@ public interface ILlmClient
 - **Memory.** The log ring buffer is bounded (5000 lines); chunk texts are read per chunk, not held for
   the whole book except when building the output.
 - **Security.** Loopback binding, host filtering and the origin check keep other machines and other web
-  pages out. Uploaded files are stored under the project folder with a sanitized name; no path from the
-  browser is used as a file system path.
+  pages out. Uploads and downloads never use a path sent by the browser: uploaded files are stored under the
+  project folder with a sanitized name, model files stay under the models folder. Explicit path settings
+  (an existing `llama-server.exe`, a local `.gguf`) and a profile's extra arguments are trusted local input;
+  `--host` and `--port` are refused there, so the server stays on the loopback address.
+- **Robustness.** GitHub and Hugging Face API requests time out after 30 s (downloads have the stall watch
+  instead). A response cut off at the length limit is an error. Log files older than 14 days are deleted at
+  start. A project takes the name of the folder it was loaded from.
 - **Encoding.** UTF-8 without BOM for chunks and output, UTF-8 for `source.md`; `InvariantGlobalization`
   stays off in App (culture for dates in the UI), all parsing in Core is culture-invariant.
 - **Sleep blocked but lid closed.** Closing a laptop lid can still suspend depending on power settings;
@@ -328,8 +348,8 @@ scenarios; it is checked manually in Phase 4 against a checklist.
 | `Reading.SpineOrder` | New (existing behaviour) | spine `c2, c1` → chapters in order `c2, c1` · itemref to a missing manifest item → skipped · href `text/ch%201.xhtml#p3` → file `text/ch 1.xhtml` | — | `Reading.feature` |
 | `Reading.PdfParagraphs` | New (existing behaviour) | line `42` alone → dropped · `trans-` + `lation` → `translation` · short line ending with `.` then a capitalised line → two paragraphs · full-width line ending with `.` → same paragraph | — | `Reading.feature` |
 | `Chunking.ParagraphBoundaries` | New (existing behaviour) | paragraphs of 300, 300, 300 words, max 800 → chunks `[300, 300]`, `[300]` · one 800-word paragraph → one chunk · empty chapter → no chunk | — | `Chunking.feature` |
-| `Chunking.LongParagraph` | New (existing behaviour) | one 1000-word paragraph of 100-word sentences, max 800 → chunks of 800 and 200 words, split after a sentence end · one 900-word sentence without punctuation → one 900-word chunk | Q3 | `Chunking.feature` |
-| `Translation.ResponseCleanup` | New | `<think>hmm</think>\n\nSzia.` → `Szia.` · `A\n\n\nB` → `A`, `B` · `"   "` → empty-response error | — | `Translation.feature` |
+| `Chunking.LongParagraph` | New (existing behaviour) | one paragraph of 4 sentences of 300 words, max 800 → chunks `[600], [600]`, split after a sentence end · one 900-word sentence without punctuation → one 900-word chunk | Q3 | `Chunking.feature` |
+| `Translation.ResponseCleanup` | New | `<think>hmm</think>\n\nSzia.` → `Szia.` · `A\n\n\nB` → `A`, `B` · `"   "` → empty-response error · `finish_reason` `length` → cut-off error | — | `Translation.feature` |
 | `Translation.ParagraphCountCheck` | New | source 3 paragraphs, response 3 → no warning · response 2 → warning `"Paragraph count 2/3"` · response 4 → warning `"Paragraph count 4/3"` | Q4 | `Translation.feature` |
 | `Translation.PreviousContext` | New (existing behaviour) | first chunk → no previous passage · second chunk after `A`, `B`, `C` → previous `B\n\nC` · chunk after one read from disk → its last two paragraphs | — | `Translation.feature` |
 | `Translation.PromptStrategy` | New | `ChatTranslator`, to `Hungarian` → system message contains the en dash dialogue rule · `ChatTranslator`, to `German` → no en dash rule · glossary `Hogwarts = Roxfort` → present in system message | — | `Translation.feature` |
@@ -338,17 +358,33 @@ scenarios; it is checked manually in Phase 4 against a checklist.
 | `Run.TrialLimit` | New | 10 chunks, limit 3 → 3 files in `trials\<profile>\`, result "trial 3/10" · trial folder has 2, limit 3 → 1 LLM call | — | `Run.feature` |
 | `Run.SettingsDrift` | New | glossary changed → drift `GlossarySha256` · temperature 0.3 → 0.5 → drift `Temperature` · `--n-cpu-moe` 40 → 30 → no drift · no `run.json` → no drift · reset → `chunks\` moved to `archive\<timestamp>\` | Q5 | `Run.feature` |
 | `Run.ScheduledStart` | New | now 21:30, at 23:00 → today 23:00 · now 23:30, at 23:00 → tomorrow 23:00 · now 23:00, at 23:00 → today 23:00 (start now) | — | `Run.feature` |
-| `Engine.ServerArguments` | New | built-in Qwen, model `C:\m\q.gguf`, port 8080 → `-m C:\m\q.gguf -ngl 99 --n-cpu-moe 40 -c 16384 --jinja --host 127.0.0.1 --port 8080` · `CpuMoeLayers` null → no `--n-cpu-moe` · extra `--flash-attn on` → appended | — | `Engine.feature` |
+| `Engine.ServerArguments` | New | built-in Qwen, model `C:\m\q.gguf`, port 8080 → `-m C:\m\q.gguf -ngl 99 --n-cpu-moe 40 -c 16384 --jinja --host 127.0.0.1 --port 8080` · `CpuMoeLayers` null → no `--n-cpu-moe` · extra `--flash-attn on` → appended · extra `--chat-template "a b"` → one argument `a b` · extra `--host 0.0.0.0` → refused | — | `Engine.feature` |
 | `Engine.ReleaseResolution` | New | latest `v1.1.1` with `nightly-tag.txt` = `b12977` → build `b12977` · no `nightly-tag.txt` → "Cannot resolve llama.cpp build" | — | `Engine.feature` |
 | `Engine.CudaVariant` | New | driver 13.3, assets 12.4 + 13.5 → `cuda-12.4` · driver 13.5 → `cuda-13.5` · driver 12.2 → `cpu-x64` · no NVIDIA driver → `cpu-x64` | Q2 | `Engine.feature` |
-| `Engine.HealthStates` | New | process started → `Starting` · `/health` 503 → `Loading` · 200 → `Ready` · process exits while `Ready` → `Failed` · start while a job runs → refused | — | `Engine.feature` |
+| `Engine.HealthStates` | New | process started → `Starting` · `/health` 503 → `Loading` · 200 → `Ready` · process exits while `Ready` → `Failed` · start while a job runs → refused · second start, same profile → no restart · second start, changed profile → restarted · two starts at once → one server · port taken → `Failed` / `PortInUse`, no process · no `200` within 10 minutes → `Failed` | — | `Engine.feature` |
 | `Engine.FailureDiagnosis` | New | log `cudaMalloc failed: out of memory`, `--n-cpu-moe 40` → `OutOfMemory`, suggest 45 · same, no `--n-cpu-moe`, `-c 16384` → suggest `-c 8192` · `couldn't bind HTTP server socket` → `PortInUse` · `failed to load model` → `ModelFileInvalid` | — | `Engine.feature` |
 | `Models.CatalogListing` | New | tree with `Q6_K.gguf`, `mmproj-F16.gguf`, `README.md` → one entry `Q6_K` · `BF16-00001-of-00002.gguf` + `-00002-of-00002.gguf` → one entry, size = sum, 2 parts | — | `Models.feature` |
-| `Models.ResumableDownload` | New | `.part` of 100 bytes, server 206 → request `Range: bytes=100-`, file complete · server 200 to a range request → restarted from 0 · final size 999 of 1000 → error, `.part` kept · SHA-256 mismatch → error, `.part` deleted | — | `Models.feature` |
+| `Models.ResumableDownload` | New | `.part` of 100 bytes, server 206 → request `Range: bytes=100-`, file complete · server 200 to a range request → restarted from 0 · final size 999 of 1000 → error, `.part` kept · SHA-256 mismatch → error, `.part` deleted · free space below remaining size + 10 % → refused, nothing requested |
+| `Models.ModelLocation` | New (2026-12-06) | repo `a/b`, file `m.gguf` → `models\a\b\m.gguf` · file `..\..\x.gguf` → refused | — | `Models.feature` | — | `Models.feature` |
 | `Output.Epub` | New (existing behaviour) | first zip entry `mimetype`, stored uncompressed · paragraph `A < B & C` → `<p>A &lt; B &amp; C</p>` · 3 chapters → 3 spine items and 3 nav entries | — | `Output.feature` |
 | `Output.LanguageCode` | New | `Hungarian` → `hu` · `German` → `de` · `Klingon` → `und` | — | `Output.feature` |
 | `Projects.Slug` | New | `The Hobbit.epub` → `the-hobbit` · `the-hobbit` exists → `the-hobbit-2` · `Ünnepi könyv!.pdf` → `unnepi-konyv` | — | `Projects.feature` |
+| `Projects.Storage` | New (2026-12-06) | upload `../x/Book.epub` → `Book.epub` · `a:b.pdf` → `ab.pdf` · `book.txt` → refused · a project copied to `the-hobbit-2` loads as `the-hobbit-2` | — | `Projects.feature` |
 | `Monitoring.NvidiaSmi` | New | `3120, 8188, 97` → used 3120 MB, total 8188 MB, util 97 % · empty output → no GPU · `[N/A], 8188, [N/A]` → used unknown, total 8188 | — | `Monitoring.feature` |
+
+### Rule descriptions changed or added on 2026-12-06 (approved)
+
+- `Engine.HealthStates`: "The engine is Starting, then Loading while the server says so, then Ready; a server
+  that exits, does not get ready in time or finds its port taken has Failed. A ready engine is restarted only
+  when its profile changed, starts do not overlap, and it is not started while a job runs."
+- `Projects.Storage`: "A project lives in a folder named after its slug and keeps the uploaded book under a
+  safe file name: no folder part, no invalid characters, only `.epub` or `.pdf`. A project loaded from a
+  folder takes that folder's name."
+- `Models.ModelLocation`: "A downloaded model lives under `models\<repo>\<file>`; a repository or file name
+  that points outside the models folder is refused."
+- `Translation.ResponseCleanup`, appended: "A response cut off at the length limit is an error too."
+- `Models.ResumableDownload`, appended: "A download that does not fit on the disk with 10 % to spare is
+  refused before it starts."
 
 ### Open questions
 

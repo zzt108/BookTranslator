@@ -21,7 +21,7 @@ public sealed record JobOutcome(string Slug, string Title, JobKind Kind, bool Su
 public sealed class JobService : BackgroundService
 {
     private sealed record Job(string Slug, string Title, JobKind Kind, DateTimeOffset? StartAt,
-                              string ProfileId, int? Limit, ChunkId? Chunk);
+                              string ProfileId, int? Limit, ChunkId? Chunk, bool FromScratch = false);
 
     private readonly IProjectStore _projects;
     private readonly IProfileStore _profiles;
@@ -68,24 +68,23 @@ public sealed class JobService : BackgroundService
         Enqueue(new Job(slug, project.Title, JobKind.Full, at, project.ProfileId, null, null));
     }
 
-    public void StartTrial(string slug, string profileId, int chunks)
-    {
-        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(chunks);
-        Enqueue(new Job(slug, Load(slug).Title, JobKind.Trial, null, profileId, chunks, null));
-    }
+    public void StartTrial(string slug, string profileId, int chunks) =>
+        EnqueueTrial(slug, profileId, chunks, fromScratch: false);
 
     /// <summary>"Re-run": the trial of that profile starts from nothing.</summary>
-    public void RerunTrial(string slug, string profileId, int chunks)
+    public void RerunTrial(string slug, string profileId, int chunks) =>
+        EnqueueTrial(slug, profileId, chunks, fromScratch: true);
+
+    private void EnqueueTrial(string slug, string profileId, int chunks, bool fromScratch)
     {
-        if (IsRunning) throw new InvalidOperationException("A job is already running.");
-        var folder = _projects.PathsFor(slug).Trial(Profile(profileId).Id);
-        new ChunkStore(folder).Clear();
-        StartTrial(slug, profileId, chunks);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(chunks);
+        Enqueue(new Job(slug, Load(slug).Title, JobKind.Trial, null, profileId, chunks, null, fromScratch));
     }
 
     public void Retranslate(string slug, ChunkId chunk)
     {
         var project = Load(slug);
+        EnsureNoDrift(slug); // here, so the Review tab shows the refusal at the button
         Enqueue(new Job(slug, project.Title, JobKind.Retranslate, null, project.ProfileId, null, chunk));
     }
 
@@ -200,9 +199,9 @@ public sealed class JobService : BackgroundService
         }
 
         var project = Load(job.Slug);
-        var plan = new RunPlan(project, _projects.PathsFor(job.Slug), Profile(job.ProfileId), job.Limit);
-        if (job.Kind == JobKind.Full && Drift(job.Slug) is { Count: > 0 } changed)
-            throw new SettingsDriftException(changed);
+        var plan = new RunPlan(project, _projects.PathsFor(job.Slug), Profile(job.ProfileId), job.Limit,
+            job.FromScratch);
+        if (job.Kind is JobKind.Full or JobKind.Retranslate) EnsureNoDrift(job.Slug);
 
         using var inside = _gate.Enter();
         bool needsModel = job.Kind == JobKind.Retranslate || TranslationRun.NeedsModel(plan);
@@ -210,9 +209,14 @@ public sealed class JobService : BackgroundService
 
         for (int attempt = 1; ; attempt++)
         {
+            bool wasReady = false; // only a failure mid-run is worth a restart, not a start that never worked
             try
             {
-                if (usesEngine) await EnsureEngineAsync(plan.Profile, ct);
+                if (usesEngine)
+                {
+                    await EnsureEngineAsync(plan.Profile, ct);
+                    wasReady = true;
+                }
                 Update(s => s with { Phase = JobPhase.Translating });
 
                 if (job.Chunk is { } chunk)
@@ -223,10 +227,11 @@ public sealed class JobService : BackgroundService
                 var result = await _run.ExecuteAsync(plan, new Report(p => Update(s => s with { Progress = p })), ct);
                 return ($"Done: {result.Summary}.", result);
             }
-            catch (Exception ex) when (usesEngine && attempt == 1 && !ct.IsCancellationRequested
+            catch (Exception ex) when (wasReady && attempt == 1 && !ct.IsCancellationRequested
                                        && _engine.Status.State == EngineState.Failed)
             {
-                // The run resumes from its chunk files after the restart.
+                // The run resumes from its chunk files after the restart, a re-run from scratch included.
+                plan = plan with { FromScratch = false };
                 _logger.LogWarning(ex, "The engine failed during the job; restarting it once.");
             }
         }
@@ -234,8 +239,9 @@ public sealed class JobService : BackgroundService
 
     private async Task EnsureEngineAsync(ModelProfile profile, CancellationToken ct)
     {
-        if (_engine.IsReadyWith(profile.Id)) return;
-        Update(s => s with { Phase = JobPhase.StartingEngine });
+        // Always asked: only the host knows whether the ready server still matches the profile (it may have been
+        // edited since), and it returns at once when it does.
+        if (!_engine.IsReadyWith(profile.Id)) Update(s => s with { Phase = JobPhase.StartingEngine });
         await _engine.StartAsync(profile, ct);
         if (_engine.IsReadyWith(profile.Id)) return;
         var failure = _engine.Status.Failure;
@@ -280,6 +286,11 @@ public sealed class JobService : BackgroundService
 
     private ModelProfile Profile(string id) =>
         _profiles.Get(id) ?? throw new InvalidOperationException($"There is no profile {id}.");
+
+    private void EnsureNoDrift(string slug)
+    {
+        if (Drift(slug) is { Count: > 0 } changed) throw new SettingsDriftException(changed);
+    }
 
     private void EnsureIdle(string slug)
     {

@@ -58,6 +58,9 @@ public sealed class RetrySteps : IDisposable
         _llm.Calls.Should().HaveCount(calls);
     }
 
+    [Then("{int} seconds were waited between the attempts")]
+    public void ThenWaited(int seconds) => _time.Waited.Should().Be(TimeSpan.FromSeconds(seconds));
+
     [Then("the request is cancelled after {int} call")]
     public void ThenCancelled(int calls)
     {

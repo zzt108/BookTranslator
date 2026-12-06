@@ -44,11 +44,15 @@ public sealed class LlmClient(IHttpClientFactory httpFactory, Func<Uri> baseAddr
             throw new HttpRequestException($"HTTP {(int)response.StatusCode}: {json}", null, response.StatusCode);
 
         var node = JsonNode.Parse(json);
-        var message = node?["choices"]?[0]?["message"]
+        var choice = node?["choices"]?[0];
+        var message = choice?["message"]
                       ?? throw new InvalidDataException("The model server sent an unexpected response.");
+        // Half a chunk must not pass for a translation.
+        if (choice["finish_reason"]?.GetValue<string>() == "length")
+            throw new InvalidDataException("The model's answer was cut off at the length limit (context size).");
         return new LlmResult(
             message["content"]?.GetValue<string>() ?? "",
-            node["usage"]?["completion_tokens"]?.GetValue<int>() ?? 0,
+            node!["usage"]?["completion_tokens"]?.GetValue<int>() ?? 0,
             node["timings"]?["predicted_per_second"]?.GetValue<double>());
     }
 

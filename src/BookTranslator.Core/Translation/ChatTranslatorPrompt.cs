@@ -6,6 +6,13 @@ namespace BookTranslator.Core.Translation;
 /// <summary>System + user message, for instruction-tuned chat models.</summary>
 public sealed class ChatTranslatorPrompt : IPromptStrategy
 {
+    /// <summary>Introduces the translated context in the user message.</summary>
+    public const string PreviousPassageHeader =
+        "PREVIOUS PASSAGE (already translated, for context only - do NOT repeat or translate it):";
+
+    /// <summary>Introduces the text to translate in the user message.</summary>
+    public const string TextHeader = "TEXT TO TRANSLATE:";
+
     public PromptStrategyKind Kind => PromptStrategyKind.ChatTranslator;
 
     public IReadOnlyList<ChatMessage> Build(TranslationRequest request) =>
@@ -41,11 +48,11 @@ public sealed class ChatTranslatorPrompt : IPromptStrategy
         var sb = new StringBuilder();
         if (!string.IsNullOrWhiteSpace(previousTranslated))
         {
-            sb.AppendLine("PREVIOUS PASSAGE (already translated, for context only - do NOT repeat or translate it):");
+            sb.AppendLine(PreviousPassageHeader);
             sb.AppendLine(previousTranslated.Trim());
             sb.AppendLine();
         }
-        sb.AppendLine("TEXT TO TRANSLATE:");
+        sb.AppendLine(TextHeader);
         sb.AppendLine(textToTranslate.Trim());
         return sb.ToString();
     }

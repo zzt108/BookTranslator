@@ -19,7 +19,7 @@ public sealed class ReadingSteps(TempFolder temp)
 
     [Given("a PDF page with the lines:")]
     public void GivenPageLines(DataTable table) =>
-        _pageLines.AddRange(table.Rows.Select(r => r["line"].Trim('"')));
+        _pageLines.AddRange(table.Rows.Select(r => Cell(r, "line")));
 
     [When("the page is split into paragraphs")]
     public void WhenPageIsSplit() => _paragraphs = BookReader.PdfTextToParagraphs(string.Join('\n', _pageLines));
@@ -29,7 +29,7 @@ public sealed class ReadingSteps(TempFolder temp)
 
     [Given("an EPUB with the manifest items:")]
     public void GivenManifestItems(DataTable table) =>
-        _items.AddRange(table.Rows.Select(r => (r["id"], r["href"], r["file"], r["text"])));
+        _items.AddRange(table.Rows.Select(r => (Cell(r, "id"), Cell(r, "href"), Cell(r, "file"), Cell(r, "text"))));
 
     [Given("the EPUB spine is {}")]
     public void GivenSpine(ListArg ids) => _spine.AddRange(ids.Items);
@@ -54,6 +54,8 @@ public sealed class ReadingSteps(TempFolder temp)
     [Then("the chapters are {}")]
     public void ThenChaptersAre(ListArg expected) =>
         _book!.Chapters.Select(c => string.Join("\n", c.Paragraphs)).Should().Equal(expected.Items);
+
+    private static string Cell(DataTableRow row, string column) => new ArgumentTransformations().ToText(row[column]).Value!;
 
     private static void Add(ZipArchive zip, string name, string content)
     {

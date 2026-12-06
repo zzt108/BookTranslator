@@ -1,6 +1,5 @@
 bin/
 obj/
-*_forditas/
 *.feature.cs
 *.part
 TestResults/
