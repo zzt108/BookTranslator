@@ -8,33 +8,46 @@ Backlog of ideas and issues.
 
 Performance only, parked: the book is read once to decide whether the engine is needed and again by the run.
 
-### A stop during the process launch leaves `llama-server` running (2026-12-06)
+### Junk title and `Unknown Author` copied from the source metadata (2026-12-06)
 
-Done by bug `.doc/26-12-06 Engine stop during launch bug/` (branch `bug/engine-stop-during-launch`).
+Cause 2 of "Output EPUB cannot be opened in Calibre…" (cause 1, the path length, is done: see "Done" below). Found
+with the "Antwort auf Hiob" project (Anna's Archive source).
 
-Found while doing task 53, older than it. In `LlamaServerHost.Launch` the session is published before
-`launcher.Start` returns. A stop in that gap ends a session with no process yet, and the process started right
-after is not killed until the app exits (Job Object). Proposed fix: after `launcher.Start`, kill the process if
-the session is no longer current.
-
-### Output EPUB cannot be opened in Calibre, and its title and author are garbage (2026-12-06)
-
-Two separate causes, both found with the "Antwort auf Hiob" project (Anna's Archive source).
-**1. File name too long for the full path (the real failure). DONE by `26-12-06 Output path length bug`, branch `bug/output-name-path-length` (rule `Output.PathLength`); manual check in the Calibre pending.** `OutputName` limits the stem to 150 characters
-regardless of the folder. Here the output folder is 114 characters (OneDrive), the EPUB name 149, so the full path
-is 264 > 260 (`MAX_PATH`). Windows then hands out the 8.3 alias `HU-JBV~1.EPU`; Calibre sees the extension `.EPU` and
-refuses ("Unsupported format"). A shorter copy of the same file opens fine, so the file itself is valid.
-**Expected:** the stem limit takes the folder path into account, so the full path of the `.epub` and the `.md`
-stays comfortably below 260 (for example at most 240, minus the extension).
-**2. Source metadata passed through as it is.** The source EPUB's `dc:title` is the whole Anna's Archive string
+The source EPUB's `dc:title` is the whole Anna's Archive string
 (`... -- Carl Gustav Jung -- 4., átdolgozott kiadás (1952), 1967 -- Rascher Verlag -- <md5> -- Anna’s Archive`), the
 model translated all of it into `translatedTitle`, and the source's only `dc:creator` is `Unknown Author`, copied
-to the output. The writer is correct (checked `content.opf`); the input is junk. Open: a "clean title" step (the
-user edits the translated title by hand today), skipping `Unknown Author`-like placeholders, or nothing.
-Neighbours: the 150-character limit of `OutputName.Stem` (spec §3 "Names"), the output file clean-up, the project
-folder slug; the feature's task 10 manual check.
-Branch `bug/output-name-path-length` to be created when picked up; the feature's `spec.md` is not changed.
-(Reported 26-12-06 during `26-12-06 Output name and title`, task 10.)
+to the output. The writer is correct (checked `content.opf`); the input is junk.
+
+Open: a "clean title" step (the user edits the translated title by hand today), skipping `Unknown Author`-like
+placeholders, or nothing. Probably best solved together with the idea "Edited title and author written into the
+finished output" (a project author field).
+
+## In progress
+
+### Drag and drop a book to create a project, and delete a project (2026-12-06)
+
+Feature `.doc/26-12-06 Drag and drop book/`: `spec.md` agreed (Example Mapping approved 2026-12-06), no `todo.md`
+and no branch yet. Next step: Phase 2.
+
+Covers two backlog requests: drag and drop creates a new project if the file is not in a project already, and
+projects that are no longer needed can be deleted (Recycle Bin, refused while a job runs). The original questions
+are answered in the spec.
+
+Workaround until then for deleting: delete the project's folder under the projects root (default
+`Documents\BookTranslator`) while no job of that project runs or is scheduled.
+
+Related entries (split from the drag and drop request, "drag'n'drop and things compatible with it"): "Drop files
+on a project's tabs", "Drag the output out of the app", "Open a book from the Windows shell", "Paste a book from
+the clipboard".
+
+## Waiting for a manual check
+
+- **Output name and title**, `.doc/26-12-06 Output name and title/` task 10: fake-model run, Qwen trial (title
+  proposed), title edit and rebuild, the EPUB in Calibre and FBReader.
+- **Output path length**, `.doc/26-12-06 Output path length bug/`: the "Antwort auf Hiob" EPUB opens in Calibre.
+  Fits into the task 10 session above.
+- **Real end-to-end run**, `.doc/26-12-05 BookTranslator app/` task 27: needs the user's go-ahead first (downloads
+  Qwen Q6_K, 29.3 GB).
 
 ## Ideas
 
@@ -71,7 +84,7 @@ Open questions:
   that the output is out of date)?
 - A project field for the authors (several, in order), proposed from the source and editable? Also an editable
   original title?
-- Is this the fix for cause 2 of "Output EPUB cannot be opened in Calibre…" (junk title, `Unknown Author`)?
+- Is this the fix for the issue "Junk title and `Unknown Author` copied from the source metadata"?
 - Which other metadata: language, publisher, date, series?
 
 ### Word, Markdown and plain text source files (2026-12-06)
@@ -110,18 +123,6 @@ Open questions:
   contents.
 - Existing projects: chunks translated without marks stay plain, or a re-run is needed?
 
-### Delete projects that are no longer needed (2026-12-06)
-
-In progress: part of `.doc/26-12-06 Drag and drop book/` (Recycle Bin, refused while a job runs).
-
-Current state: the UI cannot delete a project. Workaround: delete the project's folder under the projects root
-(default `Documents\BookTranslator`) while no job of that project runs or is scheduled.
-
-Open questions:
-- Delete for good, move to the Recycle Bin, or move to an archive folder?
-- Delete everything, or keep the output files?
-- OneDrive marks synced folders read-only (see "Re-run from scratch"): deleting has to cope with that.
-
 ### Table of contents and layout in the translated output (2026-12-06)
 
 Request: take over the table of contents from the source EPUB; possibly produce a translated PDF that
@@ -135,45 +136,6 @@ Open questions:
 - EPUB: translate the source's entries and keep their hierarchy? What about entries that point inside a file?
 - PDF: is a reflowed PDF enough (calibre's `ebook-convert` is installed on this machine), or must it keep the
   source layout? The latter is much more work: a PDF holds positioned text, not paragraphs or headings.
-
-### Translated title next to the original one (2026-12-06)
-
-Done by `.doc/26-12-06 Output name and title/` (translated title proposed by the first trial or full run, editable
-on the Source tab, used for the output file name and the EPUB title); waits for the manual check there (task 10).
-
-Request: the original document's name appears everywhere (project name and so on); the translated name is
-needed next to it.
-
-Current state: the output takes the title from the source file's metadata; the project's Title field is not
-used for it.
-
-Open questions:
-- Proposed by the model and editable, or typed by the user?
-- Where is it used: project list and pages, output file name, EPUB `dc:title`?
-
-### Drag and drop a book to create a project (2026-12-06)
-
-Request: drag and drop creates a new project if the file is not in a project already.
-
-Not part of the current spec. Needs its own feature folder (Phase 1).
-
-Current state: the Projects page has a file picker (`InputFile`) that always creates a new project; nothing
-detects that a book already has one.
-
-Open questions:
-- Where can the file be dropped: the app page in the browser, or also the tray icon or the exe?
-- When is a file "already in a project": same content (hash) or same file name? The browser does not give the
-  original path.
-- If it is already in a project: open that project? Offer to create a second one (another target language)?
-- Should the existing file picker follow the same duplicate rule?
-- Several files dropped at once?
-
-Suggested first slice: drop on the Projects page in the browser only, next to the existing `InputFile`, with
-the duplicate check by content hash. No shell integration, no second app instance.
-
-Related entries (split from this one, request: "drag'n'drop and things compatible with it"): "Drop files on a
-project's tabs", "Drag the output out of the app", "Open a book from the Windows shell", "Paste a book from the
-clipboard".
 
 ### Drop files on a project's tabs (2026-12-06)
 
@@ -225,8 +187,8 @@ Open questions:
 
 Request: part of "drag'n'drop and things compatible with it".
 
-Not part of the current spec. Small; could go into the same feature as "Drag and drop a book to create a
-project".
+Not part of the current spec. Small; not in the drag and drop spec, so it comes after that feature as its own
+small one (or a follow-up of it).
 
 Open questions:
 - Does the browser expose a file copied in Explorer to a paste event on the page (to be checked)?
@@ -253,6 +215,8 @@ Related: the user expects Qwen with a glossary to be able to beat Google Transla
 
 Request: there should be EPUB output for the translations.
 
+Probably done: delete this entry if the user confirms nothing is missing.
+
 Current state: a full job already writes `output\<Name>.<lang>.epub` next to the Markdown file, and the Output
 tab can rebuild and download it. Trial runs write no output. To clarify with the user: is something missing
 beyond this (for example EPUB for trial runs, cover and metadata, keeping the source EPUB's layout and images)?
@@ -271,3 +235,15 @@ Open questions:
 - Calibre: which library, and what happens to an earlier version of the same book after a rebuild?
 - Calibre: behaviour while the Calibre GUI is open (to be checked).
 - FBReader: how a book gets into its library from outside (not yet investigated).
+
+## Done
+
+Kept as one-liners; the details live in the feature folders.
+
+- **A stop during the process launch leaves `llama-server` running** (2026-12-06): `.doc/26-12-06 Engine stop
+  during launch bug/`, merged (PR #4).
+- **Output EPUB cannot be opened in Calibre: file name too long for the full path** (2026-12-06):
+  `.doc/26-12-06 Output path length bug/`, rule `Output.PathLength`, merged (PR #3). Manual check pending (see
+  "Waiting for a manual check").
+- **Translated title next to the original one** (2026-12-06): `.doc/26-12-06 Output name and title/`, merged
+  (PR #2). Manual check pending (task 10).
