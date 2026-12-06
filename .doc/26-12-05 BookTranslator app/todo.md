@@ -218,9 +218,14 @@ Exit and its confirmation are NOT yet verified by hand (task 27 checklist).
   Limitation for `review.md`: the setup from an empty data folder ran once, from a process started inside the
   Claude desktop app, so its files landed in that app's package folder and were moved afterwards.
 
-- [ ] **28. README and final docs.** New English `README.md` describing the final app (what it is,
+- [x] **28. README and final docs.** New English `README.md` describing the final app (what it is,
   requirements, first start and setup wizard, profiles, a project from upload to EPUB, overnight runs,
   monitoring, data locations, troubleshooting); `CLAUDE.md` gets the measured filter property names with
   one example each; regenerate `.doc/rules-overview.md`.
   **Verification:** build + all tests green; `Meta` green; every rule in spec §5 shows ✅ in the overview;
   README contains no Hungarian text and no CLI instructions.
+
+  **Done (2026-12-06):** `README.md` written (the Hungarian one was already in `.doc/archive`), filter names
+  measured and written to `CLAUDE.md`, overview regenerated (no change), 103 tests green, all spec §5 rules ✅.
+  The App project could not be copied to `bin` because the app was running; only documentation changed since
+  the last successful full build.

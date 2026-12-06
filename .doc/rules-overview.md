@@ -80,6 +80,6 @@ Generated from the feature files. Do not edit by hand: run the tests with UPDATE
 |---|---|---|---|---|---|---|
 | Translation.ResponseCleanup | Thinking blocks and surrounding space are removed from a response and it is split into paragraphs on blank lines; an empty response is an error. | ✅ | 2 | 3 |  | Translation.feature |
 | Translation.ParagraphCountCheck | A chunk whose translation has a different number of paragraphs than its source gets a warning; it is not translated again. | ✅ | 1 | 3 |  | Translation.feature |
-| Translation.PromptStrategy | Each model family gets its own prompt: chat models a system and a user message, with the Hungarian dialogue rules for Hungarian only; TranslateGemma a single user message. Both carry the glossary. | ✅ | 2 | 3 |  | Translation.feature |
+| Translation.PromptStrategy | For any target language a chat model gets a system and a user message; the system message carries the glossary and, for a Hungarian target only, also the Hungarian dialogue rules. | ✅ | 2 | 3 |  | Translation.feature |
 | Translation.Retry | A failed request is tried three times, 10 seconds apart; the last error fails the job. A cancelled job is not retried. | ✅ | 3 | 3 |  | Translation.feature |
 | Translation.PreviousContext | Each request carries the last two paragraphs of the previous chunk's translation as context, also when that chunk was translated earlier. | ✅ | 2 | 2 |  | Translation.feature |

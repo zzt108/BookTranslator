@@ -4,3 +4,4 @@ obj/
 *.feature.cs
 *.part
 TestResults/
+CLAUDE.md

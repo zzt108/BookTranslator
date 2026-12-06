@@ -30,7 +30,7 @@ Feature: Translation
         | 4     | "Paragraph count 4/3" |
 
   Rule: Translation.PromptStrategy
-    Each model family gets its own prompt: chat models a system and a user message, with the Hungarian dialogue rules for Hungarian only; TranslateGemma a single user message. Both carry the glossary.
+    For any target language a chat model gets a system and a user message; the system message carries the glossary and, for a Hungarian target only, also the Hungarian dialogue rules.
 
     Scenario Outline: The Hungarian dialogue rule depends on the target
       When the ChatTranslator prompt is built for the target language <language>
