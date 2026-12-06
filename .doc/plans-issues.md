@@ -19,6 +19,8 @@ the session is no longer current.
 
 ### Delete projects that are no longer needed (2026-12-06)
 
+In progress: part of `.doc/26-12-06 Drag and drop book/` (Recycle Bin, refused while a job runs).
+
 Current state: the UI cannot delete a project. Workaround: delete the project's folder under the projects root
 (default `Documents\BookTranslator`) while no job of that project runs or is scheduled.
 
@@ -42,6 +44,9 @@ Open questions:
   source layout? The latter is much more work: a PDF holds positioned text, not paragraphs or headings.
 
 ### Translated title next to the original one (2026-12-06)
+
+In progress: part of `.doc/26-12-06 Output name and title/` (translated title proposed by the first trial or full
+run, editable on the Source tab, used for the output file name and the EPUB title).
 
 Request: the original document's name appears everywhere (project name and so on); the translated name is
 needed next to it.
