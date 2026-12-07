@@ -25,6 +25,8 @@ Then start `src\BookTranslator.App\bin\Debug\net10.0-windows\BookTranslator.exe`
 The app shows an icon in the notification area and opens `http://127.0.0.1:5170` in the browser. It listens on
 the loopback address only.
 
+- Hovering the tray icon shows the app name and the running job's state; without a job, the engine's state
+  and the last job's outcome.
 - Closing the browser tab stops nothing. `Open` in the tray menu (or a double-click) brings the page back.
 - `Exit` in the tray menu stops the job, the engine and the app; it asks first when a job is running. The
   icon disappears at once, the processes may need a few more seconds.

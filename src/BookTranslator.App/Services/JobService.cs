@@ -15,7 +15,7 @@ public sealed record JobState(string Slug, string Title, JobKind Kind, JobPhase 
                               RunProgress? Progress);
 
 public sealed record JobOutcome(string Slug, string Title, JobKind Kind, bool Succeeded, string Message,
-                                DateTimeOffset Finished, TimeSpan Duration, RunResult? Result);
+                                DateTimeOffset Finished, TimeSpan Duration, RunResult? Result, bool Cancelled = false);
 
 /// <summary>Runs at most one job, away from any browser circuit: a closed tab cancels nothing.</summary>
 public sealed class JobService : BackgroundService
@@ -158,7 +158,7 @@ public sealed class JobService : BackgroundService
             }
             catch (OperationCanceledException) when (linked.IsCancellationRequested)
             {
-                outcome = Outcome(job, false, "Cancelled.", started, null);
+                outcome = Outcome(job, false, "Cancelled.", started, null) with { Cancelled = true };
             }
             catch (Exception ex)
             {

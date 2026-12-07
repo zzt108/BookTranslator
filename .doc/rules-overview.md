@@ -2,7 +2,7 @@
 
 Generated from the feature files. Do not edit by hand: run the tests with UPDATE_RULES_OVERVIEW=1 to regenerate.
 
-✅ 45 · ◐ 1 · ❌ 0 · ⛔ 0 · 🐞 0
+✅ 47 · ◐ 1 · ❌ 0 · ⛔ 0 · 🐞 0
 
 ## Chunking
 
@@ -99,3 +99,10 @@ Generated from the feature files. Do not edit by hand: run the tests with UPDATE
 | Translation.PreviousContext | Each request carries the last two paragraphs of the previous chunk's translation as context, also when that chunk was translated earlier. | ✅ | 3 | 3 |  | Translation.feature |
 | Translation.TitleLanguage | A translated title belongs to the project's language pair: changing the source or target language, by hand or by restoring a run's settings, clears it. | ✅ | 2 | 4 |  | Translation.feature |
 | Translation.Title | A run that translates at least one chunk, a trial or the full run, first translates the book's title when the project has none yet; an answer that is not a single line, or is much longer than the original, is dropped. A book whose title is still a placeholder (see `Reading.SourceTitle`) gets no title request; the run's title note says to type the title by hand. Re-translations and runs that translate nothing leave the title alone. Retries of the title request are counted with the chunks' retries. | ✅ | 16 | 24 |  | Translation.feature |
+
+## Tray
+
+| ID | Rule | Status | Scenarios | Cases | Gaps | Feature |
+|---|---|---|---|---|---|---|
+| Tray.StatusTooltip | The tray tooltip names the app, then the running job's state; without a job, the engine's state and the last job's outcome. | ✅ | 8 | 26 |  | Tray.feature |
+| Tray.TooltipLength | The tray tooltip never exceeds 127 characters; only the book title is shortened. | ✅ | 3 | 5 |  | Tray.feature |
