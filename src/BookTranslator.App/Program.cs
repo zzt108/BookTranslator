@@ -117,7 +117,9 @@ catch (IOException ex)
 
 var jobs = app.Services.GetRequiredService<JobService>();
 var engine = app.Services.GetRequiredService<ILlamaServerHost>();
-using (new TrayIcon(settings.Url, () => jobs.IsRunning, async () =>
+using (var tooltip = new TrayTooltip(jobs, app.Services.GetRequiredService<EngineService>(),
+           app.Services.GetRequiredService<TimeProvider>()))
+using (new TrayIcon(settings.Url, tooltip, () => jobs.IsRunning, async () =>
        {
            await jobs.CancelAndWaitAsync();
            await engine.StopAsync(CancellationToken.None);

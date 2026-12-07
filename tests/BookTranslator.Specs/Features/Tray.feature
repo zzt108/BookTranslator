@@ -1,0 +1,121 @@
+Feature: Tray
+
+  Rule: Tray.StatusTooltip
+    The tray tooltip names the app, then the running job's state; without a job, the engine's state and the last job's outcome.
+
+    Scenario Outline: A waiting job shows its start time
+      Given a job for "Hiob" in phase Waiting
+      And it starts at <start>
+      When the tooltip is composed
+      Then the tooltip lines are <text>
+
+      Examples:
+        | start              | text                                                 |
+        | "2026-12-07 23:00" | "BookTranslator / Hiob: starts at 23:00"             |
+        | "2026-12-08 23:00" | "BookTranslator / Hiob: starts at 2026-12-08 23:00"  |
+        | (null)             | "BookTranslator / Hiob: waiting"                     |
+
+    Scenario: The start time is written the same in every culture
+      Given the system culture is "fi-FI"
+      And a job for "Hiob" in phase Waiting
+      And it starts at "2026-12-07 23:00"
+      When the tooltip is composed
+      Then the tooltip lines are "BookTranslator / Hiob: starts at 23:00"
+
+    Scenario Outline: A job without progress shows its phase
+      Given a job for <title> in phase <phase>
+      When the tooltip is composed
+      Then the tooltip lines are <text>
+
+      Examples:
+        | title  | phase          | text                                          |
+        | "Hiob" | StartingEngine | "BookTranslator / Hiob: starting the engine"  |
+        | "Hiob" | Translating    | "BookTranslator / Hiob: translating"          |
+        | "Hiob" | Stopping       | "BookTranslator / Hiob: stopping"             |
+        | "   "  | Stopping       | "BookTranslator / Untitled: stopping"         |
+
+    Scenario Outline: A translating job shows its progress
+      Given a job for "Hiob" in phase Translating
+      And it has translated <completed> of <total> chunks with <remaining> left
+      When the tooltip is composed
+      Then the tooltip lines are <text>
+
+      Examples:
+        | completed | total | remaining  | text                                                                       |
+        | 42        | 180   | "01:20:00" | "BookTranslator / Hiob: 42/180 chunks (23%), ~1 h 20 min left"             |
+        | 42        | 180   | "00:00:30" | "BookTranslator / Hiob: 42/180 chunks (23%), ~less than 1 min left"        |
+        | 42        | 180   | "00:20:00" | "BookTranslator / Hiob: 42/180 chunks (23%), ~20 min left"                 |
+        | 42        | 180   | "26:05:00" | "BookTranslator / Hiob: 42/180 chunks (23%), ~26 h 5 min left"             |
+        | 42        | 180   | "00:01:00" | "BookTranslator / Hiob: 42/180 chunks (23%), ~1 min left"                  |
+        | 42        | 180   | "01:00:00" | "BookTranslator / Hiob: 42/180 chunks (23%), ~1 h 0 min left"              |
+        | 42        | 180   | (null)     | "BookTranslator / Hiob: 42/180 chunks (23%)"                               |
+        | 0         | 0     | (null)     | "BookTranslator / Hiob: 0/0 chunks"                                        |
+        | 2         | 3     | (null)     | "BookTranslator / Hiob: 2/3 chunks (66%)"                                  |
+
+    Scenario Outline: Without a job the engine state is shown
+      Given the engine state is <engine>
+      When the tooltip is composed
+      Then the tooltip lines are <text>
+
+      Examples:
+        | engine  | text                              |
+        | Off     | "BookTranslator"                  |
+        | Running | "BookTranslator / Engine running" |
+        | Failed  | "BookTranslator / Engine failed"  |
+
+    Scenario Outline: Without a job the last outcome is shown
+      Given the last job for "Hiob" <outcome> at <finished>
+      When the tooltip is composed
+      Then the tooltip lines are <text>
+
+      Examples:
+        | outcome   | finished           | text                                                 |
+        | succeeded | "2026-12-07 06:12" | "BookTranslator / Finished Hiob at 06:12"            |
+        | cancelled | "2026-12-07 06:12" | "BookTranslator / Stopped Hiob at 06:12"             |
+        | failed    | "2026-12-07 06:12" | "BookTranslator / Hiob failed at 06:12"              |
+        | succeeded | "2026-12-06 06:12" | "BookTranslator / Finished Hiob at 2026-12-06 06:12" |
+
+    Scenario: The engine and the last outcome are shown together
+      Given the engine state is Running
+      And the last job for "Hiob" succeeded at "2026-12-07 06:12"
+      When the tooltip is composed
+      Then the tooltip lines are "BookTranslator / Engine running / Finished Hiob at 06:12"
+
+    Scenario: A running job hides the engine and the last outcome
+      Given a job for "Hiob" in phase StartingEngine
+      And the engine state is Failed
+      And the last job for "Hiob" failed at "2026-12-07 06:12"
+      When the tooltip is composed
+      Then the tooltip lines are "BookTranslator / Hiob: starting the engine"
+
+  Rule: Tray.TooltipLength
+    The tray tooltip never exceeds 127 characters; only the book title is shortened.
+
+    Scenario Outline: The title of a running job is shortened only as far as needed
+      Given a job for <title> in phase Translating
+      And it has translated 42 of 180 chunks with (null) left
+      When the tooltip is composed
+      Then the tooltip has 127 characters
+      And the tooltip starts with "BookTranslator / x"
+      And the tooltip ends with <end>
+
+      Examples:
+        | title            | end                       |
+        | (200 characters) | "…: 42/180 chunks (23%)"  |
+        | (91 characters)  | "x: 42/180 chunks (23%)"  |
+        | (92 characters)  | "x…: 42/180 chunks (23%)" |
+
+    Scenario: A character of two units is never cut in half
+      Given a job for (200 characters, emoji at 89) in phase Translating
+      And it has translated 42 of 180 chunks with (null) left
+      When the tooltip is composed
+      Then the tooltip has 126 characters
+      And the tooltip ends with "x…: 42/180 chunks (23%)"
+
+    Scenario: A long title in the outcome line is shortened
+      Given the engine state is Running
+      And the last job for (200 characters) succeeded at "2026-12-07 06:12"
+      When the tooltip is composed
+      Then the tooltip has 127 characters
+      And the tooltip starts with "BookTranslator / Engine running / Finished x"
+      And the tooltip ends with "… at 06:12"
