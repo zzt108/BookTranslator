@@ -13,9 +13,8 @@ Performance only, parked: the book is read once to decide whether the engine is 
 Cause 2 of "Output EPUB cannot be opened in Calibre…" (cause 1, the path length, is done: see "Done" below). Found
 with the "Antwort auf Hiob" project.
 
-The source EPUB's `dc:title` is a long catalogue string
-(title, author, edition, year, publisher and a file hash, joined by ` -- `), the
-model translated all of it into `translatedTitle`, and the source's only `dc:creator` is `Unknown Author`, copied
+The source EPUB's `dc:title` is a long catalogue string (title, author, edition, year, publisher and a file hash,
+joined by ` -- `), the model translated all of it into `translatedTitle`, and the source's only `dc:creator` is `Unknown Author`, copied
 to the output. The writer is correct (checked `content.opf`); the input is junk.
 
 Open: a "clean title" step (the user edits the translated title by hand today), skipping `Unknown Author`-like

@@ -49,10 +49,14 @@ of a Hugging Face repository, a local `.gguf` file, or `--n-cpu-moe` (raise it w
 
 ## A book, from upload to EPUB
 
-On the `Projects` page upload an EPUB or PDF. The file is copied into a new project; the original is not
-changed. Then go through the project's tabs from left to right.
+On the `Projects` page drop EPUB or PDF books, or click to choose them (up to 20 at a time). Each file is copied
+into a new project; the original is not changed. A book that is already in a project is recognized by its content,
+and the app asks before it creates another one. Then go through the project's tabs from left to right.
 
-1. **Source.** Set the languages and `Save`. Check the extracted text, especially for a PDF: a PDF has no real
+`Delete project…` on a project's page moves its folder to the Recycle Bin.
+
+1. **Source.** Set the languages and `Save`. The translated title is proposed by the first trial or run, and you
+   can edit it. Check the extracted text, especially for a PDF: a PDF has no real
    paragraphs, so they are guessed. A chunk is the piece of text sent to the model in one request.
 2. **Glossary** (optional). One `Source = Target` pair per line, for names and recurring terms.
 3. **Trial.** Translates the first chunks to judge the quality. `Run trial` continues where it stopped;
@@ -61,8 +65,8 @@ changed. Then go through the project's tabs from left to right.
    cancelled or interrupted run continues where it was. `Cancel` therefore works as a pause.
 5. **Review** (optional). Source and translation side by side, chunk by chunk. Edit and `Save`, or
    `Translate again`. Chunks with a different number of paragraphs are flagged.
-6. **Output.** The EPUB and a Markdown file, written at the end of a run. `Rebuild from the chunks` writes them
-   again after corrections, or for an unfinished run.
+6. **Output.** The EPUB and a Markdown file, written at the end of a run and named after the language and the
+   title. `Rebuild from the chunks` writes them again after corrections, or for an unfinished run.
 
 If the languages, the chunk size, the glossary or the model settings change after a run started, the Run tab
 lists the differences. Either restore the previous settings, or reset the run: the old chunks move to the
@@ -110,10 +114,9 @@ to another folder.
 
 ## Limitations
 
-- A project cannot be deleted in the app: delete its folder while none of its jobs is running or scheduled.
 - Headings, images, formatting and the source's table of contents are not kept. The table of contents of the
   output lists the beginning of each chapter.
-- The output carries the title stored in the source book, not the project's title.
+- The authors of the output come from the source book's metadata and cannot be edited.
 - Scanned PDFs are not supported (no OCR).
 
 Ideas and open issues are collected in [.doc/plans-issues.md](.doc/plans-issues.md).
@@ -128,4 +131,35 @@ dotnet test BookTranslator.slnx
 |---|---|
 | `src/BookTranslator.Core` | all logic, no Windows or UI dependency |
 | `src/BookTranslator.App` | host, tray icon, Windows implementations, Blazor pages |
-| `tests/BookTranslator.Specs` | Reqnroll scenarios; the rules are listed in [.doc/rules-overview.md](.doc/rules-overview.md) |
+| `tests/BookTranslator.Specs` | Reqnroll feature files and step definitions |
+| `.doc` | specifications, task lists and reviews, one folder per feature or bug |
+
+## Behaviour-driven development
+
+The behaviour of the app is specified in Gherkin, and the specification is what the tests run. The stack is
+[Reqnroll](https://reqnroll.net) on the NUnit runner, with AwesomeAssertions.
+
+Each feature file in [tests/BookTranslator.Specs/Features](tests/BookTranslator.Specs/Features) groups its
+scenarios under `Rule:` blocks. The title of a rule is a stable ID, and its description states the rule in plain
+English:
+
+```gherkin
+Rule: Projects.Duplicate
+  A book is identified by its content, not its name: ...
+
+  Scenario: The same content under another name is a duplicate
+    Given the book "The Hobbit.epub" with content A was uploaded
+    When the book "hobbit copy.epub" with content A is uploaded
+    Then the book is already in the projects "the-hobbit"
+    And the projects are "the-hobbit"
+```
+
+[.doc/rules-overview.md](.doc/rules-overview.md) is the list of all rules with their status and scenario count.
+It is generated from the feature files, and a test fails when it is out of date. After changing a feature file,
+regenerate it:
+
+```powershell
+$env:UPDATE_RULES_OVERVIEW=1; try { dotnet test tests/BookTranslator.Specs } finally { Remove-Item Env:UPDATE_RULES_OVERVIEW }
+```
+
+For a new feature, the rules and their examples are agreed first (Example Mapping), then written as scenarios.
