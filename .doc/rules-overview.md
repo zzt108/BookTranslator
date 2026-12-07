@@ -2,7 +2,7 @@
 
 Generated from the feature files. Do not edit by hand: run the tests with UPDATE_RULES_OVERVIEW=1 to regenerate.
 
-✅ 38 · ◐ 1 · ❌ 0 · ⛔ 0 · 🐞 0
+✅ 40 · ◐ 1 · ❌ 0 · ⛔ 0 · 🐞 0
 
 ## Chunking
 
@@ -62,7 +62,9 @@ Generated from the feature files. Do not edit by hand: run the tests with UPDATE
 | ID | Rule | Status | Scenarios | Cases | Gaps | Feature |
 |---|---|---|---|---|---|---|
 | Projects.Slug | A project is named after its file: lower case, accents removed, other characters become hyphens, and a number is added when the name is taken. | ✅ | 1 | 6 |  | Projects.feature |
-| Projects.Storage | A project lives in a folder named after its slug and keeps the uploaded book under a safe file name: no folder part, no invalid characters, only `.epub` or `.pdf`. A project loaded from a folder takes that folder's name. | ✅ | 3 | 4 |  | Projects.feature |
+| Projects.Duplicate | A book is identified by its content, not its name: an upload whose content matches the book of one or more projects is reported as already in those projects and creates no project, unless the user asks for another one. Projects made before the content was recorded are recognized too. | ✅ | 5 | 5 |  | Projects.feature |
+| Projects.Storage | A project lives in a folder named after its slug and keeps the uploaded book under a safe file name: no folder part, no invalid characters, only `.epub` or `.pdf`. A project loaded from a folder takes that folder's name. An upload is received into a temporary place first and becomes a project only when it is moved into its folder; an upload that is refused, discarded or left over from an earlier run leaves nothing behind. | ✅ | 6 | 7 |  | Projects.feature |
+| Projects.Delete | Deleting a project moves its whole folder to the Recycle Bin under its own name, and the project is gone from the list; a project with a file in use, one that does not exist, or one whose folder from an earlier failed delete is in the way, is refused and nothing is moved. | ✅ | 5 | 6 |  | Projects.feature |
 
 ## Reading
 

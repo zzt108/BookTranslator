@@ -1,3 +1,7 @@
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json.Nodes;
+using BookTranslator.Core;
 using BookTranslator.Core.Projects;
 using Reqnroll;
 using SpecCatalog;
@@ -9,7 +13,10 @@ public sealed class ProjectSteps(TempFolder temp)
 {
     private Exception? _refusal;
 
-    private FileProjectStore Store => new(() => temp.File("projects"));
+    private FileProjectStore Store => new(() => temp.File("projects"), Recycler);
+    private RecordingFolderRecycler? _recyclerOrNull;
+    private RecordingFolderRecycler Recycler => _recyclerOrNull ??= new(temp.File("recycle-bin"));
+    private FileStream? _open;
 
     [Given("the file {} was uploaded")]
     [When("the file {} is uploaded")]
@@ -17,6 +24,108 @@ public sealed class ProjectSteps(TempFolder temp)
     {
         try { await Store.CreateAsync(fileName.Value!, new MemoryStream([1, 2, 3]), CancellationToken.None); }
         catch (NotSupportedException ex) { _refusal = ex; }
+    }
+
+    private ReceivedBook? _pending;
+    private IReadOnlyList<TranslationProject> _alreadyIn = [];
+
+    /// <summary>The way <c>ProjectService.UploadAsync</c> drives the store: receive, find by source, create when no match.</summary>
+    [Given("the book {} with content {word} was uploaded")]
+    [When("the book {} with content {word} is uploaded")]
+    public async Task WhenUploadedWithContent(TextArg fileName, string content)
+    {
+        _pending = _lastReceived =
+            await Store.ReceiveAsync(fileName.Value!, new MemoryStream(Bytes(content)), CancellationToken.None);
+        _alreadyIn = Store.FindBySource(_pending.Sha256);
+        if (_alreadyIn.Count > 0) return;
+        Store.CreateFrom(_pending);
+        _pending = null;
+    }
+
+    /// <summary>The last received book, kept after a discard so a late "create another anyway" can be tried.</summary>
+    private ReceivedBook? _lastReceived;
+
+    [When("another project is asked for")]
+    public void WhenAnotherAskedFor()
+    {
+        try { Store.CreateFrom(_lastReceived!); }
+        catch (IOException ex) { _refusal = ex; }
+        _pending = null;
+    }
+
+    [Then("there is no folder {}")]
+    public void ThenNoFolder(TextArg name) => Directory.Exists(temp.File("projects", name.Value!)).Should().BeFalse();
+
+    [When("the upload is discarded")]
+    public void WhenDiscarded()
+    {
+        Store.Discard(_pending!);
+        _pending = null;
+    }
+
+    [Then("the book is already in the projects {}")]
+    public void ThenAlreadyIn(ListArg slugs) => _alreadyIn.Select(p => p.Slug).Should().Equal(slugs.Items);
+
+    [Given("the project {} was made before this feature")]
+    public void GivenMadeBefore(TextArg slug)
+    {
+        var path = Store.PathsFor(slug.Value!).ProjectJson;
+        var json = JsonNode.Parse(File.ReadAllText(path))!.AsObject();
+        json.Remove("sourceSha256").Should().BeTrue();
+        File.WriteAllText(path, json.ToJsonString());
+    }
+
+    [Then("the project {} records the content {word}")]
+    public void ThenRecords(TextArg slug, string content) =>
+        Store.Load(slug.Value!)!.SourceSha256.Should().Be(Convert.ToHexStringLower(SHA256.HashData(Bytes(content))));
+
+    private static byte[] Bytes(string letter) => Encoding.UTF8.GetBytes("content " + letter);
+
+    [Given("a file of the project {} is open")]
+    public void GivenFileOpen(TextArg slug)
+    {
+        var project = Store.Load(slug.Value!)!;
+        _open = new FileStream(Store.PathsFor(slug.Value!).Source(project.SourceFile),
+            FileMode.Open, FileAccess.Read, FileShare.Read);
+    }
+
+    [AfterScenario]
+    public void CloseOpenFile() => _open?.Dispose();
+
+    [Given("a folder {} is in the way")]
+    public void GivenFolderInTheWay(TextArg name) => Directory.CreateDirectory(temp.File("projects", name.Value!));
+
+    /// <summary>A precondition must not fail silently: a refused delete fails the scenario here.</summary>
+    [Given("the project {} was deleted")]
+    public void GivenDeleted(TextArg slug) => Store.Delete(slug.Value!);
+
+    [When("the project {} is deleted")]
+    public void WhenDeleted(TextArg slug)
+    {
+        try { Store.Delete(slug.Value!); }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or IOException) { _refusal = ex; }
+    }
+
+    [Then("the folder {} went to the Recycle Bin")]
+    public void ThenRecycled(TextArg slug) =>
+        Recycler.Recycled.Should().Equal(temp.File("projects", slug.Value!));
+
+    [Then("the delete is refused and nothing went to the Recycle Bin")]
+    public void ThenDeleteRefused()
+    {
+        _refusal.Should().NotBeNull();
+        Recycler.Recycled.Should().BeEmpty();
+    }
+
+    [Then("the refusal names {}")]
+    public void ThenRefusalNames(TextArg name) => _refusal!.Message.Should().Contain(name.Value!);
+
+    [Then("the project {} is complete")]
+    public void ThenComplete(TextArg slug)
+    {
+        var paths = Store.PathsFor(slug.Value!);
+        File.Exists(paths.ProjectJson).Should().BeTrue();
+        File.Exists(paths.Source(Store.Load(slug.Value!)!.SourceFile)).Should().BeTrue();
     }
 
     [Then("the project {} keeps the book as {}")]
@@ -33,6 +142,28 @@ public sealed class ProjectSteps(TempFolder temp)
         _refusal.Should().NotBeNull();
         Store.List().Should().BeEmpty();
     }
+
+    [Then("nothing is left in the temporary place")]
+    public void ThenNothingIncoming()
+    {
+        var incoming = temp.File("projects", ".incoming");
+        (Directory.Exists(incoming) ? Directory.GetFileSystemEntries(incoming) : []).Should().BeEmpty();
+    }
+
+    [Given("a book was left in the temporary place by an earlier run")]
+    public void GivenLeftover()
+    {
+        var folder = Directory.CreateDirectory(temp.File("projects", ".incoming", Guid.NewGuid().ToString("N"))).FullName;
+        var file = Path.Combine(folder, "left.epub");
+        File.WriteAllBytes(file, [1, 2, 3]);
+        File.SetAttributes(file, FileAttributes.ReadOnly); // as a synced folder can leave it
+    }
+
+    [When("the leftovers are cleared")]
+    public void WhenCleared() => Store.ClearReceived();
+
+    [Then("the projects are {}")]
+    public void ThenProjectsAre(ListArg slugs) => Store.List().Select(p => p.Slug).Should().Equal(slugs.Items);
 
     [Given("the project folder {} is copied to {}")]
     public void GivenCopied(TextArg from, TextArg to)

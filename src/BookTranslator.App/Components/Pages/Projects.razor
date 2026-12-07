@@ -8,13 +8,49 @@
 
 <p class="hint">One project per book. Upload it, then go through the tabs from left to right.</p>
 <h2>New project</h2>
-<div class="card">
-    <label title="Copies the book into a new project folder; the original file is not changed">Upload an EPUB or PDF <InputFile OnChange="UploadAsync" accept=".epub,.pdf" disabled="@_uploading" /></label>
+<div class="card dropzone @(_dragOver ? "dragover" : "")" @ondragenter="() => _dragOver = true" @ondragleave="() => _dragOver = false" @ondrop="() => _dragOver = false">
+    <InputFile OnChange="UploadAsync" multiple accept=".epub,.pdf" disabled="@_uploading"
+               title="Copies the book into a new project folder; the original file is not changed" />
     @if (_uploading)
     {
-        <p>Uploading…</p>
+        <p>Checking @_current…</p>
+    }
+    else
+    {
+        <p>Drop EPUB or PDF books here, or click to choose (up to @MaxFiles at a time).</p>
     }
 </div>
+
+@if (_summary is not null)
+{
+    <p>@_summary</p>
+}
+@foreach (var (name, reason) in _refused)
+{
+    <p class="error">@name: @reason</p>
+}
+@foreach (var entry in _pending)
+{
+    var duplicate = entry.Duplicate;
+    <div class="card" @key="duplicate.Book.Id">
+        <p><b>@duplicate.Book.FileName</b> is already in
+            @for (var i = 0; i < duplicate.Existing.Count; i++)
+            {
+                var existing = duplicate.Existing[i];
+                @(i > 0 ? ", " : "")<a title="Open this project" href="projects/@existing.Slug">@existing.Title</a> @($"({existing.From} → {existing.To})")
+            }
+        </p>
+        @if (entry.Single)
+        {
+            <button title="Opens the existing project and drops the uploaded copy" @onclick="() => OpenExisting(entry)">Open existing</button>
+        }
+        else
+        {
+            <button title="Drops the uploaded copy; the links above open the existing projects" @onclick="() => Skip(entry)">Don't create</button>
+        }
+        <button title="Makes a second project of the same book, for example for another language" @onclick="() => CreateAnyway(entry)">Create another anyway</button>
+    </div>
+}
 
 <h2>Projects</h2>
 @if (ProjectsService.List() is { Count: > 0 } projects)
@@ -33,17 +69,126 @@ else
 
 @code {
     private const long MaxUpload = 500L * 1024 * 1024;
+    private const int MaxFiles = 20;
+
     private bool _uploading;
+    private bool _dragOver;
+    private string _current = "";
+    private string? _summary;
+    private readonly List<PendingDuplicate> _pending = [];
+    private bool _disposed;
+
+    /// <summary>A duplicate waiting for an answer; <c>Single</c> is the mode of the drop it came from, so a later drop does not change its buttons.</summary>
+    private sealed record PendingDuplicate(Duplicate Duplicate, bool Single);
+    private readonly List<(string Name, string Reason)> _refused = [];
+    private int _created;
 
     private async Task UploadAsync(InputFileChangeEventArgs e)
     {
-        _uploading = true;
-        await Try(async () =>
+        _summary = null;
+        _refused.Clear();
+        if (e.FileCount > MaxFiles)
         {
-            await using var stream = e.File.OpenReadStream(MaxUpload);
-            var project = await ProjectsService.CreateAsync(e.File.Name, stream, CancellationToken.None);
-            Navigation.NavigateTo($"projects/{project.Slug}");
-        });
+            Error = $"At most {MaxFiles} files at a time; nothing was uploaded.";
+            return;
+        }
+
+        Error = null;
+        _uploading = true;
+        var single = e.FileCount == 1;
+        _created = 0;
+        var duplicates = 0;
+        TranslationProject? only = null;
+        foreach (var file in e.GetMultipleFiles(MaxFiles))
+        {
+            _current = file.Name;
+            StateHasChanged();
+            try
+            {
+                await using var stream = file.OpenReadStream(MaxUpload);
+                switch (await ProjectsService.UploadAsync(file.Name, stream, CancellationToken.None))
+                {
+                    case Created created:
+                        _created++;
+                        only = created.Project;
+                        break;
+                    case Duplicate duplicate when _disposed:
+                        ProjectsService.Discard(duplicate.Book); // the page is gone, nobody can answer it
+                        break;
+                    case Duplicate duplicate:
+                        duplicates++;
+                        _pending.Add(new PendingDuplicate(duplicate, single));
+                        break;
+                }
+            }
+            catch (Exception ex)
+            {
+                _refused.Add((file.Name, ex.Message));
+            }
+        }
+
         _uploading = false;
+        if (single)
+        {
+            if (only is not null)
+            {
+                if (!_disposed) Navigation.NavigateTo($"projects/{only.Slug}"); // the user may have left meanwhile
+            }
+            else if (_refused.Count > 0)
+            {
+                Error = $"{_refused[0].Name}: {_refused[0].Reason}";
+                _refused.Clear();
+            }
+            return;
+        }
+
+        var parts = new List<string>();
+        if (_created > 0) parts.Add($"{_created} created");
+        if (duplicates > 0) parts.Add($"{duplicates} already in a project");
+        if (_refused.Count > 0) parts.Add($"{_refused.Count} refused");
+        _summary = string.Join(", ", parts);
+    }
+
+    private async Task OpenExisting(PendingDuplicate entry)
+    {
+        await Try(() =>
+        {
+            ProjectsService.Discard(entry.Duplicate.Book);
+            _pending.Remove(entry);
+            Navigation.NavigateTo($"projects/{entry.Duplicate.Existing[0].Slug}");
+        });
+    }
+
+    private async Task Skip(PendingDuplicate entry)
+    {
+        await Try(() =>
+        {
+            ProjectsService.Discard(entry.Duplicate.Book);
+            _pending.Remove(entry);
+        });
+    }
+
+    private async Task CreateAnyway(PendingDuplicate entry)
+    {
+        await Try(() =>
+        {
+            var project = ProjectsService.CreateAnyway(entry.Duplicate.Book);
+            _pending.Remove(entry);
+            if (entry.Single) Navigation.NavigateTo($"projects/{project.Slug}");
+            else _summary = $"{_summary}; created another project of {entry.Duplicate.Book.FileName}: {project.Title}";
+        });
+    }
+
+    /// <summary>A duplicate nobody answered must not stay in the temporary place.</summary>
+    public override void Dispose()
+    {
+        _disposed = true;
+        foreach (var entry in _pending)
+        {
+            try { ProjectsService.Discard(entry.Duplicate.Book); }
+            catch (IOException) { /* cleared at the next start */ }
+        }
+        _pending.Clear();
+        base.Dispose();
     }
 }

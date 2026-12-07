@@ -1,8 +1,17 @@
+using System.Security.Cryptography;
+using BookTranslator.Core.Platform;
+
 namespace BookTranslator.Core.Projects;
 
 public interface IProjectStore
 {
+    Task<ReceivedBook> ReceiveAsync(string fileName, Stream content, CancellationToken ct);
+    IReadOnlyList<TranslationProject> FindBySource(string sha256);
+    TranslationProject CreateFrom(ReceivedBook book);
+    void Discard(ReceivedBook book);
+    void ClearReceived();
     Task<TranslationProject> CreateAsync(string fileName, Stream content, CancellationToken ct);
+    void Delete(string slug);
     TranslationProject? Load(string slug);
     void Save(TranslationProject project);
     IReadOnlyList<TranslationProject> List();
@@ -10,35 +19,196 @@ public interface IProjectStore
 }
 
 /// <summary>One folder per project under the projects root.</summary>
-public sealed class FileProjectStore(Func<string> projectsRoot) : IProjectStore
+public sealed class FileProjectStore(Func<string> projectsRoot, IFolderRecycler recycler) : IProjectStore
 {
     private static readonly string[] Extensions = [".epub", ".pdf"];
+    private const string IncomingFolder = ".incoming";
 
-    public async Task<TranslationProject> CreateAsync(string fileName, Stream content, CancellationToken ct)
+
+    private string Incoming => Path.Combine(projectsRoot(), IncomingFolder);
+
+    public async Task<ReceivedBook> ReceiveAsync(string fileName, Stream content, CancellationToken ct)
     {
         var safeName = SanitizeFileName(fileName);
-        var slug = ProjectSlug.Create(safeName, s => Directory.Exists(Path.Combine(projectsRoot(), s)));
-        var paths = PathsFor(slug);
-        Directory.CreateDirectory(paths.SourceFolder);
+        var id = Guid.NewGuid().ToString("N");
+        var folder = Path.Combine(Incoming, id);
+        Directory.CreateDirectory(folder);
         try
         {
-            await using (var target = File.Create(paths.Source(safeName)))
-                await content.CopyToAsync(target, ct);
+            using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+            await using (var target = File.Create(Path.Combine(folder, safeName)))
+            {
+                var buffer = new byte[81920];
+                int read;
+                while ((read = await content.ReadAsync(buffer, ct)) > 0)
+                {
+                    hash.AppendData(buffer, 0, read);
+                    await target.WriteAsync(buffer.AsMemory(0, read), ct);
+                }
+            }
+            return new ReceivedBook(id, safeName, Convert.ToHexStringLower(hash.GetHashAndReset()));
         }
         catch
         {
-            Directory.Delete(paths.Root, recursive: true); // a half-uploaded project is useless
+            DeleteFolder(folder); // a half-received book is useless
+            throw;
+        }
+    }
+
+    /// <summary>
+    /// The projects whose book has this content. A project made before the hash was recorded gets it computed and
+    /// saved first; a missing source file gives no hash and no error.
+    /// </summary>
+    public IReadOnlyList<TranslationProject> FindBySource(string sha256) =>
+        List()
+            .Select(WithRecordedHash)
+            .Where(p => string.Equals(p.SourceSha256, sha256, StringComparison.Ordinal))
+            .ToList();
+
+    private TranslationProject WithRecordedHash(TranslationProject project)
+    {
+        if (project.SourceSha256 is not null) return project;
+        string hash;
+        try
+        {
+            using var source = File.OpenRead(PathsFor(project.Slug).Source(project.SourceFile));
+            hash = Convert.ToHexStringLower(SHA256.HashData(source));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) // includes a missing file
+        {
+            return project;
+        }
+
+        // Reload right before writing: only the hash changes, a settings change made meanwhile is kept.
+        var current = Load(project.Slug) ?? project;
+        var saved = current with { SourceSha256 = hash };
+        Save(saved);
+        return saved;
+    }
+
+    public TranslationProject CreateFrom(ReceivedBook book)
+    {
+        var folder = IncomingPath(book);
+        var slug = ProjectSlug.Create(book.FileName, s => Directory.Exists(Path.Combine(projectsRoot(), s)));
+        var paths = PathsFor(slug);
+        Directory.CreateDirectory(paths.Root);
+        try
+        {
+            Directory.Move(folder, paths.SourceFolder);
+        }
+        catch
+        {
+            // An empty folder is not listed but would take the slug, so the next project of this book became <slug>-2.
+            // Best effort: the move's own error is the one to report.
+            try
+            {
+                if (!Directory.EnumerateFileSystemEntries(paths.Root).Any()) Directory.Delete(paths.Root);
+            }
+            catch (Exception cleanup) when (cleanup is IOException or UnauthorizedAccessException)
+            {
+            }
             throw;
         }
 
         var project = new TranslationProject
         {
             Slug = slug,
-            Title = Path.GetFileNameWithoutExtension(safeName),
-            SourceFile = safeName,
+            Title = Path.GetFileNameWithoutExtension(book.FileName),
+            SourceFile = book.FileName,
+            SourceSha256 = book.Sha256,
         };
         Save(project);
         return project;
+    }
+
+    public void Discard(ReceivedBook book) => DeleteFolder(IncomingPath(book));
+
+    public void ClearReceived() => DeleteFolder(Incoming);
+
+    public async Task<TranslationProject> CreateAsync(string fileName, Stream content, CancellationToken ct) =>
+        CreateFrom(await ReceiveAsync(fileName, content, ct));
+
+    /// <summary>
+    /// Moves the whole project folder to the Recycle Bin. Refused, with nothing moved, when there is no such project
+    /// or a file of it is in use. Windows will not rename a folder while a file inside it is open, so a rename to
+    /// <c>&lt;slug&gt;.deleting</c> and back is the probe for "in use". A leftover <c>&lt;slug&gt;.deleting</c> from an
+    /// earlier failed delete is refused with its own message, since the probe cannot run while it is there.
+    /// </summary>
+    public void Delete(string slug)
+    {
+        var paths = PathsFor(slug);
+        if (Load(slug) is null)
+            throw new InvalidOperationException($"Project not found: {slug}");
+
+        var probe = paths.Root + ".deleting";
+        var probeName = Path.GetFileName(probe);
+        if (Directory.Exists(probe) || File.Exists(probe))
+            throw new IOException(
+                $"A folder left over from an earlier delete is in the way: rename or remove {probeName} in the projects folder.");
+
+        try
+        {
+            Directory.Move(paths.Root, probe);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            throw new IOException("A file of this project is in use; close it and try again.", ex);
+        }
+
+        MoveBack(probe, paths.Root);
+        recycler.Recycle(paths.Root); // the original path, so a restore puts it back under its own name
+    }
+
+    /// <summary>
+    /// Undoes the probe's rename. Synced folders (OneDrive), the indexer or a virus scanner can hold the folder for a
+    /// moment, so it retries; if it still fails, the project is not recycled and the message names the folder to rename.
+    /// </summary>
+    private static void MoveBack(string probe, string root)
+    {
+        for (var attempt = 0; ; attempt++)
+        {
+            if (attempt > 0) Thread.Sleep(100);
+            try
+            {
+                Directory.Move(probe, root);
+                return;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                if (attempt < 4) continue;
+                throw new IOException(
+                    $"The project folder was left as {Path.GetFileName(probe)}; rename it back to {Path.GetFileName(root)} " +
+                    "in the projects folder, then try again.", ex);
+            }
+        }
+    }
+
+    /// <summary>The id is made by this store; it is checked anyway before it becomes part of a path.</summary>
+    private string IncomingPath(ReceivedBook book) =>
+        book.Id.Length == 32 && book.Id.All(Uri.IsHexDigit)
+            ? Path.Combine(Incoming, book.Id)
+            : throw new ArgumentException($"Invalid received book id: {book.Id}", nameof(book));
+
+    /// <summary>
+    /// Best effort, for the temporary place only. Synced folders (OneDrive) can leave read-only attributes behind and
+    /// can hold a folder for a moment while they sync it, so it retries; what still stays is cleared at the next start.
+    /// </summary>
+    private static void DeleteFolder(string folder)
+    {
+        for (var attempt = 0; attempt < 5 && Directory.Exists(folder); attempt++)
+        {
+            if (attempt > 0) Thread.Sleep(100);
+            try
+            {
+                foreach (var entry in new DirectoryInfo(folder).EnumerateFileSystemInfos("*", SearchOption.AllDirectories))
+                    entry.Attributes &= ~FileAttributes.ReadOnly;
+                Directory.Delete(folder, recursive: true);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // try again; give up silently after the last attempt
+            }
+        }
     }
 
     /// <summary>The folder name wins over the stored one: a folder copied by hand must not write into the original.</summary>
@@ -56,6 +226,7 @@ public sealed class FileProjectStore(Func<string> projectsRoot) : IProjectStore
             .Select(folder => Load(Path.GetFileName(folder)))
             .OfType<TranslationProject>()
             .OrderBy(p => p.Title, StringComparer.CurrentCultureIgnoreCase)
+            .ThenBy(p => p.Slug, StringComparer.Ordinal)
             .ToList();
     }
 

@@ -14,6 +14,13 @@ public sealed record TrialColumn(ModelProfile Profile, IReadOnlyDictionary<Chunk
 
 public sealed record TrialView(IReadOnlyList<SourceChunk> Source, IReadOnlyList<TrialColumn> Columns);
 
+public abstract record UploadResult;
+
+public sealed record Created(TranslationProject Project) : UploadResult;
+
+/// <summary>The book is already in <paramref name="Existing"/>; it waits in the temporary place for a decision.</summary>
+public sealed record Duplicate(ReceivedBook Book, IReadOnlyList<TranslationProject> Existing) : UploadResult;
+
 /// <summary>What the project pages show and change. Reading a book takes a while, so it is done off the circuit.</summary>
 public sealed class ProjectService(IProjectStore store, IProfileStore profiles, JobService jobs,
                                    ILogger<ProjectService> logger)
@@ -28,6 +35,38 @@ public sealed class ProjectService(IProjectStore store, IProfileStore profiles, 
 
     public Task<TranslationProject> CreateAsync(string fileName, Stream content, CancellationToken ct) =>
         store.CreateAsync(fileName, content, ct);
+
+    /// <summary>
+    /// Receives the book and makes a project of it, unless a project already holds the same content. The check can
+    /// read large old sources (backfill), so it runs off the circuit.
+    /// </summary>
+    public async Task<UploadResult> UploadAsync(string fileName, Stream content, CancellationToken ct)
+    {
+        var book = await store.ReceiveAsync(fileName, content, ct);
+        try
+        {
+            var existing = await Task.Run(() => store.FindBySource(book.Sha256), ct);
+            return existing.Count > 0
+                ? new Duplicate(book, existing)
+                : new Created(store.CreateFrom(book));
+        }
+        catch
+        {
+            store.Discard(book);
+            throw;
+        }
+    }
+
+    public TranslationProject CreateAnyway(ReceivedBook book) => store.CreateFrom(book);
+
+    public void Discard(ReceivedBook book) => store.Discard(book);
+
+    /// <summary>Moves the project folder to the Recycle Bin; refused while a job runs or a file is in use.</summary>
+    public Task DeleteAsync(string slug)
+    {
+        EnsureIdle(slug);
+        return Task.Run(() => store.Delete(slug));
+    }
 
     public void Save(TranslationProject project)
     {
