@@ -163,3 +163,8 @@ $env:UPDATE_RULES_OVERVIEW=1; try { dotnet test tests/BookTranslator.Specs } fin
 ```
 
 For a new feature, the rules and their examples are agreed first (Example Mapping), then written as scenarios.
+
+## License
+
+[Apache License 2.0](LICENSE). The app downloads llama.cpp and the language model at run time; they are not part
+of this repository and come under their own licenses.
