@@ -10,6 +10,9 @@ Performance only, parked: the book is read once to decide whether the engine is 
 
 ### Junk title and `Unknown Author` copied from the source metadata (2026-12-06)
 
+Title part done by "Placeholder title bug" (`.doc/26-12-07 Placeholder title bug/`): placeholder titles give the file
+name and a ` -- ` catalogue string keeps its first part. The author part stays open.
+
 Cause 2 of "Output EPUB cannot be opened in Calibre…" (cause 1, the path length, is done: see "Done" below). Found
 with the "Antwort auf Hiob" project.
 
@@ -20,6 +23,31 @@ to the output. The writer is correct (checked `content.opf`); the input is junk.
 Open: a "clean title" step (the user edits the translated title by hand today), skipping `Unknown Author`-like
 placeholders, or nothing. Probably best solved together with the idea "Edited title and author written into the
 finished output" (a project author field).
+
+### App logs split between two folders, depending on who started the app (2026-12-07)
+
+Found with "Placeholder title bug". The user saw only one day of logs, but `LogCleanup` keeps 14 days. The Claude
+desktop app is an MSIX package: a BookTranslator started from inside it (its terminal or a session) has its
+`%LOCALAPPDATA%` writes redirected to `%LOCALAPPDATA%\Packages\Claude_pzs8sxrjxfjjc\LocalCache\Local\BookTranslator\logs`;
+one started from Explorer or Visual Studio writes to `%LOCALAPPDATA%\BookTranslator\logs`. Each folder holds only the
+days of its own starts (for example the instance started at 09:56 on 2026-12-07 does not appear in the log the
+packaged view shows). The packaged copy holds a `settings.json` of its own too; `models\` and `engine\` are not
+copied (seen on 2026-12-07).
+
+Open: show the real log folder in the app (Setup page), a log root outside `%LOCALAPPDATA%`, or only a note for
+development. A configurable retention was asked for (minimum 2 days); 14 days is the current fixed value.
+
+### A project created from an empty file (2026-12-07)
+
+Found with "Placeholder title bug": a deleted "Holotropic Mind" project in the Recycle Bin has
+`"sourceSha256": "e3b0c442…b855"`, the SHA-256 of zero bytes. An upload (drag and drop?) produced an empty source
+file and still became a project. Expected: an empty or unreadable book is refused before a project is made.
+
+### A typed but unsaved translated title is lost when a trial runs (2026-12-07)
+
+The Source tab's translated title field is saved only by **Save**. A trial started without saving does not see the
+typed text, proposes its own title and saves it; the field keeps the typed text until the page is reloaded.
+Open: warn on unsaved changes when a job is started, save the field on blur, or take the field's value into the job.
 
 ## In progress
 
@@ -225,6 +253,8 @@ Open questions:
 
 Kept as one-liners; the details live in the feature folders.
 
+- **Placeholder title bug** (2026-12-07): `.doc/26-12-07 Placeholder title bug/`, rules `Reading.SourceTitle`,
+  `Translation.Title`, branch `bug/placeholder-title`.
 - **Drag and drop a book to create a project, and delete a project** (2026-12-06): `.doc/26-12-06 Drag and drop
   book/`, rules `Projects.Duplicate`, `Projects.Storage`, `Projects.Delete`, branch
   `feature/drag-and-drop-book`. Review follow-ups done (tasks 10–19); open hand checks:

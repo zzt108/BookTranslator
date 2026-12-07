@@ -13,6 +13,13 @@ namespace BookTranslator.Specs.Steps;
 [Binding]
 public sealed class SourceBookSteps(RunContext context)
 {
+    [Given("the source file is named {}")]
+    public void GivenSourceFileName(TextArg name) =>
+        context.Project = context.Project with
+        {
+            SourceFile = name.Value ?? throw new ArgumentException("The source file name cannot be (null).", nameof(name))
+        };
+
     [Given("a source EPUB titled {} by the authors {}")]
     public void GivenSourceEpub(TextArg title, ListArg authors)
     {
@@ -32,7 +39,11 @@ public sealed class SourceBookSteps(RunContext context)
     [Given("a source PDF titled {} by the author {}")]
     public void GivenSourcePdf(TextArg title, TextArg author)
     {
-        context.Project = context.Project with { SourceFile = "book.pdf" };
+        var file = context.Project.SourceFile;
+        if (file == RunContext.DefaultSourceFile)
+            context.Project = context.Project with { SourceFile = "book.pdf" };
+        else if (!file.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException($"A source PDF cannot be written to \"{file}\": name it *.pdf.");
         Directory.CreateDirectory(context.Paths.SourceFolder);
         var builder = new PdfDocumentBuilder();
         builder.DocumentInformation.Title = title.Value;

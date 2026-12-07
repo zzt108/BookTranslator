@@ -130,7 +130,7 @@ Feature: Translation
       Then the translated title is (null)
 
   Rule: Translation.Title
-    A run that translates at least one chunk, a trial or the full run, first translates the book's title when the project has none yet; an answer that is not a single line, or is much longer than the original, is dropped. Re-translations and runs that translate nothing leave the title alone. Retries of the title request are counted with the chunks' retries.
+    A run that translates at least one chunk, a trial or the full run, first translates the book's title when the project has none yet; an answer that is not a single line, or is much longer than the original, is dropped. A book whose title is still a placeholder (see `Reading.SourceTitle`) gets no title request; the run's title note says to type the title by hand. Re-translations and runs that translate nothing leave the title alone. Retries of the title request are counted with the chunks' retries.
 
     Scenario: A full run proposes the title and uses it for the output
       Given a book of 2 chunks
@@ -188,6 +188,23 @@ Feature: Translation
         | "Dune"                 | "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"                      | (null)                                                         |
         | "TTTTTTTTTTTTTTTTTTTT" | "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"  | "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" |
         | "TTTTTTTTTTTTTTTTTTTT" | "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" | (null)                                                         |
+
+    Scenario: A placeholder metadata title is replaced by the file name in the title request
+      Given the source file is named "Grof.pdf"
+      And a source PDF titled "Untitled" by the author (null)
+      And the project has no translated title
+      When the book is translated
+      Then the title request asks for "Grof" in "Hungarian"
+
+    Scenario: A book without a usable title gets no title request
+      Given the source file is named "Untitled.pdf"
+      And a source PDF titled "Untitled" by the author (null)
+      And the project has no translated title
+      When the book is translated
+      Then the model was asked 1 time
+      And the saved translated title is (null)
+      And the title note contains "no usable title"
+      And the title note contains "Untitled"
 
     Scenario Outline: Quotes around the answer are removed
       Given a book of 1 chunks

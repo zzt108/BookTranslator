@@ -89,8 +89,14 @@ public sealed class TranslationRun(ILlmClient llm, RetryPolicy retry, TimeProvid
             {
                 if (completed >= plan.Limit) break;
                 if (translated == 0 && string.IsNullOrWhiteSpace(project.TranslatedTitle))
-                    (project, titleNote) = await ProposeTitleAsync(
-                        plan, project, book.Book.Title, strategy, glossary, () => retries++, ct);
+                {
+                    // A placeholder would be translated faithfully ("Untitled"), so it is not sent at all.
+                    if (SourceTitle.IsPlaceholder(book.Book.Title))
+                        titleNote = NoUsableTitle(book.Book.Title);
+                    else
+                        (project, titleNote) = await ProposeTitleAsync(
+                            plan, project, book.Book.Title, strategy, glossary, () => retries++, ct);
+                }
                 var (paragraphs, result) = await TranslateAsync(plan, strategy, glossary, chunk, previous,
                     () => retries++, ct);
                 text = string.Join("\n\n", paragraphs);
@@ -144,6 +150,10 @@ public sealed class TranslationRun(ILlmClient llm, RetryPolicy retry, TimeProvid
         && Json.Read<TranslationProject>(plan.Paths.ProjectJson)?.TranslatedTitle is { } saved
             ? plan.Project with { TranslatedTitle = saved }
             : plan.Project;
+
+    private static string NoUsableTitle(string title) =>
+        $"The book has no usable title (the source says \"{title}\"), so no translated title was proposed. " +
+        "Type it on the Source tab; the trial's first chunk usually holds the title page.";
 
     /// <summary>
     /// Asks the model for the book's title in the target language and saves an acceptable answer in project.json

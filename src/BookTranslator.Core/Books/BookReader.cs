@@ -30,8 +30,8 @@ public static class BookReader
         var opf = LoadXml(zip, opfPath);
         string baseDir = opfPath.Contains('/') ? opfPath[..(opfPath.LastIndexOf('/') + 1)] : "";
 
-        string? declared = opf.Descendants().FirstOrDefault(e => e.Name.LocalName == "title")?.Value.Trim();
-        string title = string.IsNullOrEmpty(declared) ? Path.GetFileNameWithoutExtension(path) : declared;
+        string? declared = opf.Descendants().FirstOrDefault(e => e.Name.LocalName == "title")?.Value;
+        string title = SourceTitle.Resolve(declared, path);
 
         var authors = opf.Descendants()
             .Where(e => e.Name.LocalName == "creator")
@@ -103,9 +103,7 @@ public static class BookReader
     static Book ReadPdf(string path, int pagesPerChapter)
     {
         using var doc = PdfDocument.Open(path);
-        string title = string.IsNullOrWhiteSpace(doc.Information.Title)
-            ? Path.GetFileNameWithoutExtension(path)
-            : doc.Information.Title!;
+        string title = SourceTitle.Resolve(doc.Information.Title, path);
 
         var chapters = new List<Chapter>();
         var current = new List<string>();
