@@ -2,7 +2,7 @@
 
 Generated from the feature files. Do not edit by hand: run the tests with UPDATE_RULES_OVERVIEW=1 to regenerate.
 
-✅ 41 · ◐ 1 · ❌ 0 · ⛔ 0 · 🐞 0
+✅ 45 · ◐ 1 · ❌ 0 · ⛔ 0 · 🐞 0
 
 ## Chunking
 
@@ -54,8 +54,10 @@ Generated from the feature files. Do not edit by hand: run the tests with UPDATE
 | Output.LanguageCode | The EPUB carries the ISO 639-1 code of the target language, or "und" for a language the app does not know. | ✅ | 2 | 4 |  | Output.feature |
 | Output.FileName | The output files are named <language code> - <translated title> (<original title>); the part in brackets is left out when there is no translated title or it equals the original, characters a file name cannot hold are removed, and a name longer than 150 characters loses the bracketed part first. | ✅ | 4 | 10 |  | Output.feature |
 | Output.PathLength | The full path of every file the output is written to, its temporary file included, stays within 240 characters: in a long output folder the name is shortened the same way as a name over 150 characters, but not below 30 characters; when even that does not fit, the files are still written and a warning says the folder is too long. | ✅ | 6 | 8 |  | Output.feature |
-| Output.Metadata | The EPUB's title, and the Markdown heading, is the translated title, or the original title when there is none; the EPUB lists the source book's authors. | ✅ | 8 | 9 |  | Output.feature |
+| Output.Metadata | The EPUB's title, and the Markdown heading, is the translated title, or the original title when there is none. | ✅ | 4 | 5 |  | Output.feature |
+| Output.Authors | The EPUB lists the project's authors when it has any; otherwise the source book's authors, without placeholders such as "Unknown Author" or "Unknown". | ✅ | 6 | 12 |  | Output.feature |
 | Output.Cleanup | After the output is written, only the EPUB and Markdown just written remain in the output folder; a file that cannot be deleted is left for the next rebuild, and other kinds of files are not touched. | ✅ | 5 | 5 |  | Output.feature |
+| Output.Refresh | After the title or the authors are saved, the output is written again when the output folder already holds an EPUB; without one, nothing is written. | ✅ | 5 | 5 |  | Output.feature |
 
 ## Projects
 
@@ -65,6 +67,8 @@ Generated from the feature files. Do not edit by hand: run the tests with UPDATE
 | Projects.Duplicate | A book is identified by its content, not its name: an upload whose content matches the book of one or more projects is reported as already in those projects and creates no project, unless the user asks for another one. Projects made before the content was recorded are recognized too. | ✅ | 5 | 5 |  | Projects.feature |
 | Projects.Storage | A project lives in a folder named after its slug and keeps the uploaded book under a safe file name: no folder part, no invalid characters, only `.epub` or `.pdf`. A project loaded from a folder takes that folder's name. An upload is received into a temporary place first and becomes a project only when it is moved into its folder; an upload that is refused, discarded or left over from an earlier run leaves nothing behind. | ✅ | 6 | 7 |  | Projects.feature |
 | Projects.Delete | Deleting a project moves its whole folder to the Recycle Bin under its own name, and the project is gone from the list; a project with a file in use, one that does not exist, or one whose folder from an earlier failed delete is in the way, is refused and nothing is moved. | ✅ | 5 | 6 |  | Projects.feature |
+| Projects.AuthorList | The authors field separates authors with "&", as Calibre does: the parts are trimmed and blank ones dropped; a field with no author left means the authors of the source. | ✅ | 3 | 7 |  | Projects.feature |
+| Projects.Metadata | Saving the translated title or the authors changes only that field of the saved project; a blank title and an empty author list are stored as none. | ✅ | 5 | 6 |  | Projects.feature |
 
 ## Reading
 

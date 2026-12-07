@@ -8,22 +8,6 @@ Backlog of ideas and issues.
 
 Performance only, parked: the book is read once to decide whether the engine is needed and again by the run.
 
-### Junk title and `Unknown Author` copied from the source metadata (2026-12-06)
-
-Title part done by "Placeholder title bug" (`.doc/26-12-07 Placeholder title bug/`): placeholder titles give the file
-name and a ` -- ` catalogue string keeps its first part. The author part stays open.
-
-Cause 2 of "Output EPUB cannot be opened in Calibre…" (cause 1, the path length, is done: see "Done" below). Found
-with the "Antwort auf Hiob" project.
-
-The source EPUB's `dc:title` is a long catalogue string (title, author, edition, year, publisher and a file hash,
-joined by ` -- `), the model translated all of it into `translatedTitle`, and the source's only `dc:creator` is `Unknown Author`, copied
-to the output. The writer is correct (checked `content.opf`); the input is junk.
-
-Open: a "clean title" step (the user edits the translated title by hand today), skipping `Unknown Author`-like
-placeholders, or nothing. Probably best solved together with the idea "Edited title and author written into the
-finished output" (a project author field).
-
 ### App logs split between two folders, depending on who started the app (2026-12-07)
 
 Found with "Placeholder title bug". The user saw only one day of logs, but `LogCleanup` keeps 14 days. The Claude
@@ -43,11 +27,11 @@ Found with "Placeholder title bug": a deleted "Holotropic Mind" project in the R
 `"sourceSha256": "e3b0c442…b855"`, the SHA-256 of zero bytes. An upload (drag and drop?) produced an empty source
 file and still became a project. Expected: an empty or unreadable book is refused before a project is made.
 
-### A typed but unsaved translated title is lost when a trial runs (2026-12-07)
+### Unsaved changes of the other Source tab fields are not seen by a job (2026-12-07)
 
-The Source tab's translated title field is saved only by **Save**. A trial started without saving does not see the
-typed text, proposes its own title and saves it; the field keeps the typed text until the page is reloaded.
-Open: warn on unsaved changes when a job is started, save the field on blur, or take the field's value into the job.
+Languages, chunk size, PDF pages and profile are saved only by **Save**; a job started without it uses the stored
+values. The translated title and the authors are saved on change since "Title and author".
+Open: warn on unsaved changes when a job is started.
 
 ## In progress
 
@@ -63,6 +47,11 @@ Open: warn on unsaved changes when a job is started, save the field on blur, or 
   Qwen Q6_K, 29.3 GB).
 
 ## Ideas
+
+### More editable metadata: original title, publisher, date, series (2026-12-07)
+
+Parked as "next up" in spec §1 of `.doc/26-12-07 Title and author/` (the language field too). Needs its own feature
+folder (Phase 1).
 
 ### An icon for the app, the tray included (2026-12-06)
 
@@ -80,25 +69,6 @@ Open questions:
 - A state in the tray icon (idle / translating / engine failed), or one static icon? The tooltip could carry the
   state instead.
 - Light and dark taskbar: does the icon read on both?
-
-### Edited title and author written into the finished output (2026-12-06)
-
-Request: when the project's title or author changes, the finished output EPUB (and PDF) should carry the new values.
-
-Not part of the current spec. Needs its own feature folder (Phase 1).
-
-Current state: the translated title is editable on the Source tab and goes into the EPUB's `dc:title`, the Markdown
-heading and the file name, but only when the output is written again (end of a full run, or "Rebuild from the
-chunks" on the Output tab). The authors come only from the source file's metadata; the project has no author field.
-There is no PDF output (EPUB and Markdown only); see "Table of contents and layout in the translated output".
-
-Open questions:
-- Rewrite the output automatically when the field is saved, or is the existing rebuild button enough (with a hint
-  that the output is out of date)?
-- A project field for the authors (several, in order), proposed from the source and editable? Also an editable
-  original title?
-- Is this the fix for the issue "Junk title and `Unknown Author` copied from the source metadata"?
-- Which other metadata: language, publisher, date, series?
 
 ### Word, Markdown and plain text source files (2026-12-06)
 
@@ -253,6 +223,9 @@ Open questions:
 
 Kept as one-liners; the details live in the feature folders.
 
+- **Title and author** (2026-12-07): `.doc/26-12-07 Title and author/`, rules `Projects.AuthorList`,
+  `Projects.Metadata`, `Output.Authors`, `Output.Refresh`; closes the unsaved translated title, the edited title and
+  author in the output, and the `Unknown Author` placeholder. Manual check passed.
 - **Placeholder title bug** (2026-12-07): `.doc/26-12-07 Placeholder title bug/`, rules `Reading.SourceTitle`,
   `Translation.Title`, branch `bug/placeholder-title`.
 - **Drag and drop a book to create a project, and delete a project** (2026-12-06): `.doc/26-12-06 Drag and drop

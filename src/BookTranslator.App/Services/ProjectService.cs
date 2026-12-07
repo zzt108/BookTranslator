@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using BookTranslator.Core;
 using BookTranslator.Core.Books;
 using BookTranslator.Core.Engine;
@@ -6,7 +7,8 @@ using BookTranslator.Core.Translation;
 
 namespace BookTranslator.App.Services;
 
-public sealed record SourceInfo(string Title, int Chapters, int Words, int Chunks, int Oversized, string Preview);
+public sealed record SourceInfo(string Title, int Chapters, int Words, int Chunks, int Oversized, string Preview,
+                                IReadOnlyList<string> Authors);
 
 public sealed record ReviewItem(ChunkId Id, string Source, string? Translation, string? Warning, bool Oversized);
 
@@ -26,6 +28,11 @@ public sealed class ProjectService(IProjectStore store, IProfileStore profiles, 
                                    ILogger<ProjectService> logger)
 {
     private const int PreviewLength = 20_000;
+
+    private readonly ProjectMetadata _metadata = new(store);
+
+    /// <summary>One per project: output writes outside a job must not meet each other's half-written files.</summary>
+    private readonly ConcurrentDictionary<string, SemaphoreSlim> _outputLocks = new();
 
     public IReadOnlyList<TranslationProject> List() => store.List();
 
@@ -89,7 +96,8 @@ public sealed class ProjectService(IProjectStore store, IProfileStore profiles, 
             book.Book.Chapters.Sum(c => c.Paragraphs.Sum(Chunker.CountWords)),
             book.Chunks.Count,
             book.Chunks.Count(c => c.Chunk.IsOversized),
-            markdown.Length > PreviewLength ? markdown[..PreviewLength] + "\n\n[...]" : markdown);
+            markdown.Length > PreviewLength ? markdown[..PreviewLength] + "\n\n[...]" : markdown,
+            SourceAuthors.Usable(book.Book.Authors));
     });
 
     public string ReadGlossary(string slug)
@@ -154,20 +162,60 @@ public sealed class ProjectService(IProjectStore store, IProfileStore profiles, 
         return new TrialView(source, columns);
     });
 
-    public Task<OutputFiles?> RebuildOutputAsync(TranslationProject project)
+    /// <summary>Saves only the translated title; an existing output is written again.</summary>
+    public Task<MetadataSaved> SaveTitleAsync(string slug, string? translatedTitle) =>
+        SaveMetadataAsync(slug, () => _metadata.SaveTitle(slug, translatedTitle));
+
+    /// <summary>Saves only the authors; an existing output is written again.</summary>
+    public Task<MetadataSaved> SaveAuthorsAsync(string slug, IReadOnlyList<string>? authors) =>
+        SaveMetadataAsync(slug, () => _metadata.SaveAuthors(slug, authors));
+
+    private async Task<MetadataSaved> SaveMetadataAsync(string slug, Func<MetadataSaved> save)
+    {
+        EnsureIdle(slug);
+        return await WithOutputLockAsync(slug, () =>
+        {
+            var saved = save();
+            LogNotes(slug, saved.Output);
+            return saved;
+        });
+    }
+
+    public async Task<OutputFiles?> RebuildOutputAsync(TranslationProject project)
     {
         EnsureIdle(project.Slug);
-        return Task.Run(() =>
+        return await WithOutputLockAsync(project.Slug, () =>
         {
             var paths = Paths(project.Slug);
-            var output = OutputBuilder.Write(ChunkedBook.Load(project, paths), project, paths);
-            if (output is { NotDeleted.Count: > 0 })
-                logger.LogWarning("{Project}: old output files could not be deleted and stay for the next rebuild: {Files}",
-                    project.Slug, string.Join(", ", output.NotDeleted));
-            if (output?.PathNote is { } pathNote)
-                logger.LogWarning("{Project}: {Note}", project.Slug, pathNote);
+            // The stored project: a metadata save may have finished after the page took its snapshot.
+            var current = store.Load(project.Slug) ?? project;
+            var output = OutputBuilder.Write(ChunkedBook.Load(current, paths), current, paths);
+            LogNotes(project.Slug, output);
             return output;
         });
+    }
+
+    private async Task<T> WithOutputLockAsync<T>(string slug, Func<T> write)
+    {
+        var gate = _outputLocks.GetOrAdd(slug, _ => new SemaphoreSlim(1, 1));
+        await gate.WaitAsync();
+        try
+        {
+            return await Task.Run(write);
+        }
+        finally
+        {
+            gate.Release();
+        }
+    }
+
+    private void LogNotes(string slug, OutputFiles? output)
+    {
+        if (output is { NotDeleted.Count: > 0 })
+            logger.LogWarning("{Project}: old output files could not be deleted and stay for the next rebuild: {Files}",
+                slug, string.Join(", ", output.NotDeleted));
+        if (output?.PathNote is { } pathNote)
+            logger.LogWarning("{Project}: {Note}", slug, pathNote);
     }
 
     public IReadOnlyList<FileInfo> OutputFiles(string slug)
