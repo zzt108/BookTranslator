@@ -51,7 +51,8 @@ Open: warn on unsaved changes when a job is started, save the field on blur, or 
 
 ## In progress
 
-(nothing)
+- **Translation queue** (2026-12-07): `.doc/26-12-07 Translation queue/`, spec approved, Phase 2
+  `todo.md` written, branch `feature/translation-queue` created, Phase 3 not started.
 
 ## Waiting for a manual check
 
