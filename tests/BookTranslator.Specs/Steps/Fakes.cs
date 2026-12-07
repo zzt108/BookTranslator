@@ -1,4 +1,5 @@
 using BookTranslator.Core.Engine;
+using BookTranslator.Core.Platform;
 using BookTranslator.Core.Translation;
 using Microsoft.Extensions.Time.Testing;
 
@@ -38,5 +39,18 @@ public sealed class FakeLlmClient : ILlmClient
         return Task.FromResult(Behaviours.Count > 0
             ? Behaviours.Dequeue()()
             : new LlmResult($"T{Calls.Count}", 10, 5));
+    }
+}
+
+/// <summary>Records the folders it was given and moves them into a folder of its own, as the Recycle Bin would.</summary>
+public sealed class RecordingFolderRecycler(string binFolder) : IFolderRecycler
+{
+    public List<string> Recycled { get; } = [];
+
+    public void Recycle(string folder)
+    {
+        Recycled.Add(folder);
+        Directory.CreateDirectory(binFolder);
+        Directory.Move(folder, Path.Combine(binFolder, Path.GetFileName(folder)));
     }
 }
