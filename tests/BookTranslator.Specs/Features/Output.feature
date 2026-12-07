@@ -128,16 +128,15 @@ Feature: Output
       And a path warning of 246 characters is reported
 
   Rule: Output.Metadata
-    The EPUB's title, and the Markdown heading, is the translated title, or the original title when there is none; the EPUB lists the source book's authors.
+    The EPUB's title, and the Markdown heading, is the translated title, or the original title when there is none.
 
-    Scenario: The translated title and the source author are in the output
+    Scenario: The translated title is in the output
       Given a source EPUB titled "The Hobbit" by the authors "J. R. R. Tolkien"
       And the project has the translated title "A hobbit"
       And chunk 1 was translated as "Egy hobbit."
       When the output is rebuilt
       Then the EPUB title is "A hobbit"
       And the EPUB navigation title is "A hobbit"
-      And the EPUB authors are "J. R. R. Tolkien"
       And the Markdown heading is "A hobbit"
 
     Scenario: Without a translated title the original title is used
@@ -147,18 +146,6 @@ Feature: Output
       When the output is rebuilt
       Then the EPUB title is "The Hobbit"
       And the Markdown heading is "The Hobbit"
-
-    Scenario: Every author of an EPUB source is listed, in order
-      Given a source EPUB titled "Good Omens" by the authors "Terry Pratchett", "Neil Gaiman"
-      And chunk 1 was translated as "Jó omenek."
-      When the output is rebuilt
-      Then the EPUB authors are "Terry Pratchett", "Neil Gaiman"
-
-    Scenario: An EPUB source without an author gives an EPUB without one
-      Given a source EPUB titled "Anonymous" by the authors (none)
-      And chunk 1 was translated as "Névtelen."
-      When the output is rebuilt
-      Then the EPUB authors are (none)
 
     Scenario Outline: A source EPUB with a blank title falls back to the file name
       Given a source EPUB titled <title> by the authors (none)
@@ -174,12 +161,6 @@ Feature: Output
         | ""    |
         | "   " |
 
-    Scenario: The author of a PDF source is listed as one author
-      Given a source PDF titled "A Wizard of Earthsea" by the author "Le Guin, Ursula K."
-      And chunk 1 was translated as "Egy földtengeri varázsló."
-      When the output is rebuilt
-      Then the EPUB authors are "Le Guin, Ursula K."
-
     Scenario: Characters that XML and file names treat specially are kept in the metadata
       Given a source EPUB titled "The Hobbit" by the authors "Smith & Jones"
       And the project has the translated title "Kard & toll: miért?"
@@ -189,11 +170,59 @@ Feature: Output
       And the EPUB authors are "Smith & Jones"
       And the output EPUB is named "hu - Kard & toll miért (The Hobbit)"
 
+  Rule: Output.Authors
+    The EPUB lists the project's authors when it has any; otherwise the source book's authors, without placeholders such as "Unknown Author" or "Unknown".
+
+    Scenario: Every author of an EPUB source is listed, in order
+      Given a source EPUB titled "Good Omens" by the authors "Terry Pratchett", "Neil Gaiman"
+      And chunk 1 was translated as "Jó omenek."
+      When the output is rebuilt
+      Then the EPUB authors are "Terry Pratchett", "Neil Gaiman"
+
+    Scenario: An EPUB source without an author gives an EPUB without one
+      Given a source EPUB titled "Anonymous" by the authors (none)
+      And chunk 1 was translated as "Névtelen."
+      When the output is rebuilt
+      Then the EPUB authors are (none)
+
+    Scenario: The author of a PDF source is listed as one author
+      Given a source PDF titled "A Wizard of Earthsea" by the author "Le Guin, Ursula K."
+      And chunk 1 was translated as "Egy földtengeri varázsló."
+      When the output is rebuilt
+      Then the EPUB authors are "Le Guin, Ursula K."
+
     Scenario: Authors are trimmed and blank ones are skipped
       Given a source EPUB titled "Good Omens" by the authors "  Neil Gaiman  ", ""
       And chunk 1 was translated as "Jó omenek."
       When the output is rebuilt
       Then the EPUB authors are "Neil Gaiman"
+
+    Scenario Outline: The project's authors replace the source's
+      Given a source EPUB titled "Answer to Job" by the authors <source>
+      And the project has the authors <project>
+      And chunk 1 was translated as "Válasz Jóbnak."
+      When the output is rebuilt
+      Then the EPUB authors are <listed>
+
+      Examples:
+        | source           | project            | listed             |
+        | "C. G. Jung"     | "Carl Gustav Jung" | "Carl Gustav Jung" |
+        | "Unknown Author" | "Carl Gustav Jung" | "Carl Gustav Jung" |
+
+    Scenario Outline: Placeholder authors of the source are left out
+      Given a source EPUB titled "Answer to Job" by the authors <source>
+      And chunk 1 was translated as "Válasz Jóbnak."
+      When the output is rebuilt
+      Then the EPUB authors are <listed>
+
+      Examples:
+        | source                         | listed       |
+        | "Unknown Author"               | (none)       |
+        | "unknown"                      | (none)       |
+        | "Ismeretlen"                   | (none)       |
+        | "Unknown Author", "C. G. Jung" | "C. G. Jung" |
+        | "Anonymous"                    | "Anonymous"  |
+        | "Unknown Writers Guild"        | "Unknown Writers Guild" |
 
   Rule: Output.Cleanup
     After the output is written, only the EPUB and Markdown just written remain in the output folder; a file that cannot be deleted is left for the next rebuild, and other kinds of files are not touched.
@@ -241,3 +270,42 @@ Feature: Output
       And the output folder holds the files "notes.txt"
       When the output is rebuilt
       Then the output folder holds exactly the files "notes.txt", "hu - A hobbit (The Hobbit).epub", "hu - A hobbit (The Hobbit).md"
+
+  Rule: Output.Refresh
+    After the title or the authors are saved, the output is written again when the output folder already holds an EPUB; without one, nothing is written.
+
+    Scenario: An EPUB with an upper-case extension is refreshed too
+      Given a source EPUB titled "The Hobbit" by the authors (none)
+      And chunk 1 was translated as "Egy hobbit."
+      And the output folder holds the files "hu - A hobbit (The Hobbit).EPUB"
+      When the translated title "A babó" is saved
+      Then the output folder holds exactly the files "hu - A babó (The Hobbit).epub", "hu - A babó (The Hobbit).md"
+
+    Scenario: A saved title renames the existing output
+      Given a source EPUB titled "The Hobbit" by the authors (none)
+      And chunk 1 was translated as "Egy hobbit."
+      And the output folder holds the files "hu - A hobbit (The Hobbit).epub"
+      When the translated title "A babó" is saved
+      Then the output folder holds exactly the files "hu - A babó (The Hobbit).epub", "hu - A babó (The Hobbit).md"
+      And the EPUB title is "A babó"
+      And the Markdown heading is "A babó"
+
+    Scenario: Saved authors reach the existing EPUB
+      Given a source EPUB titled "The Hobbit" by the authors "J. R. R. Tolkien"
+      And chunk 1 was translated as "Egy hobbit."
+      And the output is rebuilt
+      When the authors "C. G. Jung" are saved
+      Then the EPUB authors are "C. G. Jung"
+
+    Scenario: Without an output folder nothing is written
+      Given a source EPUB titled "The Hobbit" by the authors (none)
+      And chunk 1 was translated as "Egy hobbit."
+      When the translated title "A babó" is saved
+      Then there is no output folder
+
+    Scenario: An output folder without an EPUB is left alone
+      Given a source EPUB titled "The Hobbit" by the authors (none)
+      And chunk 1 was translated as "Egy hobbit."
+      And the output folder holds the files "notes.txt"
+      When the translated title "A babó" is saved
+      Then the output folder holds exactly the files "notes.txt"

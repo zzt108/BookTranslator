@@ -11,7 +11,14 @@
         <label title="Name of the project in this app. The EPUB and the output file names use the translated title below, or the title stored in the source book when there is none.">Title <input class="wide" @bind="_title" /></label>
     </div>
     <div class="row">
-        <label title="Used for the output file name and the EPUB title. Filled in by the next trial or full run when empty. Changing a language clears it.">Translated title <input class="wide" @bind="_translatedTitle" placeholder="Proposed by the next trial or full run" /></label>
+        <label title="Used for the output file name and the EPUB title. Saved when you leave the field or press Enter. Filled in by the next trial or full run when empty. Changing a language clears it.">Translated title <input class="wide" @bind="_translatedTitle" @bind:after="SaveTitleAsync" disabled="@Jobs.IsBusyWith(Project.Slug)" readonly="@_savingMetadata" placeholder="Proposed by the next trial or full run" /></label>
+        @if (LanguagesUnsaved)
+        {
+            <span class="warning">The languages are not saved yet: Save saves the title.</span>
+        }
+    </div>
+    <div class="row">
+        <label title="Several authors are separated by &amp;, as in Calibre. An empty field means the source's authors, without placeholders such as Unknown Author.">Authors <input class="wide" @bind="_authors" @bind:after="SaveAuthorsAsync" disabled="@Jobs.IsBusyWith(Project.Slug)" readonly="@_savingMetadata" placeholder="@AuthorsPlaceholder" /></label>
     </div>
     <div class="row">
         <label title="Language of the book">From
@@ -44,6 +51,23 @@
     </div>
 </div>
 
+@if (_savingMetadata)
+{
+    <p>Saving…</p>
+}
+else if (_output is not null)
+{
+    <p>The output was written again.</p>
+    @if (_output.NotDeleted.Count > 0)
+    {
+        <p class="warning">Old output files could not be deleted and stay for the next rebuild: @string.Join(", ", _output.NotDeleted)</p>
+    }
+    @if (_output.PathNote is not null)
+    {
+        <p class="warning">@_output.PathNote</p>
+    }
+}
+
 @if (_busy)
 {
     <p>Reading the book…</p>
@@ -67,6 +91,10 @@ else if (_info is not null)
 
     private string _title = "";
     private string _translatedTitle = "";
+    private string _authors = "";
+    private bool _savingMetadata;
+    private Task _metadataSave = Task.CompletedTask;
+    private OutputFiles? _output;      // what the last metadata save wrote
     private string? _loadedTitle;      // the saved translated title this tab last saw
     private string _titleFrom = "";    // the language pair the translated title in the field belongs to
     private string _titleTo = "";
@@ -84,8 +112,44 @@ else if (_info is not null)
         (_title, _from, _to) = (Project.Title, Project.From, Project.To);
         (_translatedTitle, _loadedTitle) = (Project.TranslatedTitle ?? "", Project.TranslatedTitle);
         (_titleFrom, _titleTo) = (Project.From, Project.To);
+        _authors = AuthorList.Format(Project.Authors ?? []);
         (_chunkWords, _pdfPages, _profileId) = (Project.ChunkWords, Project.PdfPagesPerChapter, Project.ProfileId);
         await AnalyzeAsync(Project);
+    }
+
+    private bool LanguagesUnsaved => !ReferenceEquals(Project.WithLanguages(_from, _to), Project);
+
+    private string AuthorsPlaceholder => _info is { Authors.Count: > 0 }
+        ? AuthorList.Format(_info.Authors)
+        : "Author One & Author Two";
+
+    /// <summary>A title belongs to its language pair, so it waits for Save while the languages are unsaved.</summary>
+    private Task SaveTitleAsync() => LanguagesUnsaved
+        ? Task.CompletedTask
+        : _metadataSave = SaveMetadataAsync(async () =>
+        {
+            var saved = await ProjectsService.SaveTitleAsync(Project.Slug, _translatedTitle);
+            _translatedTitle = saved.Project.TranslatedTitle ?? "";
+            return saved;
+        });
+
+    private Task SaveAuthorsAsync() => _metadataSave = SaveMetadataAsync(async () =>
+    {
+        var saved = await ProjectsService.SaveAuthorsAsync(Project.Slug, AuthorList.Parse(_authors));
+        _authors = AuthorList.Format(saved.Project.Authors ?? []);
+        return saved;
+    });
+
+    /// <summary>On an error the typed text stays in the field.</summary>
+    private async Task SaveMetadataAsync(Func<Task<MetadataSaved>> save)
+    {
+        _savingMetadata = true;
+        _output = null;
+        await Try(async () => _output = (await save()).Output);
+        // The field is saved even when writing the output failed, so ask the store.
+        _loadedTitle = ProjectsService.Get(Project.Slug)?.TranslatedTitle;
+        _savingMetadata = false;
+        await Saved.InvokeAsync();
     }
 
     /// <summary>The title belongs to the language pair, so it empties the moment a language changes.</summary>
@@ -117,11 +181,13 @@ else if (_info is not null)
 
     private async Task SaveAsync()
     {
+        await _metadataSave; // leaving a field by clicking Save starts that field's save first
         var changed = Project with
         {
             Title = _title.Trim(), From = _from, To = _to, ChunkWords = _chunkWords,
             PdfPagesPerChapter = _pdfPages, ProfileId = _profileId,
             TranslatedTitle = string.IsNullOrWhiteSpace(_translatedTitle) ? null : _translatedTitle.Trim(),
+            Authors = AuthorList.Parse(_authors),
         };
         await Try(() => ProjectsService.Save(changed));
         if (Error is not null) return;

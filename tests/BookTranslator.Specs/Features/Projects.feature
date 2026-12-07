@@ -139,3 +139,60 @@ Feature: Projects
       When the book "The Hobbit.epub" with content A is uploaded
       Then the book is already in the projects (none)
       And the projects are "the-hobbit"
+
+  Rule: Projects.AuthorList
+    The authors field separates authors with "&", as Calibre does: the parts are trimmed and blank ones dropped; a field with no author left means the authors of the source.
+
+    Scenario Outline: The field text is read as a list of authors
+      When the authors field text <text> is read
+      Then the field gives the authors <authors>
+
+      Examples:
+        | text                            | authors                           |
+        | "Terry Pratchett & Neil Gaiman" | "Terry Pratchett", "Neil Gaiman"  |
+        | "  Le Guin, Ursula K.  "        | "Le Guin, Ursula K."              |
+        | "A && B"                        | "A", "B"                          |
+        | ""                              | (null)                            |
+        | " & "                           | (null)                            |
+
+    Scenario: Several authors are shown with a separator
+      When the authors "A", "B" are shown in the field
+      Then the field text is "A & B"
+
+    Scenario: No authors leave the field empty
+      When the authors (none) are shown in the field
+      Then the field text is ""
+
+  Rule: Projects.Metadata
+    Saving the translated title or the authors changes only that field of the saved project; a blank title and an empty author list are stored as none.
+
+    Scenario Outline: A saved title is trimmed and a blank one is none
+      When the translated title <title> is saved
+      Then the translated title is <stored>
+
+      Examples:
+        | title       | stored   |
+        | "  A babó " | "A babó" |
+        | "   "       | (null)   |
+
+    Scenario: Saving the title keeps the saved languages
+      Given the project translates from "German" to "Hungarian"
+      When the translated title "Felelet Jóbnak" is saved
+      Then the translated title is "Felelet Jóbnak"
+      And the project translates from "German" to "Hungarian"
+
+    Scenario: Saving the authors keeps the title
+      Given the project has the translated title "A hobbit"
+      When the authors "C. G. Jung" are saved
+      Then the translated title is "A hobbit"
+      And the project authors are "C. G. Jung"
+
+    Scenario: Saving the title keeps the authors
+      Given the project has the authors "C. G. Jung"
+      When the translated title "A babó" is saved
+      Then the project authors are "C. G. Jung"
+
+    Scenario: An empty author list in the project file is none
+      Given the project file holds an empty author list
+      When the project file is read
+      Then the project authors are (null)
