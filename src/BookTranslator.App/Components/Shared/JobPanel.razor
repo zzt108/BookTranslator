@@ -62,11 +62,6 @@
 
     protected override void OnInitialized() => Watch(Jobs.Changes);
 
-    private static string Eta(TimeSpan? remaining) => remaining switch
-    {
-        null => "known after the first chunk",
-        { TotalMinutes: < 1 } => "less than 1 min",
-        { TotalHours: < 1 } left => $"{left.Minutes} min",
-        { } left => $"{(int)left.TotalHours} h {left.Minutes} min",
-    };
+    private static string Eta(TimeSpan? remaining) =>
+        remaining is { } left ? DurationText.Format(left) : "known after the first chunk";
 }

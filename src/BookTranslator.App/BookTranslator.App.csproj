@@ -10,7 +10,13 @@
     <_UseWindowsGraphicalUserInterface>true</_UseWindowsGraphicalUserInterface>
     <AssemblyName>BookTranslator</AssemblyName>
     <UseWindowsForms>true</UseWindowsForms>
+    <ApplicationIcon>Icon\app.ico</ApplicationIcon>
   </PropertyGroup>
+
+  <ItemGroup>
+    <!-- The tray loads it from here; ApplicationIcon only gives the exe its icon. -->
+    <EmbeddedResource Include="Icon\app.ico" LogicalName="BookTranslator.app.ico" />
+  </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\BookTranslator.Core\BookTranslator.Core.csproj" />

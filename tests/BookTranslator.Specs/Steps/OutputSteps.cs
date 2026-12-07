@@ -19,7 +19,6 @@ public sealed class OutputSteps(TempFolder temp, RunContext context)
     private string _folder = "";
     private int _limit;
     private string _name = "";
-    private string _markdown = "";
     private OutputFiles? _files;
     private FileStream? _open;
 
@@ -187,6 +186,7 @@ public sealed class OutputSteps(TempFolder temp, RunContext context)
     [Then("the output name consists of {} and the translated title")]
     public void ThenNameIsPrefixAndTitle(TextArg prefix) => _name.Should().Be(prefix.Value + _longTitle);
 
+    [Given("the output is rebuilt")]
     [When("the output is rebuilt")]
     public void WhenOutputRebuilt()
     {
@@ -194,8 +194,6 @@ public sealed class OutputSteps(TempFolder temp, RunContext context)
             ChunkedBook.Load(context.Project, context.Paths), context.Project, context.Paths);
         _files = files;
         context.LastOutput = files;
-        _path = files!.Epub;
-        _markdown = files.Markdown;
     }
 
     /// <summary>The name of the EPUB written last, without the folder and the extension.</summary>
@@ -221,13 +219,14 @@ public sealed class OutputSteps(TempFolder temp, RunContext context)
 
     [Then("the Markdown heading is {}")]
     public void ThenMarkdownHeading(TextArg title) =>
-        File.ReadAllText(_markdown).ReplaceLineEndings("\n").Should().StartWith($"# {title.Value}\n");
+        File.ReadAllText(context.LastOutput!.Markdown).ReplaceLineEndings("\n").Should().StartWith($"# {title.Value}\n");
 
     private IEnumerable<XElement> Opf() => XDocument.Parse(Entry("OEBPS/content.opf")).Descendants();
 
     private string Entry(string name)
     {
-        using var zip = ZipFile.OpenRead(_path);
+        // The output written last (rebuild or metadata save); otherwise the EPUB written directly.
+        using var zip = ZipFile.OpenRead(context.LastOutput?.Epub ?? _path);
         using var reader = new StreamReader(zip.GetEntry(name)!.Open());
         return reader.ReadToEnd();
     }

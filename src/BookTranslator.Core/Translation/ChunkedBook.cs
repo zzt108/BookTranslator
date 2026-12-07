@@ -49,9 +49,16 @@ public static class OutputBuilder
         var markdown = paths.OutputFile(stem, "md");
         Directory.CreateDirectory(paths.Output);
         AtomicFile.WriteAllText(markdown, MarkdownWriter.ToMarkdown(title, chapters));
-        EpubWriter.Write(epub, title, code, book.Book.Authors, chapters);
+        var authors = project.Authors ?? SourceAuthors.Usable(book.Book.Authors);
+        EpubWriter.Write(epub, title, code, authors, chapters);
         return new OutputFiles(epub, markdown, DeleteOthers(paths.Output, [epub, markdown]), PathNoteFor(markdown));
     }
+
+    /// <summary>True when the output folder holds an EPUB, whatever its name.</summary>
+    public static bool HasOutput(ProjectPaths paths) =>
+        Directory.Exists(paths.Output)
+        && Directory.EnumerateFiles(paths.Output)
+            .Any(f => Path.GetExtension(f).Equals(".epub", StringComparison.OrdinalIgnoreCase));
 
     /// <summary>Only when the floor of <see cref="OutputName.MinLength"/> was used and the path is still too long.</summary>
     private static string? PathNoteFor(string markdown)

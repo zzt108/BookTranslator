@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <!-- Source of every icon of BookTranslator; after a change run tools/icon/BuildIcon.cs. -->
+  <rect x="4" y="4" width="248" height="248" rx="52" fill="#0F6E6A"/>
+  <path d="M122 76 C100 58 62 54 28 66 L28 190 C62 178 100 182 122 200 Z" fill="#FFFFFF"/>
+  <path d="M134 76 C156 58 194 54 228 66 L228 190 C194 178 156 182 134 200 Z" fill="#FFFFFF"/>
+  <!-- Hidden below 32 px: the letters do not survive the small sizes. -->
+  <g id="detail" fill="none" stroke="#0F6E6A" stroke-width="12" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M54 156 L76 96 L98 156 M63 134 L89 134"/>
+    <path d="M158 160 L180 106 L202 160 M167 141 L193 141 M176 90 L192 78"/>
+  </g>
+</svg>

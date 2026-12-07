@@ -7,6 +7,9 @@ namespace BookTranslator.Specs.Steps;
 /// <summary>A list of quoted texts: <c>"a", "b"</c>, or <c>(none)</c> for an empty list. <c>\n</c> is a line break, <c>\r</c> a carriage return.</summary>
 public sealed record ListArg(IReadOnlyList<string> Items);
 
+/// <summary>A <see cref="ListArg"/> cell that may also be <c>(null)</c>: no list at all.</summary>
+public sealed record OptionalListArg(IReadOnlyList<string>? Items);
+
 /// <summary>A quoted text in which <c>\n</c> is a line break and <c>\r</c> a carriage return.</summary>
 public sealed record LinesArg(string Value);
 
@@ -26,6 +29,10 @@ public sealed class BookArgumentTransformations
             throw new FormatException($"List argument must be quoted texts or {None}, but was <{raw}>.");
         return new ListArg(Regex.Matches(raw, "\"([^\"]*)\"").Select(m => Unescape(m.Groups[1].Value)).ToList());
     }
+
+    [StepArgumentTransformation]
+    public OptionalListArg ToOptionalList(string raw) =>
+        new(raw == "(null)" ? null : ToList(raw).Items);
 
     [StepArgumentTransformation]
     public LinesArg ToLines(string raw)
