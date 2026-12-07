@@ -2,7 +2,7 @@
 
 Generated from the feature files. Do not edit by hand: run the tests with UPDATE_RULES_OVERVIEW=1 to regenerate.
 
-✅ 40 · ◐ 1 · ❌ 0 · ⛔ 0 · 🐞 0
+✅ 41 · ◐ 1 · ❌ 0 · ⛔ 0 · 🐞 0
 
 ## Chunking
 
@@ -73,6 +73,7 @@ Generated from the feature files. Do not edit by hand: run the tests with UPDATE
 | Reading.EpubParagraphs | Block elements of an EPUB page become paragraphs; head, style and script are dropped, line breaks become spaces and entities are decoded. | ✅ | 1 | 5 |  | Reading.feature |
 | Reading.SpineOrder | Chapters follow the reading order of the EPUB spine; a spine entry without a manifest item is skipped; a href may be URL-encoded and carry a fragment. | ✅ | 3 | 3 |  | Reading.feature |
 | Reading.PdfParagraphs | PDF text is rebuilt into paragraphs: bare page numbers are dropped, hyphenated words are joined, and a clearly short line that ends a sentence ends the paragraph. | ✅ | 4 | 4 |  | Reading.feature |
+| Reading.SourceTitle | The book's title is the title in the source metadata (EPUB `dc:title`, PDF document title). An empty or placeholder title (Untitled with or without a number, Unknown, No title, Title, Document) gives the source file name instead, and a catalogue string joined by ` -- ` keeps only its first part; a placeholder left after the cut also gives the file name. | ✅ | 2 | 22 |  | Reading.feature |
 
 ## Run
 
@@ -93,4 +94,4 @@ Generated from the feature files. Do not edit by hand: run the tests with UPDATE
 | Translation.Retry | A failed request is tried three times, 10 seconds apart; the last error fails the job. A cancelled job is not retried. | ✅ | 3 | 3 |  | Translation.feature |
 | Translation.PreviousContext | Each request carries the last two paragraphs of the previous chunk's translation as context, also when that chunk was translated earlier. | ✅ | 3 | 3 |  | Translation.feature |
 | Translation.TitleLanguage | A translated title belongs to the project's language pair: changing the source or target language, by hand or by restoring a run's settings, clears it. | ✅ | 2 | 4 |  | Translation.feature |
-| Translation.Title | A run that translates at least one chunk, a trial or the full run, first translates the book's title when the project has none yet; an answer that is not a single line, or is much longer than the original, is dropped. Re-translations and runs that translate nothing leave the title alone. Retries of the title request are counted with the chunks' retries. | ✅ | 14 | 22 |  | Translation.feature |
+| Translation.Title | A run that translates at least one chunk, a trial or the full run, first translates the book's title when the project has none yet; an answer that is not a single line, or is much longer than the original, is dropped. A book whose title is still a placeholder (see `Reading.SourceTitle`) gets no title request; the run's title note says to type the title by hand. Re-translations and runs that translate nothing leave the title alone. Retries of the title request are counted with the chunks' retries. | ✅ | 16 | 24 |  | Translation.feature |

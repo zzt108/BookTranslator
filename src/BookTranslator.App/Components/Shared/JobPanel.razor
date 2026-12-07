@@ -50,6 +50,10 @@
                 </span>
             }
         </div>
+        @if (last.Result?.TitleNote is { } note)
+        {
+            <div class="warning">@note</div>
+        }
     </div>
 }
 

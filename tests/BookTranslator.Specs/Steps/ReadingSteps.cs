@@ -6,7 +6,7 @@ using SpecCatalog;
 namespace BookTranslator.Specs.Steps;
 
 [Binding]
-public sealed class ReadingSteps(TempFolder temp)
+public sealed class ReadingSteps(TempFolder temp, RunContext context)
 {
     private readonly List<(string Id, string Href, string File, string Text)> _items = [];
     private readonly List<string> _spine = [];
@@ -50,6 +50,13 @@ public sealed class ReadingSteps(TempFolder temp)
         }
         _book = BookReader.Read(path, pdfPagesPerChapter: 15);
     }
+
+    [When("the source book is read")]
+    public void WhenSourceBookIsRead() =>
+        _book = BookReader.Read(context.Paths.Source(context.Project.SourceFile), pdfPagesPerChapter: 15);
+
+    [Then("the book title is {}")]
+    public void ThenBookTitleIs(TextArg expected) => _book!.Title.Should().Be(expected.Value);
 
     [Then("the chapters are {}")]
     public void ThenChaptersAre(ListArg expected) =>

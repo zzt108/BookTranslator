@@ -10,11 +10,13 @@ namespace BookTranslator.Specs.Steps;
 /// </summary>
 public sealed class RunContext(TempFolder temp)
 {
+    public const string DefaultSourceFile = "book.epub";
+
     public ProjectPaths Paths { get; set; } = new(temp.Path);
 
     public TranslationProject Project { get; set; } = new()
     {
-        Slug = "book", Title = "Book", SourceFile = "book.epub", TranslatedTitle = "Könyv",
+        Slug = "book", Title = "Book", SourceFile = DefaultSourceFile, TranslatedTitle = "Könyv",
     };
 
     public ModelProfile Profile { get; set; } = new(
