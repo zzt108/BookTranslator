@@ -24,21 +24,7 @@ finished output" (a project author field).
 
 ## In progress
 
-### Drag and drop a book to create a project, and delete a project (2026-12-06)
-
-Feature `.doc/26-12-06 Drag and drop book/`: `spec.md` agreed (Example Mapping approved 2026-12-06), no `todo.md`
-and no branch yet. Next step: Phase 2.
-
-Covers two backlog requests: drag and drop creates a new project if the file is not in a project already, and
-projects that are no longer needed can be deleted (Recycle Bin, refused while a job runs). The original questions
-are answered in the spec.
-
-Workaround until then for deleting: delete the project's folder under the projects root (default
-`Documents\BookTranslator`) while no job of that project runs or is scheduled.
-
-Related entries (split from the drag and drop request, "drag'n'drop and things compatible with it"): "Drop files
-on a project's tabs", "Drag the output out of the app", "Open a book from the Windows shell", "Paste a book from
-the clipboard".
+(nothing)
 
 ## Waiting for a manual check
 
@@ -240,6 +226,11 @@ Open questions:
 
 Kept as one-liners; the details live in the feature folders.
 
+- **Drag and drop a book to create a project, and delete a project** (2026-12-06): `.doc/26-12-06 Drag and drop
+  book/`, rules `Projects.Duplicate`, `Projects.Storage`, `Projects.Delete`, branch
+  `feature/drag-and-drop-book`. Review follow-ups done (tasks 10–19); open hand checks:
+  task 12 (pending duplicate rows across drops) and task 18 ("Deleting…" without buttons; no navigation after
+  leaving the page during an upload).
 - **A stop during the process launch leaves `llama-server` running** (2026-12-06): `.doc/26-12-06 Engine stop
   during launch bug/`, merged (PR #4).
 - **Output EPUB cannot be opened in Calibre: file name too long for the full path** (2026-12-06):

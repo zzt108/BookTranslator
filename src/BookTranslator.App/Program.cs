@@ -22,6 +22,9 @@ if (instance is null)
 
 LogCleanup.Prune(paths.Logs, DateTime.Now);
 
+// After the single-instance check: a second instance must never clear the running one's pending books.
+new FileProjectStore(() => settings.ProjectsRoot, new ShellFolderRecycler()).ClearReceived();
+
 var builder = WebApplication.CreateBuilder(new WebApplicationOptions
 {
     Args = args,
@@ -51,7 +54,9 @@ services.AddSingleton<IProcessLauncher, JobObjectProcessLauncher>();
 services.AddSingleton<IGpuQuery, NvidiaSmiQuery>();
 services.AddSingleton<IResourceProbe, WindowsResourceProbe>();
 
-services.AddSingleton<IProjectStore>(_ => new FileProjectStore(() => settings.ProjectsRoot));
+services.AddSingleton<IFolderRecycler, ShellFolderRecycler>();
+services.AddSingleton<IProjectStore>(sp => new FileProjectStore(
+    () => settings.ProjectsRoot, sp.GetRequiredService<IFolderRecycler>()));
 services.AddSingleton<IProfileStore>(_ => new JsonProfileStore(paths.Profiles));
 services.AddSingleton<ILlmClient>(sp => new SwitchingLlmClient(
     new LlmClient(sp.GetRequiredService<IHttpClientFactory>(),

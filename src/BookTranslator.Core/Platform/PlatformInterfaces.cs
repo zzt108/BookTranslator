@@ -29,3 +29,9 @@ public interface IGpuQuery
 
     Task<Version?> DriverCudaVersionAsync(CancellationToken ct);
 }
+
+public interface IFolderRecycler
+{
+    /// <summary>Moves the folder to the Recycle Bin; never deletes it permanently. Throws when that is not possible.</summary>
+    void Recycle(string folder);
+}

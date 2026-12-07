@@ -17,8 +17,41 @@ Feature: Projects
         | (none)       | "!!!.epub"           | "book"          |
         | (none)       | "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.epub" | "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" |
 
+  Rule: Projects.Duplicate
+    A book is identified by its content, not its name: an upload whose content matches the book of one or more projects is reported as already in those projects and creates no project, unless the user asks for another one. Projects made before the content was recorded are recognized too.
+
+    Scenario: A new book becomes a project
+      When the book "The Hobbit.epub" with content A is uploaded
+      Then the projects are "the-hobbit"
+
+    Scenario: The same content under another name is a duplicate
+      Given the book "The Hobbit.epub" with content A was uploaded
+      When the book "hobbit copy.epub" with content A is uploaded
+      Then the book is already in the projects "the-hobbit"
+      And the projects are "the-hobbit"
+
+    Scenario: The same name with other content is another book
+      Given the book "The Hobbit.epub" with content A was uploaded
+      When the book "The Hobbit.epub" with content B is uploaded
+      Then the projects are "the-hobbit", "the-hobbit-2"
+
+    Scenario: A project made before the content was recorded is recognized
+      Given the book "The Hobbit.epub" with content A was uploaded
+      And the project "the-hobbit" was made before this feature
+      When the book "hobbit copy.epub" with content A is uploaded
+      Then the book is already in the projects "the-hobbit"
+      And the project "the-hobbit" records the content A
+
+    Scenario: Another project can be asked for
+      Given the book "The Hobbit.epub" with content A was uploaded
+      When the book "The Hobbit.epub" with content A is uploaded
+      And another project is asked for
+      Then the projects are "the-hobbit", "the-hobbit-2"
+      When the book "The Hobbit.epub" with content A is uploaded
+      Then the book is already in the projects "the-hobbit", "the-hobbit-2"
+
   Rule: Projects.Storage
-    A project lives in a folder named after its slug and keeps the uploaded book under a safe file name: no folder part, no invalid characters, only `.epub` or `.pdf`. A project loaded from a folder takes that folder's name.
+    A project lives in a folder named after its slug and keeps the uploaded book under a safe file name: no folder part, no invalid characters, only `.epub` or `.pdf`. A project loaded from a folder takes that folder's name. An upload is received into a temporary place first and becomes a project only when it is moved into its folder; an upload that is refused, discarded or left over from an earlier run leaves nothing behind.
 
     Scenario Outline: The uploaded file name is made safe
       When the file <file> is uploaded
@@ -32,9 +65,77 @@ Feature: Projects
     Scenario: Another kind of file is refused
       When the file "book.txt" is uploaded
       Then the upload is refused and there is no project
+      And nothing is left in the temporary place
 
     Scenario: A copied project folder is a project of its own
       Given the file "The Hobbit.epub" was uploaded
       And the project folder "the-hobbit" is copied to "the-hobbit-2"
       When the project "the-hobbit-2" is loaded
       Then the project name is "the-hobbit-2"
+
+    Scenario: A book left over by an earlier run is cleared
+      Given the file "The Hobbit.epub" was uploaded
+      And a book was left in the temporary place by an earlier run
+      When the leftovers are cleared
+      Then nothing is left in the temporary place
+      And the projects are "the-hobbit"
+
+    Scenario: A discarded duplicate leaves nothing behind
+      Given the book "The Hobbit.epub" with content A was uploaded
+      When the book "hobbit copy.epub" with content A is uploaded
+      And the upload is discarded
+      Then the projects are "the-hobbit"
+      And nothing is left in the temporary place
+
+    Scenario: A project asked for after a discard leaves no folder behind
+      Given the book "The Hobbit.epub" with content A was uploaded
+      When the book "The Hobbit.epub" with content A is uploaded
+      And the upload is discarded
+      And another project is asked for
+      Then the projects are "the-hobbit"
+      And there is no folder "the-hobbit-2"
+
+  Rule: Projects.Delete
+    Deleting a project moves its whole folder to the Recycle Bin under its own name, and the project is gone from the list; a project with a file in use, one that does not exist, or one whose folder from an earlier failed delete is in the way, is refused and nothing is moved.
+
+    Scenario: A deleted project goes to the Recycle Bin
+      Given the file "The Hobbit.epub" was uploaded
+      And the file "Dune.epub" was uploaded
+      When the project "the-hobbit" is deleted
+      Then the folder "the-hobbit" went to the Recycle Bin
+      And the projects are "dune"
+
+    Scenario: A project with a file in use is refused
+      Given the file "The Hobbit.epub" was uploaded
+      And a file of the project "the-hobbit" is open
+      When the project "the-hobbit" is deleted
+      Then the delete is refused and nothing went to the Recycle Bin
+      And the refusal names "in use"
+      And the projects are "the-hobbit"
+      And the project "the-hobbit" is complete
+
+    Scenario: A folder left over from an earlier delete is refused
+      Given the file "The Hobbit.epub" was uploaded
+      And a folder "the-hobbit.deleting" is in the way
+      When the project "the-hobbit" is deleted
+      Then the delete is refused and nothing went to the Recycle Bin
+      And the refusal names "the-hobbit.deleting"
+      And the projects are "the-hobbit"
+      And the project "the-hobbit" is complete
+
+    Scenario Outline: A project that cannot be found is refused
+      When the project <project> is deleted
+      Then the delete is refused and nothing went to the Recycle Bin
+      And the refusal names <reason>
+
+      Examples:
+        | project | reason                 |
+        | "dune"  | "not found"            |
+        | "../x"  | "Invalid project name" |
+
+    Scenario: A deleted book can be uploaded again
+      Given the book "The Hobbit.epub" with content A was uploaded
+      And the project "the-hobbit" was deleted
+      When the book "The Hobbit.epub" with content A is uploaded
+      Then the book is already in the projects (none)
+      And the projects are "the-hobbit"

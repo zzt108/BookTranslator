@@ -15,6 +15,9 @@ public sealed record TranslationProject
     /// <summary>The title in the target language; null until a run proposes it or the user types it.</summary>
     public string? TranslatedTitle { get; init; }
 
+    /// <summary>SHA-256 of the source file, lower-case hex; null for projects made before it was recorded.</summary>
+    public string? SourceSha256 { get; init; }
+
     /// <summary>
     /// The same project with new languages. The translated title belongs to the language pair, so it is cleared when
     /// <paramref name="from"/> or <paramref name="to"/> is another language (case and edge whitespace do not count).
