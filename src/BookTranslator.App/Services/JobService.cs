@@ -225,6 +225,8 @@ public sealed class JobService : BackgroundService
     {
         var project = Load(slug);
         var paths = _projects.PathsFor(slug);
+        // without a run there is nothing to compare, and a large string table need not be read
+        if (RunManifest.Load(paths) is null) return [];
         var glossary = new RunPlan(project, paths, Profile(project.ProfileId)).ReadGlossary();
         return RunManifest.Drift(paths, RunFingerprint.Create(project, Profile(project.ProfileId), glossary,
             TranslationSources.LayoutHashOf(project, paths)));
@@ -236,7 +238,8 @@ public sealed class JobService : BackgroundService
         EnsureIdle(slug);
         var paths = _projects.PathsFor(slug);
         var run = RunManifest.Load(paths) ?? throw new InvalidOperationException("There is no run to restore from.");
-        var restored = RunRestore.From(run, Load(slug), _profiles.All());
+        var restored = RunRestore.From(run, Load(slug), _profiles.All(),
+            project => TranslationSources.LayoutHashOf(project, paths));
         _projects.Save(restored.Project);
         BookTranslator.Core.AtomicFile.WriteAllText(paths.Glossary, restored.Glossary);
         return restored.Unrestored;

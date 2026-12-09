@@ -13,6 +13,11 @@ public sealed class StringTableSource : ITranslationSource
 
     private readonly ProjectPaths _paths;
 
+    // each walks the whole table, so it is counted once, and only when asked for
+    private readonly Lazy<int> _distinctTexts;
+    private readonly Lazy<int> _copiedUnchanged;
+    private readonly Lazy<int> _words;
+
     private StringTableSource(IStringTableFormat format, StringTableDocument document,
                               IReadOnlyList<StringBatch> batches, string title, ProjectPaths paths)
     {
@@ -21,6 +26,9 @@ public sealed class StringTableSource : ITranslationSource
         _document = document;
         _batches = batches;
         Title = title;
+        _distinctTexts = new(() => document.Units.Select(u => u.Text).Distinct(StringComparer.Ordinal).Count());
+        _copiedUnchanged = new(() => document.Units.Count(u => !TokenCheck.HasLetter(format.Tokens, u.Text)));
+        _words = new(() => document.Units.Sum(u => TokenCheck.CountWords(format.Tokens, u.Text)));
         Chunks = batches
             .Select((b, i) => new SourceChunk(new ChunkId(1, i + 1), NumberedLines.Format(b.Texts), b.Words, b.IsOversized))
             .ToList();
@@ -36,9 +44,9 @@ public sealed class StringTableSource : ITranslationSource
 
     public string FormatName => _format.Name;
     public IReadOnlyList<StringUnit> Units => _document.Units;
-    public int DistinctTexts => Units.Select(u => u.Text).Distinct(StringComparer.Ordinal).Count();
-    public int CopiedUnchanged => Units.Count(u => !TokenCheck.HasLetter(_format.Tokens, u.Text));
-    public int Words => Units.Sum(u => TokenCheck.CountWords(_format.Tokens, u.Text));
+    public int DistinctTexts => _distinctTexts.Value;
+    public int CopiedUnchanged => _copiedUnchanged.Value;
+    public int Words => _words.Value;
 
     public static StringTableSource Load(TranslationProject project, ProjectPaths paths)
     {

@@ -159,7 +159,7 @@ public sealed class OutputSteps(TempFolder temp, RunContext context)
 
     [Then("the output folder holds only the EPUB and Markdown just written")]
     public void ThenFolderHoldsOnlyNew() =>
-        Directory.GetFiles(context.Paths.Output).Should().BeEquivalentTo(_files!.Files);
+        Directory.GetFiles(context.Paths.Output).Should().BeEquivalentTo([_files!.Epub(), _files!.Markdown()]);
 
     /// <summary>The temporary name is the Markdown name plus a literal ".tmp", not the production constant.</summary>
     [Then("the full path of the temporary Markdown file is {int} characters")]

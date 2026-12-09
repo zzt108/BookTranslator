@@ -59,7 +59,8 @@ public sealed class DriftSteps(RunContext context)
     [When("the previous settings are restored")]
     public void WhenRestored()
     {
-        var restored = RunRestore.From(RunManifest.Load(context.Paths)!, context.Project, Profiles());
+        var restored = RunRestore.From(RunManifest.Load(context.Paths)!, context.Project, Profiles(),
+            project => TranslationSources.LayoutHashOf(project, context.Paths));
         context.Project = restored.Project;
         context.Glossary = restored.Glossary;
         _unrestored = restored.Unrestored;

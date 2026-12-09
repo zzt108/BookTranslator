@@ -14,7 +14,11 @@ Feature: StringTable
       Examples:
         | file              | reason                                           |
         | "<resources/>"    | "unknown string table format (root <resources>)" |
-        | "<StringTable>"   | "Unexpected end of file"                         |
+
+    # The XML parser's message is localized by .NET, so only the refusal itself is checked.
+    Scenario: A file that is not well-formed is refused
+      When the string table file "<StringTable>" is read
+      Then the string table is refused
 
   Rule: StringTable.Rdr2Structure
     An RDR2 string table is a `<StringTable>` root holding only `<String>` elements, each with a unique `id` as its only attribute and text without a line break as its only content. Anything else is refused at upload with the reason.
@@ -31,10 +35,12 @@ Feature: StringTable
         | "<StringTable><String>a</String></StringTable>"                               | "without an id"     |
         | "<StringTable><Text id='0x1'>a</Text></StringTable>"                          | "<Text>"            |
         | "<StringTable><String id='0x1'>a&#10;b</String></StringTable>"                | "line break in 0x1" |
+        | "<StringTable>a</StringTable>"                                                | "unexpected text"   |
 
     Scenario: An empty string is accepted
       When the string table file "<StringTable><String id='0x1'></String></StringTable>" is read
       Then the string table is read as "RDR2 string table"
+      And the string table entries are "0x1="
 
   Rule: StringTable.Rdr2RoundTrip
     An RDR2 string table in the layout of the game files, read and written back without a translation, is byte-for-byte the source: declaration, indentation, line ends, final newline or none, escaping and order.
@@ -179,13 +185,14 @@ Feature: StringTable
         | "Here it is:\n[1] A"    | 1     | "unnumbered line"  |
         | "[1] "                   | 1     | "empty text for 1" |
         | "   "                    | 1     | "empty response"   |
+        | "[1] A\u0001"            | 1     | "invalid character in 1" |
 
   Rule: StringTable.Request
     A batch request carries the string table rules, the format's notes and the glossary in the system message and only the batch's numbered lines in the user message, never a previous batch.
 
     Scenario: The messages of a batch
       When the string table request is built for "Yes", "No" with the glossary "Arthur = Arthur"
-      Then the system message holds "string table", "Red Dead Redemption 2", "Arthur = Arthur"
+      Then the system message holds "string table", "exactly one line for each input line", "Red Dead Redemption 2", "Arthur = Arthur"
       And the user message is "TEXT TO TRANSLATE:\n[1] Yes\n[2] No"
 
     Scenario: A batch request holds nothing of the batch before
@@ -208,41 +215,41 @@ Feature: StringTable
   Rule: StringTable.Fallback
     A batch whose response stays unusable is asked again string by string; a string that still fails keeps its source text, gets a warning, and the run goes on. Only a failure to reach the model stops the run.
 
-    Scenario: A batch with a missing line is asked string by string
+    Scenario Outline: A batch that stays unusable is asked string by string
       Given a string table project with the texts "Alpha", "Beta"
-      And the model then answers 3 times with the lines "[1] x"
+      And <failure>
       When the book is translated
       Then the model was asked 5 times
-      And chunk 1 is stored as "[1] hu Alpha\n[2] hu Beta"
+      And batch 1 is stored as "[1] hu Alpha\n[2] hu Beta"
+      And batch 1 has the warning (null)
+
+      Examples:
+        | failure                                               |
+        | the model then answers 3 times with the lines "[1] x" |
+        | the next 3 responses are cut off                      |
 
     Scenario: A string that still fails keeps its source text
       Given a string table project with the texts "Alpha", "Beta"
       And the model cannot translate "Beta"
       When the book is translated
       Then the model was asked 7 times
-      And chunk 1 is stored as "[1] hu Alpha\n[2] Beta"
-      And the run warns "line 2: source text kept (unnumbered line)" for chunk 1
-
-    Scenario: A cut-off batch is asked string by string
-      Given a string table project with the texts "Alpha", "Beta"
-      And the next 3 responses are cut off
-      When the book is translated
-      Then the model was asked 5 times
-      And chunk 1 is stored as "[1] hu Alpha\n[2] hu Beta"
+      And batch 1 is stored as "[1] hu Alpha\n[2] Beta"
+      And batch 1 has the warning "line 2: source text kept (unnumbered line)"
 
     Scenario: A batch of one is not asked in smaller pieces
       Given a string table project with the texts "Alpha"
       And the model cannot translate "Alpha"
       When the book is translated
       Then the model was asked 3 times
-      And chunk 1 is stored as "[1] Alpha"
+      And batch 1 is stored as "[1] Alpha"
+      And batch 1 has the warning "line 1: source text kept (unnumbered line)"
 
     Scenario: Only the string that lost a structural token is asked again
       Given a string table project with the texts "~1~ Alpha", "Beta"
       And the model then answers 3 times with the lines "[1] x\n[2] y"
       When the book is translated
       Then the model was asked 4 times
-      And chunk 1 is stored as "[1] hu ~1~ Alpha\n[2] y"
+      And batch 1 is stored as "[1] hu ~1~ Alpha\n[2] y"
 
     Scenario: A model that cannot be reached stops the run
       Given a string table project with the texts "Alpha", "Beta"
@@ -250,6 +257,14 @@ Feature: StringTable
       When the book is translated and the run fails
       Then the run failed with "HTTP 500"
       And the model was asked 3 times
+
+    Scenario: A model lost while asking a string alone stops the run
+      Given a string table project with the texts "Alpha", "Beta"
+      And the model then answers 3 times with the lines "[1] x"
+      And the next 3 requests fail with the HTTP error "HTTP 500"
+      When the book is translated and the run fails
+      Then the run failed with "HTTP 500"
+      And the model was asked 6 times
 
   Rule: StringTable.SameIdsAndOrder
     The output holds every id of the source exactly once, in the source's order.
@@ -337,13 +352,13 @@ Feature: StringTable
       When the book is translated
       And batch 1 is edited to "[1] ~sl:0.2~x"
       Then the edit is refused with "missing 2"
-      And chunk 1 is stored as "[1] hu ~sl:0.2~Alpha\n[2] hu Beta"
+      And batch 1 is stored as "[1] hu ~sl:0.2~Alpha\n[2] hu Beta"
 
     Scenario: An edit that loses a structural token is saved with a warning
       Given a string table project with the texts "~sl:0.2~Alpha", "Beta"
       When the book is translated
       And batch 1 is edited to "[1] x\n[2] y"
-      Then chunk 1 is stored as "[1] x\n[2] y"
+      Then batch 1 is stored as "[1] x\n[2] y"
       And batch 1 has the warning "line 1: structural tokens differ"
 
     Scenario: A valid edit clears the warning

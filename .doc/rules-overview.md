@@ -94,7 +94,7 @@ Generated from the feature files. Do not edit by hand: run the tests with UPDATE
 
 | ID | Rule | Status | Scenarios | Cases | Gaps | Feature |
 |---|---|---|---|---|---|---|
-| Run.SettingsDrift | A run is not resumed with settings that would change the translation without telling the user; resetting a run moves its chunks to the archive. | ✅ | 11 | 11 |  | Run.feature |
+| Run.SettingsDrift | A run is not resumed with settings that would change the translation without telling the user; resetting a run moves its chunks to the archive. | ✅ | 15 | 15 |  | Run.feature |
 | Run.Resume | A run translates only the chunks that are not there yet; half-written files are removed; the output is written even when nothing was left to translate. | ✅ | 3 | 3 |  | Run.feature |
 | Run.TrialLimit | A trial translates the first chunks of the book into a folder of its own, per profile. | ✅ | 5 | 5 |  | Run.feature |
 | Run.ScheduledStart | A run set for a time of day starts at the next occurrence of that time; the current minute starts now. | ✅ | 1 | 4 |  | Run.feature |
@@ -103,8 +103,8 @@ Generated from the feature files. Do not edit by hand: run the tests with UPDATE
 
 | ID | Rule | Status | Scenarios | Cases | Gaps | Feature |
 |---|---|---|---|---|---|---|
-| StringTable.UnknownFormat | An `.xml` is accepted only when a known string table format recognizes its root element; otherwise it is refused at upload with the root it has. | ✅ | 2 | 3 |  | StringTable.feature |
-| StringTable.Rdr2Structure | An RDR2 string table is a `<StringTable>` root holding only `<String>` elements, each with a unique `id` as its only attribute and text without a line break as its only content. Anything else is refused at upload with the reason. | ✅ | 2 | 7 |  | StringTable.feature |
+| StringTable.UnknownFormat | An `.xml` is accepted only when a known string table format recognizes its root element; otherwise it is refused at upload with the root it has. | ✅ | 3 | 3 |  | StringTable.feature |
+| StringTable.Rdr2Structure | An RDR2 string table is a `<StringTable>` root holding only `<String>` elements, each with a unique `id` as its only attribute and text without a line break as its only content. Anything else is refused at upload with the reason. | ✅ | 2 | 8 |  | StringTable.feature |
 | StringTable.Rdr2RoundTrip | An RDR2 string table in the layout of the game files, read and written back without a translation, is byte-for-byte the source: declaration, indentation, line ends, final newline or none, escaping and order. | ✅ | 2 | 4 |  | StringTable.feature |
 | StringTable.Rdr2Tokens | In an RDR2 string table, the dialogue mark `~z~`, the subtitle timings `~sl…~` and the numbered placeholders are structural tokens; every other `~…~` is a formatting token. | ✅ | 1 | 9 |  | StringTable.feature |
 | StringTable.StructuralTokens | A translation keeps the source's structural tokens, as its format defines them, in any order; one that loses or adds such a token fails. | ✅ | 1 | 4 |  | StringTable.feature |
@@ -112,10 +112,10 @@ Generated from the feature files. Do not edit by hand: run the tests with UPDATE
 | StringTable.TranslateOnce | A text that occurs under several ids is sent once, and every one of those ids gets its translation. | ✅ | 2 | 2 |  | StringTable.feature |
 | StringTable.CopyWithoutLetters | A text with no letter outside its tokens is not sent to the model and appears in the output unchanged. | ✅ | 2 | 2 |  | StringTable.feature |
 | StringTable.BatchLimit | Texts go to the model in source order, in batches of at most the chunk size in words and at most 40 texts; a longer text is a batch of its own. | ✅ | 2 | 4 |  | StringTable.feature |
-| StringTable.NumberedLines | A batch is sent as numbered lines and its response must hold exactly the same numbers, once each and in order. | ✅ | 2 | 10 |  | StringTable.feature |
+| StringTable.NumberedLines | A batch is sent as numbered lines and its response must hold exactly the same numbers, once each and in order. | ✅ | 2 | 11 |  | StringTable.feature |
 | StringTable.Request | A batch request carries the string table rules, the format's notes and the glossary in the system message and only the batch's numbered lines in the user message, never a previous batch. | ✅ | 2 | 2 |  | StringTable.feature |
 | StringTable.NoTitle | A string table run never asks the model for a title. | ✅ | 1 | 1 |  | StringTable.feature |
-| StringTable.Fallback | A batch whose response stays unusable is asked again string by string; a string that still fails keeps its source text, gets a warning, and the run goes on. Only a failure to reach the model stops the run. | ✅ | 6 | 6 |  | StringTable.feature |
+| StringTable.Fallback | A batch whose response stays unusable is asked again string by string; a string that still fails keeps its source text, gets a warning, and the run goes on. Only a failure to reach the model stops the run. | ✅ | 6 | 7 |  | StringTable.feature |
 | StringTable.SameIdsAndOrder | The output holds every id of the source exactly once, in the source's order. | ✅ | 1 | 1 |  | StringTable.feature |
 | StringTable.EdgeWhitespace | A translation gets the leading and trailing whitespace of its source text, whatever the model put around it. | ✅ | 1 | 2 |  | StringTable.feature |
 | StringTable.Untranslated | Strings whose batch is not translated yet, or whose stored batch is unreadable, keep their source text, so the output is always complete. | ✅ | 2 | 2 |  | StringTable.feature |

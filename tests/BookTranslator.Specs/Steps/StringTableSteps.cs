@@ -13,6 +13,7 @@ public sealed class StringTableSteps(TempFolder temp, RunContext context)
 {
     private IStringTableFormat? _format;
     private InvalidStringTableException? _refusal;
+    private StringTableDocument? _read;
 
     [When("the string table file {} is read")]
     public void WhenRead(LinesArg content)
@@ -22,7 +23,7 @@ public sealed class StringTableSteps(TempFolder temp, RunContext context)
         try
         {
             var format = StringTableFormats.Detect(path);
-            format.Read(path);
+            _read = format.Read(path);
             _format = format;
         }
         catch (InvalidStringTableException ex) { _refusal = ex; }
@@ -34,6 +35,10 @@ public sealed class StringTableSteps(TempFolder temp, RunContext context)
         _refusal.Should().BeNull();
         _format!.Name.Should().Be(name.Value);
     }
+
+    [Then("the string table entries are {}")]
+    public void ThenEntries(ListArg entries) =>
+        _read!.Units.Select(u => $"{u.Id}={u.Text}").Should().Equal(entries.Items);
 
     private string _written = "";
 
@@ -231,16 +236,8 @@ public sealed class StringTableSteps(TempFolder temp, RunContext context)
     [Then("the string table output is named {}")]
     public void ThenTableName(TextArg name) => _outputName.FileName.Should().Be(name.Value);
 
-    [Then("the string table path note is {word}")]
-    public void ThenTablePathNote(string set)
-    {
-        if (set == "set") _outputName.PathNote.Should().Contain("too long");
-        else
-        {
-            set.Should().Be("absent");
-            _outputName.PathNote.Should().BeNull();
-        }
-    }
+    [Then("the string table path note is set")]
+    public void ThenTablePathNote() => _outputName.PathNote.Should().Contain("too long");
 
     [Given("a chunk holds at most {int} word(s)")]
     public void GivenChunkWords(int words) => context.Project = context.Project with { ChunkWords = words };
@@ -263,6 +260,9 @@ public sealed class StringTableSteps(TempFolder temp, RunContext context)
     {
         for (int i = 0; i < times; i++) context.Llm.Behaviours.Enqueue(answer);
     }
+
+    [Then("the string table is refused")]
+    public void ThenRefusedAtAll() => _refusal.Should().NotBeNull();
 
     [Then("the string table is refused with {}")]
     public void ThenRefused(TextArg reason) => _refusal!.Message.Should().Contain(reason.Value!);

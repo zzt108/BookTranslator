@@ -5,6 +5,7 @@
 @inject TimeProvider Time
 
 <ErrorBox Message="@Error" />
+<ErrorBox Message="@_unrestored" />
 
 <p class="hint">Step 4. Translates the whole book. Finished chunks are saved, so a stopped run continues where it was. The EPUB is written at the end.</p>
 <p>Profile: <strong>@(Profiles.Get(Project.ProfileId)?.Name ?? Project.ProfileId)</strong> (change it on the Source tab)</p>
@@ -33,13 +34,17 @@
     </p>
 }
 
-@if (_drift.Count > 0)
+@if (_drift is null)
+{
+    <p>Checking the settings…</p>
+}
+else if (_drift.Count > 0)
 {
     <div class="card">
         <p class="warning">These settings changed since the run started: <strong>@string.Join(", ", _drift)</strong>.
             Continuing would mix two different translations.</p>
         <button title="Puts the languages, settings and glossary back to what the run started with, so it can continue" @onclick="RestoreAsync" disabled="@Jobs.IsBusyWith(Project.Slug)">Restore previous settings</button>
-        <button title="Starts over with the new settings; the translated chunks are moved to the archive folder, not deleted" @onclick="() => Try(() => { Jobs.ResetRun(Project.Slug); Load(); })" disabled="@Jobs.IsBusyWith(Project.Slug)">Reset run (chunks move to the archive)</button>
+        <button title="Starts over with the new settings; the translated chunks are moved to the archive folder, not deleted" @onclick="() => Try(() => { Jobs.ResetRun(Project.Slug); _unrestored = null; return LoadAsync(); })" disabled="@Jobs.IsBusyWith(Project.Slug)">Reset run (chunks move to the archive)</button>
     </div>
 }
 else
@@ -65,7 +70,12 @@ else
     [Parameter] public EventCallback Restored { get; set; }
 
     private TimeOnly _at = new(23, 0);
-    private IReadOnlyList<string> _drift = [];
+    private IReadOnlyList<string>? _drift;
+    private bool _loading;
+    private bool _stale;
+    private bool _disposed;
+    // not Error: the reload that follows a restore clears Error before it was ever shown
+    private string? _unrestored;
     private RunManifest? _run;
     private string? _jobSlug;
 
@@ -75,22 +85,46 @@ else
         Watch(Jobs.Changes);
     }
 
-    protected override Task OnParametersSetAsync() => Try(Load);
+    protected override Task OnParametersSetAsync() => Try(LoadAsync);
 
     protected override async Task OnChangedAsync()
     {
         if (Jobs.Current?.Slug != _jobSlug || Jobs.Current?.Progress is not null)
         {
             _jobSlug = Jobs.Current?.Slug;
-            await Try(Load);
+            await Try(LoadAsync);
         }
         StateHasChanged();
     }
 
-    private void Load()
+    // The drift of a large string table takes a second, so it is read off the UI thread. One read at a time: a
+    // call during a read asks for one more, so an older result never overwrites a newer one.
+    private async Task LoadAsync()
     {
-        _run = RunManifest.Load(ProjectsService.Paths(Project.Slug));
-        _drift = Jobs.IsBusyWith(Project.Slug) ? [] : Jobs.Drift(Project.Slug);
+        _stale = true;
+        if (_loading) return;
+        _loading = true;
+        try
+        {
+            while (_stale && !_disposed)
+            {
+                _stale = false;
+                var slug = Project.Slug;
+                var (run, drift) = await Task.Run(() => (
+                    RunManifest.Load(ProjectsService.Paths(slug)),
+                    Jobs.IsBusyWith(slug) ? [] : Jobs.Drift(slug)));
+                if (_disposed) return;
+                (_run, _drift) = (run, drift);
+                StateHasChanged();
+            }
+        }
+        finally { _loading = false; }
+    }
+
+    public override void Dispose()
+    {
+        _disposed = true;
+        base.Dispose();
     }
 
     private void Schedule() => Jobs.Schedule(Project.Slug, RunScheduler.NextStart(_at, Time.GetLocalNow()));
@@ -98,9 +132,10 @@ else
     private async Task RestoreAsync()
     {
         IReadOnlyList<string> unrestored = [];
+        _unrestored = null;
         await Try(() => unrestored = Jobs.RestoreSettings(Project.Slug));
         if (Error is not null) return;
         await Restored.InvokeAsync();
-        if (unrestored.Count > 0) Error = string.Join(" ", unrestored);
+        if (unrestored.Count > 0) _unrestored = string.Join(" ", unrestored);
     }
 }

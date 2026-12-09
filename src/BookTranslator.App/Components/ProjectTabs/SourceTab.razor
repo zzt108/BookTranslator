@@ -8,7 +8,7 @@
 <p class="hint">Step 1. Set the languages, press Save, and check that the text below was read correctly. A chunk is the piece of text sent to the model in one request.</p>
 <div class="card">
     <div class="row">
-        <label title="Name of the project in this app. The EPUB and the output file names use the translated title below, or the title stored in the source book when there is none.">Title <input class="wide" @bind="_title" /></label>
+        <label title="@TitleHint">Title <input class="wide" @bind="_title" /></label>
     </div>
     @if (!IsStringTable)
     {
@@ -106,6 +106,10 @@ else if (_info is not null)
 }
 
 @code {
+    private string TitleHint => IsStringTable
+        ? "Name of the project in this app. The output file is named after the source file."
+        : "Name of the project in this app. The EPUB and the output file names use the translated title below, or the title stored in the source book when there is none.";
+
     [Parameter, EditorRequired] public TranslationProject Project { get; set; } = default!;
     [Parameter] public EventCallback Saved { get; set; }
 

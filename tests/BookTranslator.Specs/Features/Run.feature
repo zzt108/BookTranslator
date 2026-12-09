@@ -74,6 +74,39 @@ Feature: Run
       When the run is reset at "2026-12-09T10:00:00"
       Then rebuilding the output is not refused
 
+    Scenario: A restore that cannot bring back the batches says so
+      Given a string table project with the texts "Alpha"
+      And a run was started with these settings
+      And a string table project with the texts "Beta"
+      When the previous settings are restored
+      Then the restore reports "The batches of the string table changed (new app version); reset the run."
+
+    Scenario: Restoring the chunk size brings back the batches
+      Given a string table project with the texts "Alpha", "Beta"
+      And a run was started with these settings
+      And a chunk holds at most 1 word
+      When the previous settings are restored
+      And the settings are compared
+      Then the changed settings are (none)
+      And everything could be restored
+
+    Scenario: A changed batch plan refuses a Review edit
+      Given a string table project with the texts "Alpha"
+      When the book is translated
+      Given a string table project with the texts "Beta"
+      When batch 1 is edited to "[1] x"
+      Then the edit is refused with "reset the run"
+      And batch 1 is stored as "[1] hu Alpha"
+
+    Scenario: A changed batch plan refuses translating a batch again
+      Given a string table project with the texts "Alpha"
+      When the book is translated
+      Given a string table project with the texts "Beta"
+      When batch 1 is translated again
+      Then translating again is refused with "reset the run"
+      And the model was asked 1 time
+      And batch 1 is stored as "[1] hu Alpha"
+
     Scenario: A reset moves the chunks to the archive
       Given a run was started with these settings
       And a chunk file "0001_0001.txt" exists

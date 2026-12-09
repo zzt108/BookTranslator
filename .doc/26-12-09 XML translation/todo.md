@@ -157,42 +157,50 @@ warning, `hu - GermanMini Translation.xml`; Source, Review and Output of a book 
 Not planned: F2 (accepted by the spec, no change recommended), T11 (acceptable as is), the Windows-only path of T8
 (Windows tray app). Task 21 stays open and does not block these.
 
-- [ ] 23. F1: a layout drift that Restore cannot fix is reported. `RunRestore` (Core, not `JobService`, so a scenario
+- [x] 23. F1: a layout drift that Restore cannot fix is reported. `RunRestore` (Core, not `JobService`, so a scenario
   can reach it) compares the layout of the restored settings with the manifest's `SourceLayout` and adds an
   `Unrestored` line: "The batches of the string table changed (new app version); reset the run." Callers:
   `JobService.RestoreSettings`, `DriftSteps.cs`. Rule `Run.SettingsDrift` (Run.feature): a layout drift not caused by
   `ChunkWords` → reported; a `ChunkWords` drift → restored, nothing reported.
   **Verification:** `--filter "Description=Run"` green with the new examples; full suite green.
-- [ ] 24. F5 / T5: Review Save (`TranslationSources.SaveEdit`) and `TranslationRun.RetranslateAsync` refuse a changed
+- [x] 24. F5 / T5: Review Save (`TranslationSources.SaveEdit`) and `TranslationRun.RetranslateAsync` refuse a changed
   layout. Rule `Run.SettingsDrift` (Run.feature): one example each; nothing is stored.
   **Verification:** Run filter green; full suite green.
-- [ ] 25. F4 / T3 / T4: Rule `StringTable.Fallback` (StringTable.feature): a transport error while asking a string
+- [x] 25. F4 / T3 / T4: Rule `StringTable.Fallback` (StringTable.feature): a transport error while asking a string
   alone fails the run; "missing line" and "cut-off" merge into one Scenario Outline asserting no warning; "A batch of
   one…" asserts the "source text kept" warning.
   **Verification:** StringTable filter green; full suite green.
-- [ ] 26. T2: one meaning per step phrase. String table scenarios use the `batch` phrases only (`batch 1 has the
+- [x] 26. T2: one meaning per step phrase. String table scenarios use the `batch` phrases only (`batch 1 has the
   warning …`, a new Then `batch {int} is stored as`); the `chunk {int} is stored as` binding is removed if no book
   scenario uses it.
   **Verification:** full suite green, no unused or ambiguous binding for these phrases.
-- [ ] 27. T1: Rule `StringTable.NumberedLines` (StringTable.feature): a response holding a control character is
+- [x] 27. T1: Rule `StringTable.NumberedLines` (StringTable.feature): a response holding a control character is
   refused with `invalid character in 1` (a `\u` escape in the cell if `LinesArg` has none). The rule description
   changes only if the user approves: "…once each and in order, with text the file can hold."
   **Verification:** StringTable filter green; the example fails with the check removed (try once, restore).
-- [ ] 28. T6, T9, T10: `StringTable.Request` also expects "exactly one line for each input line";
+- [x] 28. T6, T9, T10: `StringTable.Request` also expects "exactly one line for each input line";
   `StringTable.Rdr2Structure` asserts the empty text of `0x1` and refuses text directly inside `<StringTable>`; the
   path note step becomes a plain phrase without the unused `absent` branch.
   **Verification:** StringTable filter green; full suite green.
-- [ ] 29. T7, T8: `the output folder holds only the EPUB and Markdown just written` (OutputSteps, Output.feature)
+- [x] 29. T7, T8: `the output folder holds only the EPUB and Markdown just written` (OutputSteps, Output.feature)
   expects exactly one `.epub` and one `.md` again; the `"<StringTable>"` row of `StringTable.UnknownFormat` does not
   depend on the localized `XmlException` text.
   **Verification:** `--filter "Description=Output"` and StringTable filter green; full suite green.
-- [ ] 30. F3: `JobService.Drift` returns early without a `run.json`; `RunTab` computes the drift off the UI thread
+- [x] 30. F3: `JobService.Drift` returns early without a `run.json`; `RunTab` computes the drift off the UI thread
   (a late result must not overwrite a newer one or touch a disposed component). Add the "read three times at a full
   run start" note to the `NeedsModel` item in `.doc/plans-issues.md`.
   **Verification:** build green, 0 warnings; full suite green; in the app with the fake model the Run tab of a string
   table project still shows drift and Restore.
-- [ ] 31. F6, F7: `SourceTab.razor` Title tooltip does not mention the EPUB for a string table;
+- [x] 31. F6, F7: `SourceTab.razor` Title tooltip does not mention the EPUB for a string table;
   `StringTableSource.DistinctTexts`, `CopiedUnchanged` and `Words` are computed once (`Lazy`).
   **Verification:** build green, 0 warnings; full suite green.
-- [ ] 32. Regenerate `.doc/rules-overview.md`.
+- [x] 32. Regenerate `.doc/rules-overview.md`.
   **Verification:** full suite green, `Meta` included; every touched rule ✅.
+
+Done note (23-32): new step phrases where none could state the case: `batch {int} is translated again`,
+`translating again is refused with`, `the string table entries are`, `the string table is refused` (the parser text is
+localized); `chunk {int} is stored as` became `batch {int} is stored as`. The `` escape covers only that
+character; the `StringTable.NumberedLines` description is unchanged (the user has not approved new wording).
+Task 30, checked in a try-out copy of the app (own mutex name, port and data folder; the user's app kept running):
+drift, Restore and Reset work. Found there: the restore note was never visible, because the reload after a restore
+cleared `Error`; `RunTab` now keeps it in its own field.

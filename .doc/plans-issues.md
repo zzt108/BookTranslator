@@ -7,6 +7,8 @@ Backlog of ideas and issues.
 ### `TranslationRun.NeedsModel` reads and chunks the book a second time (2026-12-06)
 
 Performance only, parked: the book is read once to decide whether the engine is needed and again by the run.
+A string table is read three times at a full run start (`EnsureNoDrift`, `NeedsModel`, `ExecuteAsync`), about 3-4.5 s
+for the 21.8 MB file (`.doc/26-12-09 XML translation/review.md` F3).
 
 ### App logs split between two folders, depending on who started the app (2026-12-07)
 

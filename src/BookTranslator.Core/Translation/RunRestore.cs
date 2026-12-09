@@ -9,7 +9,9 @@ public sealed record RestoredSettings(TranslationProject Project, string Glossar
 
 public static class RunRestore
 {
-    public static RestoredSettings From(RunManifest run, TranslationProject project, IReadOnlyList<ModelProfile> profiles)
+    /// <param name="layoutOf">The source layout the app computes now for the given settings.</param>
+    public static RestoredSettings From(RunManifest run, TranslationProject project, IReadOnlyList<ModelProfile> profiles,
+                                        Func<TranslationProject, string?> layoutOf)
     {
         var was = run.Fingerprint;
         var restored = project.WithLanguages(was.From, was.To) with
@@ -23,12 +25,15 @@ public static class RunRestore
 
         var profile = profiles.FirstOrDefault(p => p.Id == project.ProfileId && Matches(p))
                       ?? profiles.FirstOrDefault(Matches);
+        var unrestored = new List<string>();
+        if (profile is null)
+            unrestored.Add(string.Create(CultureInfo.InvariantCulture,
+                $"No profile uses {was.ModelFile} with temperature {was.Temperature} any more."));
+        if (layoutOf(restored) != was.SourceLayout)
+            unrestored.Add("The batches of the string table changed (new app version); reset the run.");
         return new RestoredSettings(
             profile is null ? restored : restored with { ProfileId = profile.Id },
             run.Glossary ?? "",
-            profile is null
-                ? [string.Create(CultureInfo.InvariantCulture,
-                    $"No profile uses {was.ModelFile} with temperature {was.Temperature} any more.")]
-                : []);
+            unrestored);
     }
 }
