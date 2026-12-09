@@ -62,6 +62,7 @@ Production change in `src/BookTranslator.Core/AtomicFile.cs` and five read call 
   least 50 chunks are saved; the job does not fail on the manifest save. Once more in a OneDrive-synced projects root
   if one is available. Record the result here.
   **Verification:** the user confirms; no "Access to the path is denied" in the log.
+  **Parked (2026-12-09):** not run yet; listed in `.doc/plans-issues.md` under "Waiting for a manual check".
 
 ## Test review follow-ups (`test-quality.md`, accepted 2026-12-09)
 
