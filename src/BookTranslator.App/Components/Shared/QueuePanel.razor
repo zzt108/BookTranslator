@@ -80,10 +80,10 @@
     private void ToggleMenu(string slug) => _menuOpen = _menuOpen == slug ? null : slug;
 
     /// <summary>A menu action closes the menu, then runs like any button action.</summary>
-    private void Act(Action action)
+    private async Task Act(Action action)
     {
         _menuOpen = null;
-        _ = Try(action);
+        await Try(action);
     }
 
     private static string BadgeClass(QueueEntryState state) => state switch

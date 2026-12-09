@@ -15,12 +15,13 @@ Scenarios go under the `Rule:` block in `tests/BookTranslator.Specs/Features/Pro
   justifies a new major number. Done note: not in the spec; build and tests green (460).
   **Verification:** the built app shows `v2.15 · …`.
 
-- [ ] **2. Spike: whole-page drop (decides `Projects.razor` markup).** In a scratch copy of `Projects.razor`: wrapper with
+- [x] **2. Spike: whole-page drop (decides `Projects.razor` markup).** In a scratch copy of `Projects.razor`: wrapper with
   `@ondragenter` / `@ondragover:preventDefault` / `@ondrop:preventDefault`, always-mounted overlay `InputFile` as a
   sibling of the wrapper, toggled by a CSS class. Drop a file from Explorer in Edge and Chrome; also check that dragging
   selected text does not activate the overlay. Record the result (works / fallback: one `InputFile` plus a ~10-line
   script on `document` `dragenter`) in this task's done note.
   **Verification:** the dropped file reaches `UploadAsync` in both browsers; result written below this task.
+  Done note: dropped from Explorer in Chrome and Brave (user, 2026-12-09): works, sibling overlay kept. Edge not tried.
 
 ## Core: creation date — rule `Projects.CreatedAt` (`Projects.feature`)
 
@@ -96,7 +97,7 @@ Scenarios go under the `Rule:` block in `tests/BookTranslator.Specs/Features/Pro
 
 Run after task 2 (the spike decides task 14) and before task 13 (the manual checks cover the result).
 
-- [ ] **14. F1: the drop area covers the page.** Per the spike result of task 2:
+- [x] **14. F1: the drop area covers the page.** Per the spike result of task 2:
   - sibling overlay works → give the wrapper in `Projects.razor` a class (e.g. `drop-area`) and in `app.css` a
     `min-height` that fills the viewport under the nav, so a drag entering below the table opens the overlay; the nav
     stays uncovered (accepted);
@@ -106,30 +107,61 @@ Run after task 2 (the spike decides task 14) and before task 13 (the manual chec
   **Verification:** build + tests green; in the running app with one project: drag a file in from below the table →
   overlay shows, drop creates the project; a drop that misses the covered area does not navigate the tab away (or, with
   `min-height`, only the nav is uncovered, as recorded in the spec).
+  Done note: sibling variant; `.drop-area` with `min-height: calc(100vh - 7rem)`; spec §3.3 and §4 updated. The 7rem is an estimate of nav + padding: check in task 13 that the page shows no extra scrollbar.
 
-- [ ] **15. F3: spec §2 matches the build.** Spec §2: `MainLayout.razor` is unchanged (the nav is styled by element
+- [x] **15. F3: spec §2 matches the build.** Spec §2: `MainLayout.razor` is unchanged (the nav is styled by element
   selectors); move it to "Unchanged but checked". Docs only.
   **Verification:** spec §2 and `git diff main --stat` list the same App files.
+  Done note: spec §2 now lists `MainLayout.razor` under "Unchanged but checked"; matches `git diff main --stat`.
 
-- [ ] **16. F6: the sort step accepts only `ascending` / `descending`.** `ProjectSteps.WhenSorted` throws on any other
+- [x] **16. F6: the sort step accepts only `ascending` / `descending`.** `ProjectSteps.WhenSorted` throws on any other
   direction word instead of treating it as ascending. No new step phrase; rule `Projects.Sort` (`Projects.feature`)
   unchanged.
   **Verification:** `dotnet test tests/BookTranslator.Specs --filter "Description=Projects"` green, count not 0; a
   temporary `Descending` (capital D) in one example fails the scenario, then is reverted.
+  Done note: `WhenSorted` throws on any other word; a temporary `Descending` failed the scenario, reverted. Build + tests green (473).
 
-- [ ] **17. F7: `QueuePanel.Act` awaits `Try`.** `Act` becomes `async Task` with `await Try(action)`; the menu still
+- [x] **17. F7: `QueuePanel.Act` awaits `Try`.** `Act` becomes `async Task` with `await Try(action)`; the menu still
   closes first. No behaviour change.
   **Verification:** build + tests green; in task 13 a menu action still closes the menu and shows its error.
+  Done note: `Act` is `async Task` with `await Try(action)`. Build + tests green (473). The menu-close behaviour is checked in task 13.
 
 ## Close
 
-- [ ] **13. Manual checks and final run.** Run the manual checks 1–5 of spec §5 in the running app, light and dark mode,
+- [x] **13. Manual checks and final run.** Run the manual checks 1–5 of spec §5 in the running app, light and dark mode,
   and record the result here. Final `dotnet build BookTranslator.slnx` and `dotnet test BookTranslator.slnx`.
   Also record for F4 (`review.md`): does the open row menu that only closes by its own `⋯` or an action feel wrong?
   **Verification:** all manual checks recorded as passed (or findings listed); build and tests green.
+  Done note (user, 2026-12-09, dark mode, Chrome/Brave): checks 1–5 passed. Light mode not checked. Finding: after an app restart the Dashboard shows "Nothing is translating." with no last outcome, because `JobService.LastOutcome` is in memory only (same before this feature, not a regression; out of scope, `JobService` is untouched). Start/pause: the one-line last outcome shows correctly. F4: user found nothing else wrong, so the open row menu is not annoying. Final `dotnet build` and `dotnet test` green (473).
 
-- [ ] **18. F4 (conditional): the row menu closes on Escape and on a click outside.** Only if task 13 records the open
+- [x] **18. F4 (conditional): the row menu closes on Escape and on a click outside.** Only if task 13 records the open
   menu as annoying; otherwise mark done with "not needed (task 13)". `QueuePanel.razor`: clear `_menuOpen` on Escape
   and when focus leaves the `details` (the popup's buttons are inside it, so a click on them must not close it first).
   **Verification:** build + tests green; open a menu, press Escape → closed; open it, click the page → closed; a menu
   action still runs.
+  Done note: not needed (task 13).
+
+## Review follow-ups, round 2 (`review.md` Round 2)
+
+- [x] **19. R1: the drop area spans the full width.** `app.css`: `main:has(.drop-area) { max-width: none; }`, so on a
+  window wider than `main`'s 90rem the strip right of the content is a drop target too. Spec §3.3 and §4 record it.
+  **Verification:** build + tests green; window wider than 1500 px, drag a file in from the right edge → overlay
+  shows, drop creates the project (manual).
+  Done note: CSS line added, spec §3.3 and §4 updated. Build green (0 warnings), tests green (473). The manual drag
+  from the right edge is not run yet (user).
+
+- [x] **20. R2: light mode and scrollbar (manual).** In the running app with Windows (or the browser) in light mode:
+  Dashboard and Projects read well (contrast, badges, bars, the drop overlay); the Projects page shows no vertical
+  scrollbar with a short project list (`.drop-area` `min-height: calc(100vh - 7rem)`). Record the result here.
+  **Verification:** result recorded below this task.
+  Done note (Claude, 2026-12-09, app build `v2.15 · 2026-12-09 13:54 UTC`, browser pane, 1600×900, emulated
+  `prefers-color-scheme: light`): Dashboard and Projects read well in light mode (light background, Paused badge
+  amber, Waiting badges muted, Stopped engine badge, green VRAM/RAM bars). Projects with 11 projects: no vertical and
+  no horizontal scrollbar (`scrollHeight` 900 = viewport); `main` `max-width: none`; `.drop-area` spans x 24–1576 and
+  y 70–858 of 1600×900, so task 19's width fix works as measured. Not checked: the drop overlay in light mode and a
+  real file drag from the right edge (a drag from Explorer cannot be driven from the pane; user). Cosmetic, not a
+  finding: the "start at" label text wraps above its time input in the queue's schedule line.
+
+- [x] **21. R3: `LastOutcome` finding into the backlog.** Entry "The last job outcome is lost on an app restart" in
+  `.doc/plans-issues.md` (Issues).
+  **Verification:** the entry is there. Done note: added. Docs only, no build needed.

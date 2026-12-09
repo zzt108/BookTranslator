@@ -36,7 +36,6 @@ App:
 
 - `src/BookTranslator.App/Program.cs` — modify: pass the registered `TimeProvider` to `FileProjectStore` (line 62).
 - `src/BookTranslator.App/wwwroot/app.css` — rewrite: tokens, components, two-column dashboard grid, drop overlay.
-- `src/BookTranslator.App/Components/Layout/MainLayout.razor` — modify: markup classes for the new nav style only.
 - `src/BookTranslator.App/Components/Pages/Dashboard.razor` — rewrite: two-column layout, unfinished runs as a list.
 - `src/BookTranslator.App/Components/Shared/SystemPanel.razor` — create: engine state + Stop, VRAM and RAM bars
   (moved out of `Dashboard.razor`).
@@ -57,7 +56,8 @@ Tests:
   time, folder time, sort and filter.
 - `.doc/rules-overview.md` — regenerated, never edited by hand.
 
-Unchanged but checked: `Steps/MetadataSteps.cs` (constructs `FileProjectStore` with two arguments; the new parameter
+Unchanged but checked: `Components/Layout/MainLayout.razor` (the new nav is styled by element selectors in `app.css`, no
+markup change), `Steps/MetadataSteps.cs` (constructs `FileProjectStore` with two arguments; the new parameter
 is optional), `Program.cs` line 27 (`ClearReceived` only), `JobService.UnfinishedRuns` (uses `List()`, whose order
 does not change).
 
@@ -135,8 +135,7 @@ public static class ProjectListView
   shown and hidden with a CSS class (`.drop-overlay.active`), never removed from the DOM, because an `InputFile` that
   leaves the DOM while `UploadAsync` still reads its files breaks the read. `dragleave` from the overlay, the input's
   change and the start of `UploadAsync` clear `_dragOver` (the one line added to `UploadAsync`). While an upload runs,
-  the overlay does not activate and the header shows "Checking <file>…". A spike (drop a file from Explorer in Edge
-  and Chrome) confirms the sibling placement before the rest of Phase 3. Fallback, decided in the spike: one
+  the overlay does not activate and the header shows "Checking <file>…". Spike result (2026-12-09, Chrome and Brave): the sibling placement works, so the one-input design is kept. The wrapper has the class `drop-area` (`min-height: calc(100vh - 7rem)`), so a drag entering below the table also opens the overlay; on this page `main` drops its `max-width` (`main:has(.drop-area)`), so the strip right of the content counts too. The nav stays outside the wrapper and does not (accepted), nor do `main`'s few-pixel padding strips. Unused fallback: one
   always-mounted `InputFile` switched by a ~10-line script on `document` `dragenter` (removes the round trip and the
   second input, at the cost of one small JS file).
 - Upload results (summary, refused files, pending duplicates) render between the header and the table, unchanged in
@@ -215,7 +214,7 @@ Running `ok`, Waiting `muted`, Failed `err`; a paused queue shows `warn`. The ba
   (`JSException`, `JSDisconnectedException`, `InvalidOperationException`) when the circuit is gone are caught and
   ignored.
 - **Whole-page drop:** a drop that lands before the overlay has rendered is cancelled by `@ondrop:preventDefault`, so
-  the browser never navigates to the file; the user drops again. Text or link drags inside the page do not open the
+  the browser never navigates to the file; the user drops again. A drag entering over the nav (or `main`'s padding, a few pixels at the edges) does not open the overlay (it is outside `.drop-area`); a drop there is not cancelled and the browser may open the file. Accepted. Text or link drags inside the page do not open the
   overlay (`Types` without `"Files"`). `dragleave` also fires when moving between child elements: every child of the
   overlay except the input has `pointer-events: none`, so the transparent input is the only target and the overlay
   does not flicker. The overlay `InputFile` stays mounted during an upload (see §3.3).

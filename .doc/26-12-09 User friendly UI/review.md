@@ -1,6 +1,134 @@
 # Review — User friendly UI (Phase 4)
 
-Branch `feature/user-friendly-ui` (draft PR 15), working tree against `main`, reviewed 2026-12-09.
+Branch `feature/user-friendly-ui` (draft PR 15), working tree against `main`.
+
+- **Round 2** (2026-12-09, follow-ups 14–18 and the manual checks): this section, R-findings.
+- **Round 1** (2026-12-09, first build): sections 1–5 below, F-findings. Kept as history.
+
+## Round 2
+
+### R.1 Summary & Verdict
+
+The follow-ups do what `todo.md` says. F3, F6 and F7 are fixed cleanly; F2 is closed by task 13 (manual checks 1–5
+passed in dark mode); F4 needed no change. F1 is fixed for the common case, but not for a wide window (R1).
+
+- `dotnet build BookTranslator.slnx`: green, 0 warnings, 0 errors.
+- `dotnet test BookTranslator.slnx`: 473 passed, 0 failed.
+- Uncommitted diff of this round: `Projects.razor` (wrapper class), `app.css` (`.drop-area`), `QueuePanel.razor`
+  (`Act`), `ProjectSteps.cs` (`WhenSorted`), `spec.md`, `todo.md`.
+
+**Verdict: ready to merge after one decision on R1.** R1 is small (one CSS line, or recording it as accepted). R2–R4
+are paperwork or optional.
+
+### R.2 Follow-up checklist
+
+| Round 1 finding | Task | Status | Note |
+|---|---|---|---|
+| F1 drop area covers the page | 14 | ⚠️ | `.drop-area { min-height: calc(100vh - 7rem) }` fixes the height; the width is still limited by `main` (R1) |
+| F2 no manual check, no spike | 2, 13 | ✅ | spike: Chrome and Brave; checks 1–5 passed in dark mode; light mode not checked (R2) |
+| F3 spec §2 lists `MainLayout.razor` | 15 | ✅ | moved to "Unchanged but checked" |
+| F4 row menu closing | 13, 18 | ✅ | user found it fine; task 18 not needed |
+| F5 project list is a snapshot | — | ➖ | accepted design, no task |
+| F6 sort step accepts any word | 16 | ✅ | `switch` throws `ArgumentException` on anything but `ascending` / `descending`; the failing-typo check was run |
+| F7 `Act` discards the `Task` | 17 | ✅ | `async Task Act` with `await Try(action)`; the lambda `() => Act(...)` returns the `Task`, Blazor awaits it |
+| F8 `dragenter` round trips | — | ➖ | left as is, as recommended for the `min-height` variant |
+| F9 removed guidance hint | 13 | ✅ | nothing reported missing |
+
+Spec §3.3 and §4 now describe the `drop-area` variant and the accepted uncovered nav, so spec and build agree on the
+height. They do not mention the width limit.
+
+### R.3 Findings
+
+| ID | Severity | Area | Finding |
+|---|---|---|---|
+| R1 | Low | `app.css` | On a wide window the area right of `main` is not a drop target |
+| R2 | Low | process | Light mode and the "no extra scrollbar" check of task 14 are not recorded |
+| R3 | Low | backlog | The `LastOutcome` finding of task 13 is not in `.doc/plans-issues.md` |
+| R4 | Info | process | Spike ran in Chrome and Brave, not Edge |
+
+#### R1 — Drop area stops at the right edge of `main` (Low)
+
+`main` has `max-width: 90rem` and is not centred (`main { padding: 1rem 1.5rem; max-width: 90rem; }`, default
+`content-box`), so it ends at 93rem ≈ 1488 px. `.drop-area` lives inside `main` and cannot be wider. On a 1920 px
+window about 430 px on the right are outside the wrapper: a file dropped there is not cancelled, the browser opens it
+in the tab, the circuit ends and pending duplicates are discarded (`Projects.Dispose`). The same holds, on a few pixels
+only, for `main`'s own padding strips (1.5rem left and right, 1rem at the bottom, plus the slack of the 7rem estimate).
+The hint line promises "anywhere on this page"; spec §4 accepts only the nav as uncovered.
+
+Task 13 passed, most likely because the drops landed over the content; the gap needs the cursor to enter from the
+right-hand side.
+
+Recommended fix, smallest first:
+
+- one CSS line that lifts the width limit only on this page:
+  `main:has(.drop-area) { max-width: none; }` (`:has` is supported by Chrome, Edge and Brave, the browsers the app is
+  used with); the padding strips stay, a few pixels wide, which is acceptable;
+- or record the limit in spec §4 as accepted, next to the nav;
+- or the script fallback of spec §3.3 (covers everything, including the nav).
+
+#### R2 — Light mode and scrollbar not recorded (Low)
+
+Task 13's done note says dark mode only; spec §5 asks for light and dark. Task 14's done note asks task 13 to confirm
+that `.drop-area`'s `min-height` adds no scrollbar; task 13's note does not mention it. By estimate (nav ≈ 3.3rem, main
+padding 2rem) the 7rem leaves ≈ 1.7rem of slack, so no scrollbar is expected. Recommended: one short look in light
+mode (switch Windows to light) at the Dashboard and Projects pages, and record both in `todo.md`.
+
+#### R3 — `LastOutcome` finding not in the backlog (Low)
+
+Task 13 found that after an app restart the Dashboard shows "Nothing is translating." with no last outcome, because
+`JobService.LastOutcome` is held in memory only. Correctly judged out of scope (not a regression), but it lives only in
+`todo.md`, where it will be forgotten. Recommended: one entry in `.doc/plans-issues.md` (the `bug-report` skill does
+this).
+
+#### R4 — Spike browsers (Info)
+
+Spec §5 check 0 named Edge and Chrome; the spike ran in Chrome and Brave. All three are Chromium, with the same
+drag-and-drop and `InputFile` behaviour, so the risk is very small. No action; the todo note records it honestly.
+
+### R.4 Recommended follow-ups
+
+1. R1: add the `main:has(.drop-area)` line (or record the limit in spec §4). Verification: window wider than 1500 px,
+   drag a file in from the right edge → overlay shows, drop creates the project.
+2. R2: look at Dashboard and Projects in light mode; record it and the scrollbar check in task 13.
+3. R3: add the `LastOutcome` entry to `.doc/plans-issues.md`.
+
+Phase 5 (test review): still optional. The only test change of this round is `WhenSorted`, which is now strict; not
+much for a test review to find.
+
+### R.5 As-built diagram: whole-page drop (round 2)
+
+The Dashboard and creation-date diagrams of round 1 still hold. The drop flow changed: the wrapper now fills the height
+under the nav, the remaining gaps are the nav and, on a wide window, the strip right of `main`.
+
+```plantuml
+@startuml
+start
+:User drags files into the browser window;
+if (cursor enters .drop-area?\n(main content, min-height = viewport - 7rem)) then (yes)
+  if (DataTransfer.Types contains "Files"?) then (yes)
+    :_dragOver = true (server round trip);
+    :overlay.active: fixed, full viewport,\ntransparent InputFile on top;
+    if (dropped on the overlay?) then (yes)
+      :InputFile OnChange -> UploadAsync;
+      :_dragOver = false;
+    else (left the window)
+      :dragleave -> _dragOver = false;
+    endif
+  else (no: text or link)
+    :nothing;
+  endif
+else (no)
+  if (where?) then (over the nav)
+    #lightyellow:browser opens the file\n(accepted in spec §4);
+  else (right of main, wide window (R1))
+    #pink:browser opens the file,\nthe app page is gone;
+  endif
+endif
+stop
+@enduml
+```
+
+## Round 1
 
 ## 1. Summary & Verdict
 

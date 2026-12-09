@@ -51,6 +51,14 @@ button cannot check beforehand (e.g. the engine fails to start), looks exactly a
 Idea: keep the failure time in `QueueEntry` (and `queue.json`) and show it in the row ("Failed 14:32: ..."). Costs a
 `queue.json` format change and the old-file load path.
 
+### The last job outcome is lost on an app restart (2026-12-09)
+
+Found in the manual checks of `.doc/26-12-09 User friendly UI/` (todo task 13, review round 2 R3). After a restart the
+Dashboard shows "Nothing is translating." with no "Last job: …" line, because `JobService.LastOutcome` is held in
+memory only. Not a regression (the same before that feature); out of its scope, since `JobService` was not to change.
+Idea: persist the last outcome (a small file next to `queue.json`) and load it at start. Open: is the outcome of a
+job from days ago still worth showing, or only one from the current session?
+
 ## Waiting for a manual check
 
 - **Atomic write access denied bug**, `.doc/26-12-09 Atomic write access denied bug/` task 6 (rules

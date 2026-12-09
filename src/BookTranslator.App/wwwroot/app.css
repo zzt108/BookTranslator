@@ -137,6 +137,10 @@ details.menu .popup {
 .page-head { display: flex; gap: var(--space-3); align-items: center; flex-wrap: wrap; }
 .page-head h1 { font-size: 1.4rem; margin: 0; margin-right: auto; }
 
+/* Projects page: the wrapper fills the viewport under the nav, so a drag entering below the table also finds it */
+.drop-area { min-height: calc(100vh - 7rem); }
+/* ...and the full width: main's max-width would leave the strip right of the content outside it */
+main:has(.drop-area) { max-width: none; }
 /* Whole-page drop: always mounted, shown by a class; only the input takes the drop */
 .drop-overlay { position: fixed; inset: 0; z-index: 20; visibility: hidden; pointer-events: none; }
 .drop-overlay.active { visibility: visible; pointer-events: auto; background: color-mix(in srgb, var(--accent) 22%, transparent); }

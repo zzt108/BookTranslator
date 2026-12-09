@@ -6,7 +6,7 @@
 
 <PageTitle>Projects</PageTitle>
 
-<div @ondragenter="OnDragEnter" @ondragover:preventDefault @ondrop:preventDefault>
+<div class="drop-area" @ondragenter="OnDragEnter" @ondragover:preventDefault @ondrop:preventDefault>
     <div class="page-head">
         <h1>Projects</h1>
         <input type="search" aria-label="Filter by name" placeholder="Filter by name" @bind="_filter" @bind:event="oninput" />

@@ -247,8 +247,16 @@ public sealed class ProjectSteps(TempFolder temp)
     private IReadOnlyList<TranslationProject> _listed = [];
 
     [When("the projects are sorted by {word} {word}")]
-    public void WhenSorted(ProjectSortKey key, string direction) =>
-        _listed = ProjectListView.Apply(Store.List(), new ProjectSort(key, direction == "descending"), null);
+    public void WhenSorted(ProjectSortKey key, string direction)
+    {
+        var descending = direction switch
+        {
+            "ascending" => false,
+            "descending" => true,
+            _ => throw new ArgumentException($"Unknown sort direction '{direction}'; use ascending or descending.", nameof(direction)),
+        };
+        _listed = ProjectListView.Apply(Store.List(), new ProjectSort(key, descending), null);
+    }
 
     [When("the projects are filtered by {}")]
     public void WhenFiltered(TextArg filter) =>
