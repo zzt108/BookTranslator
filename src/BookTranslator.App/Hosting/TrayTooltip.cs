@@ -24,7 +24,8 @@ public sealed class TrayTooltip : IDisposable
     public event Action? Changed;
 
     public string Current => TrayStatus.Compose(new TrayStatusInput(
-        Job(_jobs.Current), Engine(_engine.Status.State), Outcome(_jobs.LastOutcome), _time.GetLocalNow()));
+        Job(_jobs.Current), Engine(_engine.Status.State), Outcome(_jobs.LastOutcome), _time.GetLocalNow(),
+        Queue(_jobs.Queue)));
 
     public void Dispose()
     {
@@ -36,17 +37,20 @@ public sealed class TrayTooltip : IDisposable
 
     private TrayJob? Job(JobState? job) => job is null
         ? null
-        : new TrayJob(job.Title, Phase(job.Phase), job.StartAt is { } at ? Local(at) : null,
+        : new TrayJob(job.Title, Phase(job.Phase),
             job.Progress?.Completed, job.Progress?.Total, job.Progress?.Remaining);
 
     private static TrayJobPhase Phase(JobPhase phase) => phase switch
     {
-        JobPhase.Waiting => TrayJobPhase.Waiting,
         JobPhase.StartingEngine => TrayJobPhase.StartingEngine,
         JobPhase.Translating => TrayJobPhase.Translating,
-        JobPhase.Cancelling => TrayJobPhase.Stopping,
+        JobPhase.Yielding => TrayJobPhase.Translating,
+        JobPhase.Stopping => TrayJobPhase.Stopping,
         _ => throw new ArgumentOutOfRangeException(nameof(phase), phase, "Unknown job phase."),
     };
+
+    private TrayQueue Queue(QueueSnapshot queue) =>
+        new(queue.Waiting, queue.Paused, queue.StartAt is { } at ? Local(at) : null);
 
     private static TrayEngine Engine(EngineState state) => state switch
     {

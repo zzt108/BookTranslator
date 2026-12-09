@@ -35,11 +35,14 @@ Open: warn on unsaved changes when a job is started.
 
 ## In progress
 
-- **Translation queue** (2026-12-07): `.doc/26-12-07 Translation queue/`, spec approved, Phase 2
-  `todo.md` written, branch `feature/translation-queue` created, Phase 3 not started.
+- **The app shows no version** (2026-12-09): `.doc/26-12-09 Version display/`, spec and spec review done (Phase 1/1b);
+  Phase 2 waits for the translation-queue merge (the branch starts from the updated `main`).
 
 ## Waiting for a manual check
 
+- **Translation queue**, `.doc/26-12-07 Translation queue/` task 15 (rules `Queue.*`, `Tray.StatusTooltip`; branch
+  `feature/translation-queue`): exit confirmation from the tray while a start time waits; a trial while the real
+  engine is still starting (needs the model).
 - **Output name and title**, `.doc/26-12-06 Output name and title/` task 10: fake-model run, Qwen trial (title
   proposed), title edit and rebuild, the EPUB in Calibre and FBReader.
 - **Output path length**, `.doc/26-12-06 Output path length bug/`: the "Antwort auf Hiob" EPUB opens in Calibre.

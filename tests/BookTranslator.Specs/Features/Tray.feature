@@ -1,26 +1,7 @@
 Feature: Tray
 
   Rule: Tray.StatusTooltip
-    The tray tooltip names the app, then the running job's state; without a job, the engine's state and the last job's outcome.
-
-    Scenario Outline: A waiting job shows its start time
-      Given a job for "Hiob" in phase Waiting
-      And it starts at <start>
-      When the tooltip is composed
-      Then the tooltip lines are <text>
-
-      Examples:
-        | start              | text                                                 |
-        | "2026-12-07 23:00" | "BookTranslator / Hiob: starts at 23:00"             |
-        | "2026-12-08 23:00" | "BookTranslator / Hiob: starts at 2026-12-08 23:00"  |
-        | (null)             | "BookTranslator / Hiob: waiting"                     |
-
-    Scenario: The start time is written the same in every culture
-      Given the system culture is "fi-FI"
-      And a job for "Hiob" in phase Waiting
-      And it starts at "2026-12-07 23:00"
-      When the tooltip is composed
-      Then the tooltip lines are "BookTranslator / Hiob: starts at 23:00"
+    The tray tooltip names the app, then the running job's state; without a job, the engine's state, the queue's state and the last job's outcome.
 
     Scenario Outline: A job without progress shows its phase
       Given a job for <title> in phase <phase>
@@ -81,12 +62,47 @@ Feature: Tray
       When the tooltip is composed
       Then the tooltip lines are "BookTranslator / Engine running / Finished Hiob at 06:12"
 
-    Scenario: A running job hides the engine and the last outcome
+    Scenario: A running job hides the engine, the queue and the last outcome
       Given a job for "Hiob" in phase StartingEngine
       And the engine state is Failed
       And the last job for "Hiob" failed at "2026-12-07 06:12"
+      And the queue has 2 waiting books and is paused
       When the tooltip is composed
       Then the tooltip lines are "BookTranslator / Hiob: starting the engine"
+
+    Scenario Outline: Without a job a scheduled queue shows its start time
+      Given the queue has <waiting> waiting books and starts at <start>
+      When the tooltip is composed
+      Then the tooltip lines are <text>
+
+      Examples:
+        | waiting | start              | text                                                            |
+        | 3       | "2026-12-07 23:00" | "BookTranslator / Queue starts at 23:00 · 3 waiting"            |
+        | 1       | "2026-12-08 23:00" | "BookTranslator / Queue starts at 2026-12-08 23:00 · 1 waiting" |
+        | 0       | "2026-12-07 23:00" | "BookTranslator"                                                |
+
+    Scenario: Without a job a paused queue is shown
+      Given the queue has 3 waiting books and is paused
+      When the tooltip is composed
+      Then the tooltip lines are "BookTranslator / Queue paused · 3 waiting"
+
+    Scenario: A queue that nothing holds is not shown
+      Given the queue has 3 waiting books and is not held
+      When the tooltip is composed
+      Then the tooltip lines are "BookTranslator"
+
+    Scenario: The start time is written the same in every culture
+      Given the system culture is "fi-FI"
+      And the queue has 2 waiting books and starts at "2026-12-07 23:00"
+      When the tooltip is composed
+      Then the tooltip lines are "BookTranslator / Queue starts at 23:00 · 2 waiting"
+
+    Scenario: The engine, the queue and the last outcome are shown in this order
+      Given the engine state is Running
+      And the queue has 2 waiting books and is paused
+      And the last job for "Hiob" succeeded at "2026-12-07 06:12"
+      When the tooltip is composed
+      Then the tooltip lines are "BookTranslator / Engine running / Queue paused · 2 waiting / Finished Hiob at 06:12"
 
   Rule: Tray.TooltipLength
     The tray tooltip never exceeds 127 characters; only the book title is shortened.

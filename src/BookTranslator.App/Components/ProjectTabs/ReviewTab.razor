@@ -49,7 +49,7 @@ else
                 <textarea title="The translation of this chunk; edit it, then Save" rows="20" @bind="_text" disabled="@(_selected.Translation is null)"></textarea>
                 <button title="Saves your text for this chunk" @onclick="() => Try(Save)" disabled="@(_selected.Translation is null || Jobs.IsBusyWith(Project.Slug))">Save</button>
                 <button title="Asks the model for this chunk again and replaces the text, your edits included" @onclick="() => Try(() => Jobs.Retranslate(Project.Slug, _selected.Id))"
-                        disabled="@(_selected.Translation is null || Jobs.IsRunning)">Translate again</button>
+                        disabled="@(_selected.Translation is null || Jobs.IsInteractiveBusy)">Translate again</button>
             </div>
         </div>
     }

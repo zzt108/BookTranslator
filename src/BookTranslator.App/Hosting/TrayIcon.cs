@@ -11,11 +11,11 @@ public sealed class TrayIcon : IDisposable
     private Control? _invoker;
     private ApplicationContext? _context;
 
-    /// <param name="isJobRunning">Exit asks for confirmation when this is true.</param>
+    /// <param name="exitQuestion">What to ask before exiting; null exits at once.</param>
     /// <param name="exit">Stops the job, the engine and the app.</param>
-    public TrayIcon(string url, TrayTooltip tooltip, Func<bool> isJobRunning, Func<Task> exit, ILogger logger)
+    public TrayIcon(string url, TrayTooltip tooltip, Func<string?> exitQuestion, Func<Task> exit, ILogger logger)
     {
-        _thread = new Thread(() => Run(url, tooltip, isJobRunning, exit, logger)) { IsBackground = true, Name = "tray" };
+        _thread = new Thread(() => Run(url, tooltip, exitQuestion, exit, logger)) { IsBackground = true, Name = "tray" };
         _thread.SetApartmentState(ApartmentState.STA);
         _thread.Start();
         _ready.Wait();
@@ -40,7 +40,7 @@ public sealed class TrayIcon : IDisposable
         return null;
     }
 
-    private void Run(string url, TrayTooltip tooltip, Func<bool> isJobRunning, Func<Task> exit, ILogger logger)
+    private void Run(string url, TrayTooltip tooltip, Func<string?> exitQuestion, Func<Task> exit, ILogger logger)
     {
         using var invoker = new Control();
         _ = invoker.Handle; // create it on this thread, so Dispose can reach the message loop
@@ -67,8 +67,8 @@ public sealed class TrayIcon : IDisposable
 
         async void Exit()
         {
-            if (isJobRunning() && MessageBox.Show(
-                    "A translation job is running. Stop it and exit?", "BookTranslator",
+            if (exitQuestion() is { } question && MessageBox.Show(
+                    question, "BookTranslator",
                     MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes)
                 return;
             // Shutting down takes a while: an icon that stays would offer to open a server that no longer answers.

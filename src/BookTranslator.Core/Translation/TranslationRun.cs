@@ -36,6 +36,9 @@ public sealed class SettingsDriftException(IReadOnlyList<string> changed)
     public IReadOnlyList<string> Changed { get; } = changed;
 }
 
+/// <summary>A run stepped aside between two chunks; every finished chunk is kept and no output is written.</summary>
+public sealed class RunYieldedException() : OperationCanceledException("The run stepped aside.");
+
 public sealed class TranslationRun(ILlmClient llm, RetryPolicy retry, TimeProvider time)
 {
     private const int ContextParagraphs = 2;
@@ -48,7 +51,9 @@ public sealed class TranslationRun(ILlmClient llm, RetryPolicy retry, TimeProvid
         return chunks.Take(plan.Limit ?? chunks.Count).Any(c => plan.FromScratch || !store.Exists(c.Id));
     }
 
-    public async Task<RunResult> ExecuteAsync(RunPlan plan, IProgress<RunProgress>? progress, CancellationToken ct)
+    /// <param name="yieldAt">Checked only before a chunk that needs the model, so a running request is never cut.</param>
+    public async Task<RunResult> ExecuteAsync(RunPlan plan, IProgress<RunProgress>? progress, CancellationToken ct,
+                                              CancellationToken yieldAt = default)
     {
         var book = ChunkedBook.Load(plan.Project, plan.Paths);
         if (plan is { FromScratch: true, IsTrial: false })
@@ -88,6 +93,7 @@ public sealed class TranslationRun(ILlmClient llm, RetryPolicy retry, TimeProvid
             else
             {
                 if (completed >= plan.Limit) break;
+                if (yieldAt.IsCancellationRequested) throw new RunYieldedException();
                 if (translated == 0 && string.IsNullOrWhiteSpace(project.TranslatedTitle))
                 {
                     // A placeholder would be translated faithfully ("Untitled"), so it is not sent at all.

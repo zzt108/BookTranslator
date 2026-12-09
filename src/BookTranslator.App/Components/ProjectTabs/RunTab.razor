@@ -17,21 +17,44 @@
     </p>
 }
 
+@{ var queue = Jobs.Queue; }
+@if (queue.Entries.FirstOrDefault(e => e.Slug == Project.Slug) is { } entry)
+{
+    <p>
+        @if (entry.State == QueueEntryState.Failed)
+        {
+            <span class="error">In the queue, failed: @entry.Message</span>
+        }
+        else
+        {
+            <span>In the queue, position @(queue.Entries.TakeWhile(e => e.Slug != Project.Slug).Count() + 1) of @queue.Entries.Count@(queue.Paused ? " (paused)" : "").</span>
+        }
+        <button title="Takes the book out of the queue; a running one is stopped first. Translated chunks are kept." @onclick="() => Try(() => Jobs.RemoveFromQueue(Project.Slug))">Remove</button>
+    </p>
+}
+
 @if (_drift.Count > 0)
 {
     <div class="card">
         <p class="warning">These settings changed since the run started: <strong>@string.Join(", ", _drift)</strong>.
             Continuing would mix two different translations.</p>
-        <button title="Puts the languages, settings and glossary back to what the run started with, so it can continue" @onclick="RestoreAsync" disabled="@Jobs.IsRunning">Restore previous settings</button>
-        <button title="Starts over with the new settings; the translated chunks are moved to the archive folder, not deleted" @onclick="() => Try(() => { Jobs.ResetRun(Project.Slug); Load(); })" disabled="@Jobs.IsRunning">Reset run (chunks move to the archive)</button>
+        <button title="Puts the languages, settings and glossary back to what the run started with, so it can continue" @onclick="RestoreAsync" disabled="@Jobs.IsBusyWith(Project.Slug)">Restore previous settings</button>
+        <button title="Starts over with the new settings; the translated chunks are moved to the archive folder, not deleted" @onclick="() => Try(() => { Jobs.ResetRun(Project.Slug); Load(); })" disabled="@Jobs.IsBusyWith(Project.Slug)">Reset run (chunks move to the archive)</button>
     </div>
 }
 else
 {
     <div class="row">
-        <button title="Translates the whole book, continuing after the chunks already done" @onclick="() => Try(() => Jobs.Start(Project.Slug))" disabled="@Jobs.IsRunning">Start now</button>
-        <label title="Clock time for a delayed start; a time already past means tomorrow">or at <input type="time" @bind="_at" /></label>
-        <button title="Starts the run at that time. The app must stay open; the computer is kept awake." @onclick="() => Try(Schedule)" disabled="@Jobs.IsRunning">Schedule</button>
+        <button title="Queues the whole book; it starts at once when the queue is idle and not paused" @onclick="() => Try(() => Jobs.AddToQueue(Project.Slug))">Add to queue</button>
+        @if (Jobs.Current?.Kind != JobKind.Full)
+        {
+            <label title="Clock time for a delayed start of the queue; a time already past means tomorrow">or at <input type="time" @bind="_at" /></label>
+            <button title="Queues the book and starts the queue at that time. The app must stay open; the computer is kept awake." @onclick="() => Try(Schedule)">Schedule</button>
+        }
+        @if (queue.StartAt is { } startAt)
+        {
+            <span>The queue starts at @startAt.LocalDateTime.ToString("ddd HH:mm").</span>
+        }
     </div>
 }
 <p>The computer is kept awake while a job waits or runs. Closing a laptop lid can still suspend it, depending on the power settings.</p>
@@ -70,7 +93,7 @@ else
         _drift = Jobs.IsBusyWith(Project.Slug) ? [] : Jobs.Drift(Project.Slug);
     }
 
-    private void Schedule() => Jobs.Start(Project.Slug, RunScheduler.NextStart(_at, Time.GetLocalNow()));
+    private void Schedule() => Jobs.Schedule(Project.Slug, RunScheduler.NextStart(_at, Time.GetLocalNow()));
 
     private async Task RestoreAsync()
     {

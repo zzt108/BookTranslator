@@ -2,7 +2,7 @@
 
 Generated from the feature files. Do not edit by hand: run the tests with UPDATE_RULES_OVERVIEW=1 to regenerate.
 
-✅ 47 · ◐ 1 · ❌ 0 · ⛔ 0 · 🐞 0
+✅ 53 · ◐ 1 · ❌ 0 · ⛔ 0 · 🐞 0
 
 ## Chunking
 
@@ -70,6 +70,17 @@ Generated from the feature files. Do not edit by hand: run the tests with UPDATE
 | Projects.AuthorList | The authors field separates authors with "&", as Calibre does: the parts are trimmed and blank ones dropped; a field with no author left means the authors of the source. | ✅ | 3 | 7 |  | Projects.feature |
 | Projects.Metadata | Saving the translated title or the authors changes only that field of the saved project; a blank title and an empty author list are stored as none. | ✅ | 5 | 6 |  | Projects.feature |
 
+## Queue
+
+| ID | Rule | Status | Scenarios | Cases | Gaps | Feature |
+|---|---|---|---|---|---|---|
+| Queue.Order | Waiting books start one at a time in list order; ↑ and ↓ swap a book with its neighbour; a book is in the queue at most once. | ✅ | 6 | 6 |  | Queue.feature |
+| Queue.Failure | A book that fails stays in the list as failed with its message and is skipped; Retry, or adding it again, puts it back at the end as waiting. | ✅ | 4 | 4 |  | Queue.feature |
+| Queue.Pause | Pausing the running book puts it back at the head and pauses the queue until it is resumed; removing the running book goes on with the next one; a queue without waiting books is never paused. | ✅ | 4 | 4 |  | Queue.feature |
+| Queue.Schedule | A queue with a start time starts its first waiting book at that time; a new time replaces the old one, and setting a time ends a pause. | ✅ | 4 | 4 |  | Queue.feature |
+| Queue.Restore | A saved queue is loaded paused if a book was running, keeps a start time that is still ahead, pauses when its start time passed while the app was off, and keeps failed books failed. | ✅ | 6 | 6 |  | Queue.feature |
+| Queue.Yield | A full run asked to step aside stops before its next untranslated chunk, keeping every finished chunk and writing no output, and its book is the next to continue, without pausing the queue. | ✅ | 3 | 3 |  | Queue.feature |
+
 ## Reading
 
 | ID | Rule | Status | Scenarios | Cases | Gaps | Feature |
@@ -104,5 +115,5 @@ Generated from the feature files. Do not edit by hand: run the tests with UPDATE
 
 | ID | Rule | Status | Scenarios | Cases | Gaps | Feature |
 |---|---|---|---|---|---|---|
-| Tray.StatusTooltip | The tray tooltip names the app, then the running job's state; without a job, the engine's state and the last job's outcome. | ✅ | 8 | 26 |  | Tray.feature |
+| Tray.StatusTooltip | The tray tooltip names the app, then the running job's state; without a job, the engine's state, the queue's state and the last job's outcome. | ✅ | 11 | 29 |  | Tray.feature |
 | Tray.TooltipLength | The tray tooltip never exceeds 127 characters; only the book title is shortened. | ✅ | 3 | 5 |  | Tray.feature |
