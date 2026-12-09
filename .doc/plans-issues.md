@@ -33,13 +33,11 @@ Languages, chunk size, PDF pages and profile are saved only by **Save**; a job s
 values. The translated title and the authors are saved on change since "Title and author".
 Open: warn on unsaved changes when a job is started.
 
-## In progress
-
-- **The app shows no version** (2026-12-09): `.doc/26-12-09 Version display/`, spec and spec review done (Phase 1/1b);
-  Phase 2 waits for the translation-queue merge (the branch starts from the updated `main`).
-
 ## Waiting for a manual check
 
+- **Version display**, `.doc/26-12-09 Version display/` task 9 (rules `Version.Number`, `Tray.*`; branch
+  `feature/version-display`): `nav` and tray tooltip, the exe's file properties, a build without `.git`, the Visual
+  Studio rebuild after a new marker.
 - **Translation queue**, `.doc/26-12-07 Translation queue/` task 15 (rules `Queue.*`, `Tray.StatusTooltip`; branch
   `feature/translation-queue`): exit confirmation from the tray while a start time waits; a trial while the real
   engine is still starting (needs the model).
@@ -227,6 +225,8 @@ Open questions:
 
 Kept as one-liners; the details live in the feature folders.
 
+- **The app shows no version** (2026-12-09): `.doc/26-12-09 Version display/`, rules `Version.Number`,
+  `Tray.StatusTooltip`, `Tray.TooltipLength`. Manual check open (task 9).
 - **Title and author** (2026-12-07): `.doc/26-12-07 Title and author/`, rules `Projects.AuthorList`,
   `Projects.Metadata`, `Output.Authors`, `Output.Refresh`; closes the unsaved translated title, the edited title and
   author in the output, and the `Unknown Author` placeholder. Manual check passed.

@@ -16,6 +16,10 @@ public sealed class TraySteps
     private TrayOutcome? _last;
     private string? _tooltip;
     private TrayQueue? _queue;
+    private string? _version;
+
+    [Given("the app version is {}")]
+    public void GivenVersion(TextArg version) => _version = version.Value;
 
     [Given("a job for {} in phase {}")]
     public void GivenJob(TitleArg title, TrayJobPhase phase) =>
@@ -67,7 +71,7 @@ public sealed class TraySteps
     }
 
     [When("the tooltip is composed")]
-    public void WhenComposed() => _tooltip = TrayStatus.Compose(new TrayStatusInput(_job, _engine, _last, Now, _queue));
+    public void WhenComposed() => _tooltip = TrayStatus.Compose(new TrayStatusInput(_job, _engine, _last, Now, _queue, _version));
 
     /// <summary>" / " in the expected text stands for a line break.</summary>
     [Then("the tooltip lines are {}")]

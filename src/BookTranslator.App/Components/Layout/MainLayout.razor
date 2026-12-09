@@ -1,4 +1,6 @@
 @inherits LayoutComponentBase
+@using BookTranslator.Core.Versioning
+@inject IServiceProvider Services
 
 <nav>
     <strong>BookTranslator</strong>
@@ -7,5 +9,9 @@
     <NavLink title="Model settings; only needed to change how the model runs" href="profiles">Profiles</NavLink>
     <NavLink title="First-time setup: engine, model file, test, app options" href="setup">Setup</NavLink>
     <NavLink title="Messages of the engine and the app, for troubleshooting" href="logs">Logs</NavLink>
+    @if (Services.GetService<AppVersion>() is { } version)
+    {
+        <span class="version" title="@version.Sha">@version.Text</span>
+    }
 </nav>
 <main>@Body</main>

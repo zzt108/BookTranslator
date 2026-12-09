@@ -15,7 +15,7 @@ public sealed record TrayOutcome(string Title, bool Succeeded, bool Cancelled, D
 public sealed record TrayQueue(int Waiting, bool Paused, DateTimeOffset? StartAt);
 
 public sealed record TrayStatusInput(TrayJob? Job, TrayEngine Engine, TrayOutcome? LastOutcome, DateTimeOffset Now,
-                                    TrayQueue? Queue = null);
+                                    TrayQueue? Queue = null, string? Version = null);
 
 /// <summary>The text of the tray tooltip.</summary>
 public static class TrayStatus
@@ -30,14 +30,14 @@ public static class TrayStatus
         var lines = Lines(input, title);
         var excess = Length(lines) - MaxLength;
         if (excess > 0) lines = Lines(input, Shorten(title, title.Length - excess));
-        // A guard only: with the lines above a one-character title always fits.
+        // A guard only: with a short version and the lines above, a one-character title always fits.
         while (Length(lines) > MaxLength) lines.RemoveAt(lines.Count - 1);
         return string.Join('\n', lines);
     }
 
     private static List<string> Lines(TrayStatusInput input, string title)
     {
-        List<string> lines = [AppName];
+        List<string> lines = [string.IsNullOrWhiteSpace(input.Version) ? AppName : $"{AppName} {input.Version}"];
         if (input.Job is { } job)
         {
             lines.Add($"{title}: {State(job)}");

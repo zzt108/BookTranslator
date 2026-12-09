@@ -1,7 +1,7 @@
 Feature: Tray
 
   Rule: Tray.StatusTooltip
-    The tray tooltip names the app, then the running job's state; without a job, the engine's state, the queue's state and the last job's outcome.
+    The tray tooltip names the app, with its short version when there is one, then the running job's state; without a job, the engine's state, the queue's state and the last job's outcome.
 
     Scenario Outline: A job without progress shows its phase
       Given a job for <title> in phase <phase>
@@ -104,6 +104,24 @@ Feature: Tray
       When the tooltip is composed
       Then the tooltip lines are "BookTranslator / Engine running / Queue paused · 2 waiting / Finished Hiob at 06:12"
 
+    Scenario Outline: The first line carries the short version when there is one
+      Given the app version is <version>
+      And the engine state is Running
+      When the tooltip is composed
+      Then the tooltip lines are <text>
+
+      Examples:
+        | version | text                                    |
+        | "v1.10" | "BookTranslator v1.10 / Engine running" |
+        | (null)  | "BookTranslator / Engine running"       |
+        | "   "   | "BookTranslator / Engine running"       |
+
+    Scenario: The version is named while a job runs
+      Given the app version is "v1.10"
+      And a job for "Hiob" in phase Stopping
+      When the tooltip is composed
+      Then the tooltip lines are "BookTranslator v1.10 / Hiob: stopping"
+
   Rule: Tray.TooltipLength
     The tray tooltip never exceeds 127 characters; only the book title is shortened.
 
@@ -120,6 +138,21 @@ Feature: Tray
         | (200 characters) | "…: 42/180 chunks (23%)"  |
         | (91 characters)  | "x: 42/180 chunks (23%)"  |
         | (92 characters)  | "x…: 42/180 chunks (23%)" |
+
+    Scenario Outline: The version counts toward the length, only the title is shortened
+      Given the app version is "v1.10"
+      And a job for <title> in phase Translating
+      And it has translated 42 of 180 chunks with (null) left
+      When the tooltip is composed
+      Then the tooltip has 127 characters
+      And the tooltip starts with "BookTranslator v1.10 / x"
+      And the tooltip ends with <end>
+
+      Examples:
+        | title            | end                       |
+        | (200 characters) | "…: 42/180 chunks (23%)"  |
+        | (85 characters)  | "x: 42/180 chunks (23%)"  |
+        | (86 characters)  | "x…: 42/180 chunks (23%)" |
 
     Scenario: A character of two units is never cut in half
       Given a job for (200 characters, emoji at 89) in phase Translating

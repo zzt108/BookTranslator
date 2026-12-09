@@ -10,12 +10,13 @@ public sealed class TrayTooltip : IDisposable
     private readonly JobService _jobs;
     private readonly EngineService _engine;
     private readonly TimeProvider _time;
+    private readonly string? _version;
     private readonly IDisposable _jobChanges;
     private readonly IDisposable _engineChanges;
 
-    public TrayTooltip(JobService jobs, EngineService engine, TimeProvider time)
+    public TrayTooltip(JobService jobs, EngineService engine, TimeProvider time, string? version)
     {
-        (_jobs, _engine, _time) = (jobs, engine, time);
+        (_jobs, _engine, _time, _version) = (jobs, engine, time, version);
         _jobChanges = jobs.Changes.Subscribe(OnChange);
         _engineChanges = engine.Changes.Subscribe(OnChange);
     }
@@ -25,7 +26,7 @@ public sealed class TrayTooltip : IDisposable
 
     public string Current => TrayStatus.Compose(new TrayStatusInput(
         Job(_jobs.Current), Engine(_engine.Status.State), Outcome(_jobs.LastOutcome), _time.GetLocalNow(),
-        Queue(_jobs.Queue)));
+        Queue(_jobs.Queue), _version));
 
     public void Dispose()
     {

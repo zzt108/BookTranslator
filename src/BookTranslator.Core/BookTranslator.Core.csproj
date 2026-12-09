@@ -2,6 +2,8 @@
 
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
+    <!-- Leaves the build task out of Versioning/VersionRules.cs. -->
+    <DefineConstants>$(DefineConstants);BOOKTRANSLATOR_CORE</DefineConstants>
   </PropertyGroup>
 
   <ItemGroup>
