@@ -24,13 +24,15 @@ Feature: Files
       And no half-written file is left
 
   Rule: Files.SharedRead
-    Reading a file the app writes never keeps the app from replacing it for longer than the read takes.
+    Reading a file the app writes never keeps the app from replacing it for longer than the read takes, and reads it the way the app always has, with or without a UTF-8 BOM.
 
     Scenario: The app's read lets another program write and rename the file
       Given the file "run.json" holds "old"
       And the app is reading the file "run.json"
       Then another program can write and rename the file "run.json"
 
+    # Guards the retry in the writer. It does not guard the share mode of AtomicFile.OpenRead: MoveFileEx is blocked by
+    # any open handle whatever its share mode. That is checked by "The app's read lets another program write and rename the file".
     Scenario: A write waits for the app's read to end
       Given the file "run.json" holds "old"
       And the app is reading the file "run.json" for 100 ms

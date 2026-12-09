@@ -130,8 +130,12 @@ Rule: Files.AtomicWrite
   that outlasts the wait fails the write with the old content and no half-written file left.
 
 Rule: Files.SharedRead
-  Reading a file the app writes never keeps the app from replacing it for longer than the read takes.
+  Reading a file the app writes never keeps the app from replacing it for longer than the read takes, and reads it
+  the way the app always has, with or without a UTF-8 BOM.
 ```
+
+`Files.SharedRead` wording extended after the test review (`test-quality.md` T1, approved by the user 2026-12-09): the
+BOM example had no sentence of the rule behind it.
 
 ### Example Mapping
 

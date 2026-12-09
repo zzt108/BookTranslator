@@ -62,3 +62,32 @@ Production change in `src/BookTranslator.Core/AtomicFile.cs` and five read call 
   least 50 chunks are saved; the job does not fail on the manifest save. Once more in a OneDrive-synced projects root
   if one is available. Record the result here.
   **Verification:** the user confirms; no "Access to the path is denied" in the log.
+
+## Test review follow-ups (`test-quality.md`, accepted 2026-12-09)
+
+- [x] **7. `Files.SharedRead` wording covers the BOM example (T1).** Replace the `Rule: Files.SharedRead` description
+  in `Files.feature` with the approved wording (spec §5): "Reading a file the app writes never keeps the app from
+  replacing it for longer than the read takes, and reads it the way the app always has, with or without a UTF-8 BOM."
+  Regenerate the overview with
+  `$env:UPDATE_RULES_OVERVIEW=1; try { dotnet test tests/BookTranslator.Specs } finally { Remove-Item Env:UPDATE_RULES_OVERVIEW }`.
+  Rule: `Files.SharedRead` · Feature: `Files.feature`.
+  **Verification:** `.doc/rules-overview.md` shows the new wording; `--filter "Description=Meta"` green;
+  `--filter "Description=Files"` green, count 6.
+
+- [x] **8. An unexpected write failure is reported as itself (T3).** In `FileSteps`, a `[BeforeStep]` hook: when
+  `_error` is set and the step about to run is not `Then the write fails with a lock error`, fail with a message that
+  names the write and carries `_error` (inner exception / its message). `ThenLockError` clears or marks `_error` as
+  asserted. No new step phrase. Same file, ride-along: move the misplaced `<summary>` "A foreign lock …" from
+  `GivenFileWithBom` to `GivenOpenWithShare` (review F1).
+  Rule: `Files.AtomicWrite`, `Files.SharedRead` (all write scenarios) · Feature: `Files.feature`.
+  **Verification:** temporarily make `AtomicFile.WriteAllText` throw an `InvalidOperationException` first thing:
+  "A file that does not exist is written" fails with that exception in the message (not "file not found" or
+  "expected \"new\""); revert, show `git diff src` empty; `--filter "Description=Files"` green, count 6.
+  **Done note:** probe `throw` in `WriteAllText` made all three write scenarios fail with "The write failed unexpectedly: InvalidOperationException: TEMP-PROBE" (the lock-error scenario via the `ThenLockError` assertion, which names the actual exception); reverted, `git diff src` empty. `ThenLockError` sets `_error = null` after asserting, so the following steps run normally. The probe needed `if (path.Length > 0) throw …` (a bare `throw` is an unreachable-code build error).
+
+- [x] **9. Say what "A write waits for the app's read to end" guards (T2).** A Gherkin `#` comment above the scenario:
+  it guards the retry; `MoveFileEx` is blocked by any open handle whatever its share mode, so the share mode of
+  `AtomicFile.OpenRead` is checked by "The app's read lets another program write and rename the file". No code change.
+  Rule: `Files.SharedRead` · Feature: `Files.feature`.
+  **Verification:** `--filter "Description=Files"` green, count 6; `dotnet test BookTranslator.slnx` green
+  (overview unchanged by a comment: `Meta` green).

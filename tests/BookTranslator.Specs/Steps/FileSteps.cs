@@ -6,8 +6,10 @@ using SpecCatalog;
 namespace BookTranslator.Specs.Steps;
 
 [Binding]
-public sealed class FileSteps(TempFolder temp)
+public sealed class FileSteps(TempFolder temp, ScenarioContext scenario)
 {
+    private const string LockErrorStep = "the write fails with a lock error";
+
     private FileStream? _held;
     private Exception? _error;
     private string? _text;
@@ -16,11 +18,21 @@ public sealed class FileSteps(TempFolder temp)
     [AfterScenario]
     public void ReleaseHeldFile() => _held?.Dispose();
 
+    /// <summary>
+    /// A write that failed must be asserted by <c>the write fails with a lock error</c>; any other step reports the
+    /// failure as itself, instead of a later "file not found" or a wrong content.
+    /// </summary>
+    [BeforeStep]
+    public void ReportUnexpectedWriteFailure()
+    {
+        if (_error is null || scenario.StepContext.StepInfo.Text == LockErrorStep) return;
+        throw new InvalidOperationException($"The write failed unexpectedly: {_error.GetType().Name}: {_error.Message}", _error);
+    }
+
     [Given("the file {} holds {}")]
     public void GivenFileHolds(TextArg name, TextArg content) =>
         File.WriteAllText(temp.File(name.Value!), content.Value);
 
-    /// <summary>A foreign lock. It relies on Windows file sharing: a handle without <see cref="FileShare.Delete"/> blocks a rename.</summary>
     [Given("the file {} begins with a UTF-8 BOM, then the text {}")]
     public void GivenFileWithBom(TextArg name, TextArg content) =>
         File.WriteAllBytes(temp.File(name.Value!), [.. Encoding.UTF8.GetPreamble(), .. Encoding.UTF8.GetBytes(content.Value!)]);
@@ -36,6 +48,7 @@ public sealed class FileSteps(TempFolder temp)
         _ = Task.Delay(milliseconds).ContinueWith(_ => held!.Dispose(), TaskScheduler.Default);
     }
 
+    /// <summary>A foreign lock. It relies on Windows file sharing: a handle without <see cref="FileShare.Delete"/> blocks a rename.</summary>
     [Given("the file {} is open in another program with the share {string}")]
     public void GivenOpenWithShare(TextArg name, string share) =>
         _held = new FileStream(temp.File(name.Value!), FileMode.Open, FileAccess.Read, Enum.Parse<FileShare>(share));
@@ -72,8 +85,12 @@ public sealed class FileSteps(TempFolder temp)
         File.Exists(renamed).Should().BeTrue();
     }
 
-    [Then("the write fails with a lock error")]
-    public void ThenLockError() => _error.Should().Match(e => e is IOException || e is UnauthorizedAccessException);
+    [Then(LockErrorStep)]
+    public void ThenLockError()
+    {
+        _error.Should().Match(e => e is IOException || e is UnauthorizedAccessException);
+        _error = null; // asserted: the following steps run normally
+    }
 
     [Then("no half-written file is left")]
     public void ThenNoHalfWrittenFile() =>
