@@ -2,75 +2,112 @@
 @inherits LiveComponent
 @inject ProjectService ProjectsService
 @inject NavigationManager Navigation
+@inject IJSRuntime JS
 
 <PageTitle>Projects</PageTitle>
-<ErrorBox Message="@Error" />
 
-<p class="hint">One project per book or string table. Upload it, then go through the tabs from left to right.</p>
-<h2>New project</h2>
-<div class="card dropzone @(_dragOver ? "dragover" : "")" @ondragenter="() => _dragOver = true" @ondragleave="() => _dragOver = false" @ondrop="() => _dragOver = false">
-    <InputFile OnChange="UploadAsync" multiple accept=".epub,.pdf,.xml" disabled="@_uploading"
-               title="Copies the book into a new project folder; the original file is not changed" />
+<div class="drop-area" @ondragenter="OnDragEnter" @ondragover:preventDefault @ondrop:preventDefault>
+    <div class="page-head">
+        <h1>Projects</h1>
+        <input type="search" aria-label="Filter by name" placeholder="Filter by name" @bind="_filter" @bind:event="oninput" />
+        <label class="button primary" title="Copies the book into a new project folder; the original file is not changed">
+            Add books
+            <InputFile class="visually-hidden" OnChange="UploadAsync" multiple accept=".epub,.pdf,.xml" disabled="@_uploading" />
+        </label>
+    </div>
     @if (_uploading)
     {
-        <p>Checking @_current…</p>
+        <p class="hint">Checking @_current…</p>
     }
     else
     {
-        <p>Drop EPUB or PDF books, or XML string tables, here, or click to choose (up to @MaxFiles at a time).</p>
+        <p class="hint">Drop EPUB, PDF or XML files anywhere on this page (up to @MaxFiles at a time).</p>
     }
-</div>
+    <ErrorBox Message="@Error" />
 
-@if (_summary is not null)
-{
-    <p>@_summary</p>
-}
-@foreach (var (name, reason) in _refused)
-{
-    <p class="error">@name: @reason</p>
-}
-@foreach (var entry in _pending)
-{
-    var duplicate = entry.Duplicate;
-    <div class="card" @key="duplicate.Book.Id">
-        <p><b>@duplicate.Book.FileName</b> is already in
-            @for (var i = 0; i < duplicate.Existing.Count; i++)
+    @if (_summary is not null)
+    {
+        <p>@_summary</p>
+    }
+    @foreach (var (name, reason) in _refused)
+    {
+        <p class="error">@name: @reason</p>
+    }
+    @foreach (var entry in _pending)
+    {
+        var duplicate = entry.Duplicate;
+        <div class="card" @key="duplicate.Book.Id">
+            <p><b>@duplicate.Book.FileName</b> is already in
+                @for (var i = 0; i < duplicate.Existing.Count; i++)
+                {
+                    var existing = duplicate.Existing[i];
+                    @(i > 0 ? ", " : "")<a title="Open this project" href="projects/@existing.Slug">@existing.Title</a> @($"({existing.From} → {existing.To})")
+                }
+            </p>
+            @if (entry.Single)
             {
-                var existing = duplicate.Existing[i];
-                @(i > 0 ? ", " : "")<a title="Open this project" href="projects/@existing.Slug">@existing.Title</a> @($"({existing.From} → {existing.To})")
+                <button title="Opens the existing project and drops the uploaded copy" @onclick="() => OpenExisting(entry)">Open existing</button>
             }
-        </p>
-        @if (entry.Single)
+            else
+            {
+                <button title="Drops the uploaded copy; the links above open the existing projects" @onclick="() => Skip(entry)">Don't create</button>
+            }
+            <button title="Makes a second project of the same book, for example for another language" @onclick="() => CreateAnyway(entry)">Create another anyway</button>
+        </div>
+    }
+
+    @if (_sortLoaded)
+    {
+        @if (_projects.Count == 0)
         {
-            <button title="Opens the existing project and drops the uploaded copy" @onclick="() => OpenExisting(entry)">Open existing</button>
+            <p>No project yet. Add a book to start.</p>
+        }
+        else if (ProjectListView.Apply(_projects, _sort, _filter) is { Count: > 0 } shown)
+        {
+            <table class="list">
+                <thead>
+                    <tr>
+                        <th aria-sort="@SortAttribute(ProjectSortKey.Name)"><button @onclick="() => SortBy(ProjectSortKey.Name)">Name@(Arrow(ProjectSortKey.Name))</button></th>
+                        <th>Languages</th>
+                        <th aria-sort="@SortAttribute(ProjectSortKey.Created)"><button @onclick="() => SortBy(ProjectSortKey.Created)">Created@(Arrow(ProjectSortKey.Created))</button></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var project in shown)
+                    {
+                        <tr @key="project.Slug">
+                            <td><a title="Open this project" href="projects/@project.Slug">@project.Title</a></td>
+                            <td>@project.From → @project.To</td>
+                            <td>@project.CreatedAt?.ToLocalTime().ToString("yyyy-MM-dd")</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
         }
         else
         {
-            <button title="Drops the uploaded copy; the links above open the existing projects" @onclick="() => Skip(entry)">Don't create</button>
+            <p>No project matches "@_filter".</p>
         }
-        <button title="Makes a second project of the same book, for example for another language" @onclick="() => CreateAnyway(entry)">Create another anyway</button>
-    </div>
-}
+    }
+</div>
 
-<h2>Projects</h2>
-@if (ProjectsService.List() is { Count: > 0 } projects)
-{
-    <ul>
-        @foreach (var project in projects)
-        {
-            <li @key="project.Slug"><a title="Open this project" href="projects/@project.Slug">@project.Title</a> — @project.From → @project.To</li>
-        }
-    </ul>
-}
-else
-{
-    <p>No project yet.</p>
-}
+@* A sibling of the wrapper above: its ondrop:preventDefault would cancel the drop onto this input. Always mounted
+   (shown by a class) because an InputFile that leaves the DOM breaks a read in progress. *@
+<div class="drop-overlay @(_dragOver && !_uploading ? "active" : "")" @ondragleave="() => _dragOver = false">
+    <InputFile OnChange="UploadAsync" multiple accept=".epub,.pdf,.xml" aria-label="Drop books here" />
+    <div class="panel">Drop to add books</div>
+</div>
 
 @code {
     private const long MaxUpload = 500L * 1024 * 1024;
     private const int MaxFiles = 20;
 
+    private const string SortKey = "bt.projects.sort"; // localStorage key, per origin
+
+    private IReadOnlyList<TranslationProject> _projects = [];
+    private ProjectSort _sort = ProjectSort.Default;
+    private bool _sortLoaded;
+    private string? _filter;
     private bool _uploading;
     private bool _dragOver;
     private string _current = "";
@@ -83,8 +120,64 @@ else
     private readonly List<(string Name, string Reason)> _refused = [];
     private int _created;
 
+    protected override void OnInitialized() => _projects = ProjectsService.List();
+
+    /// <summary>The stored sort is read after the first render (JS interop); the table waits for it, so the order does not jump.</summary>
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        try
+        {
+            _sort = ParseSort(await JS.InvokeAsync<string?>("localStorage.getItem", SortKey));
+        }
+        catch (Exception ex) when (ex is JSException or JSDisconnectedException or InvalidOperationException)
+        {
+            // no storage or no circuit: the default sort
+        }
+        _sortLoaded = true;
+        StateHasChanged();
+    }
+
+    private static ProjectSort ParseSort(string? value)
+    {
+        var parts = value?.Split('-');
+        return parts is [var key, var direction]
+               && Enum.TryParse<ProjectSortKey>(key, out var parsed) && Enum.IsDefined(parsed)
+               && direction is "asc" or "desc"
+            ? new ProjectSort(parsed, direction == "desc")
+            : ProjectSort.Default;
+    }
+
+    private async Task SortBy(ProjectSortKey key)
+    {
+        // Created starts newest first: that is why one sorts by date.
+        _sort = _sort.Key == key
+            ? _sort with { Descending = !_sort.Descending }
+            : new ProjectSort(key, key == ProjectSortKey.Created);
+        try
+        {
+            await JS.InvokeVoidAsync("localStorage.setItem", SortKey, $"{_sort.Key}-{(_sort.Descending ? "desc" : "asc")}");
+        }
+        catch (Exception ex) when (ex is JSException or JSDisconnectedException or InvalidOperationException)
+        {
+            // the sort just is not remembered
+        }
+    }
+
+    private string SortAttribute(ProjectSortKey key) =>
+        _sort.Key != key ? "none" : _sort.Descending ? "descending" : "ascending";
+
+    private string Arrow(ProjectSortKey key) => _sort.Key != key ? "" : _sort.Descending ? " ▼" : " ▲";
+
+    /// <summary>Only a drag of files opens the overlay; dragging selected text or a link does nothing.</summary>
+    private void OnDragEnter(DragEventArgs e)
+    {
+        if (e.DataTransfer?.Types.Contains("Files") == true) _dragOver = true;
+    }
+
     private async Task UploadAsync(InputFileChangeEventArgs e)
     {
+        _dragOver = false;
         _summary = null;
         _refused.Clear();
         if (e.FileCount > MaxFiles)
@@ -128,6 +221,7 @@ else
         }
 
         _uploading = false;
+        _projects = ProjectsService.List();
         if (single)
         {
             if (only is not null)
@@ -174,6 +268,7 @@ else
         {
             var project = ProjectsService.CreateAnyway(entry.Duplicate.Book);
             _pending.Remove(entry);
+            _projects = ProjectsService.List();
             if (entry.Single) Navigation.NavigateTo($"projects/{project.Slug}");
             else _summary = $"{_summary}; created another project of {entry.Duplicate.Book.FileName}: {project.Title}";
         });

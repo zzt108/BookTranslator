@@ -2,7 +2,7 @@
 
 Generated from the feature files. Do not edit by hand: run the tests with UPDATE_RULES_OVERVIEW=1 to regenerate.
 
-✅ 75 · ◐ 1 · ❌ 0 · ⛔ 0 · 🐞 0
+✅ 78 · ◐ 1 · ❌ 0 · ⛔ 0 · 🐞 0
 
 ## Chunking
 
@@ -76,6 +76,9 @@ Generated from the feature files. Do not edit by hand: run the tests with UPDATE
 | Projects.Delete | Deleting a project moves its whole folder to the Recycle Bin under its own name, and the project is gone from the list; a project with a file in use, one that does not exist, or one whose folder from an earlier failed delete is in the way, is refused and nothing is moved. | ✅ | 5 | 6 |  | Projects.feature |
 | Projects.AuthorList | The authors field separates authors with "&", as Calibre does: the parts are trimmed and blank ones dropped; a field with no author left means the authors of the source. | ✅ | 3 | 7 |  | Projects.feature |
 | Projects.Metadata | Saving the translated title or the authors changes only that field of the saved project; a blank title and an empty author list are stored as none. | ✅ | 5 | 6 |  | Projects.feature |
+| Projects.CreatedAt | A new project records when it was created. A project made before this was recorded takes the creation time of its folder; reading it does not change the project file, saving it keeps that time. | ✅ | 5 | 5 |  | Projects.feature |
+| Projects.Sort | The project list is sorted by name or by creation date, either way round. Names are compared ignoring case; projects with the same name or date are listed by name, then by folder name, always A to Z. | ✅ | 3 | 6 |  | Projects.feature |
+| Projects.Filter | The project list can be narrowed to the projects whose name contains the filter text, ignoring case, accents and spaces around the text. An empty filter shows every project. | ✅ | 1 | 7 |  | Projects.feature |
 
 ## Queue
 

@@ -1,63 +1,42 @@
 @page "/"
 @inherits LiveComponent
-@inject EngineService Engine
 @inject JobService Jobs
-@inject MonitorService Monitor
 
 <PageTitle>Dashboard</PageTitle>
 
-<p class="hint">To translate a book, open Projects. Each project picks its own model; jobs start the engine by themselves.</p>
-<h2>Engine</h2>
-<div class="card">
-    <EngineStatusLine />
-    <div class="row">
-        <button title="Unloads the model and frees video memory and RAM. Not possible while a job runs." @onclick="() => Try(Engine.StopAsync)" disabled="@(Jobs.IsRunning || !Engine.IsRunning)">Stop</button>
-        @if (Engine.ServerPath is null)
+<p class="hint">Translate a book from Projects; jobs start the engine by themselves.</p>
+<div class="dashboard">
+    <div class="work">
+        <ErrorBox Message="@Error" />
+        <h2>Now translating</h2>
+        <JobPanel ShowLast="true" Explain="false" />
+        @if (!Jobs.IsRunning && Jobs.LastOutcome is null)
         {
-            <a title="Open Setup to install the engine" href="setup">llama-server is not set up yet</a>
+            <p>Nothing is translating.</p>
+        }
+
+        <h2>Queue</h2>
+        <QueuePanel />
+
+        @if (_unfinished.Count > 0)
+        {
+            <h2>Unfinished, not queued</h2>
+            <ul class="unfinished">
+                @foreach (var (project, run) in _unfinished)
+                {
+                    <li @key="project.Slug">
+                        <a class="grow" title="Open this project" href="projects/@project.Slug">@project.Title</a>
+                        <span class="hint">@run.CompletedChunks / @run.TotalChunks chunks</span>
+                        <button class="small" title="Queues this book; it continues after the chunks that are already translated" @onclick="() => Try(() => Jobs.AddToQueue(project.Slug))">Add to queue</button>
+                    </li>
+                }
+            </ul>
         }
     </div>
-    <ErrorBox Message="@Error" />
-</div>
-
-<h2>Resources</h2>
-<div class="card">
-    @if (Monitor.Snapshot is not { } snapshot)
-    {
-        <span>Reading…</span>
-    }
-    else
-    {
-        @if (snapshot.Gpu is { } gpu)
-        {
-            <div>VRAM: @Value(gpu.UsedMb) / @Value(gpu.TotalMb) MB · GPU: @Value(gpu.UtilizationPercent) %</div>
-        }
-        else
-        {
-            <div>No NVIDIA GPU found.</div>
-        }
-        <div>RAM: @Gib(snapshot.RamUsedBytes) / @Gib(snapshot.RamTotalBytes) GiB</div>
-    }
-</div>
-
-<h2>Job</h2>
-<JobPanel ShowLast="true" />
-@if (!Jobs.IsRunning && Jobs.LastOutcome is null)
-{
-    <p>No job is running.</p>
-}
-
-<h2>Queue</h2>
-<QueuePanel />
-
-@foreach (var (project, run) in _unfinished)
-{
-    <div class="card" @key="project.Slug">
-        <strong><a title="Open this project" href="projects/@project.Slug">@project.Title</a></strong>:
-        unfinished run, @run.CompletedChunks of @run.TotalChunks chunks done.
-        <button title="Queues this book; it continues after the chunks that are already translated" @onclick="() => Try(() => Jobs.AddToQueue(project.Slug))">Add to queue</button>
+    <div class="system">
+        <SystemPanel />
     </div>
-}
+</div>
 
 @code {
     private IReadOnlyList<(TranslationProject Project, RunManifest Run)> _unfinished = [];
@@ -67,9 +46,7 @@
     {
         _unfinished = Jobs.UnfinishedRuns();
         _seen = Seen();
-        Watch(Engine.Changes);
         Watch(Jobs.Changes);
-        Watch(Monitor.Changes);
     }
 
     protected override Task OnChangedAsync()
@@ -85,8 +62,4 @@
 
     private (string?, string) Seen() =>
         (Jobs.Current?.Slug, string.Join('|', Jobs.Queue.Entries.Select(e => e.Slug)));
-
-    private static string Value(int? value) => value?.ToString() ?? "unknown";
-
-    private static string Gib(long? bytes) => bytes is long b ? $"{b / 1073741824.0:F1}" : "unknown";
 }

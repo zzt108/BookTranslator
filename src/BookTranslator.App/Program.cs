@@ -60,7 +60,7 @@ services.AddSingleton<IResourceProbe, WindowsResourceProbe>();
 
 services.AddSingleton<IFolderRecycler, ShellFolderRecycler>();
 services.AddSingleton<IProjectStore>(sp => new FileProjectStore(
-    () => settings.ProjectsRoot, sp.GetRequiredService<IFolderRecycler>()));
+    () => settings.ProjectsRoot, sp.GetRequiredService<IFolderRecycler>(), sp.GetRequiredService<TimeProvider>()));
 services.AddSingleton<IProfileStore>(_ => new JsonProfileStore(paths.Profiles));
 services.AddSingleton<ILlmClient>(sp => new SwitchingLlmClient(
     new LlmClient(sp.GetRequiredService<IHttpClientFactory>(),

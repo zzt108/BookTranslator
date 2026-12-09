@@ -208,3 +208,93 @@ Feature: Projects
       Given the project file holds an empty author list
       When the project file is read
       Then the project authors are (null)
+
+  Rule: Projects.CreatedAt
+    A new project records when it was created. A project made before this was recorded takes the creation time of its folder; reading it does not change the project file, saving it keeps that time.
+
+    Scenario: A new project records its creation time
+      Given the clock shows "2026-12-09 10:00"
+      When the file "The Hobbit.epub" is uploaded
+      Then the project "the-hobbit" was created at "2026-12-09 10:00"
+
+    Scenario: An older project takes the creation time of its folder
+      Given the file "The Hobbit.epub" was uploaded
+      And the project "the-hobbit" was made before this feature
+      And the folder of the project "the-hobbit" was created at "2026-12-01 08:00"
+      When the project "the-hobbit" is loaded
+      Then the project "the-hobbit" was created at "2026-12-01 08:00"
+      And the project file of "the-hobbit" has no creation time
+
+    Scenario: A recorded creation time wins over the folder
+      Given the clock shows "2026-11-01 10:00"
+      And the file "The Hobbit.epub" was uploaded
+      And the folder of the project "the-hobbit" was created at "2026-12-01 08:00"
+      When the project "the-hobbit" is loaded
+      Then the project "the-hobbit" was created at "2026-11-01 10:00"
+
+    Scenario: Saving an older project keeps the creation time of its folder
+      Given the file "The Hobbit.epub" was uploaded
+      And the project "the-hobbit" was made before this feature
+      And the folder of the project "the-hobbit" was created at "2026-12-01 08:00"
+      When the translated title of the project "the-hobbit" is saved as "A hobbit"
+      Then the project file of "the-hobbit" holds the creation time "2026-12-01 08:00"
+
+    Scenario: A copied project folder keeps the creation time of the original
+      Given the clock shows "2026-11-01 10:00"
+      And the file "The Hobbit.epub" was uploaded
+      And the project folder "the-hobbit" is copied to "hobbit-copy"
+      When the project "hobbit-copy" is loaded
+      Then the project "hobbit-copy" was created at "2026-11-01 10:00"
+
+  Rule: Projects.Sort
+    The project list is sorted by name or by creation date, either way round. Names are compared ignoring case; projects with the same name or date are listed by name, then by folder name, always A to Z.
+
+    Scenario Outline: The list is sorted by name or by creation date
+      Given the clock shows "2026-12-01 10:00"
+      And the file "Alpha.epub" was uploaded
+      And the clock shows "2026-12-02 10:00"
+      And the file "Gamma.epub" was uploaded
+      And the clock shows "2026-12-03 10:00"
+      And the file "beta.epub" was uploaded
+      When the projects are sorted by <key> <direction>
+      Then the list shows <order>
+
+      Examples:
+        | key     | direction  | order                    |
+        | Name    | ascending  | "alpha", "beta", "gamma" |
+        | Name    | descending | "gamma", "beta", "alpha" |
+        | Created | ascending  | "alpha", "gamma", "beta" |
+        | Created | descending | "beta", "gamma", "alpha" |
+
+    Scenario: Projects created at the same time are listed by name, ascending
+      Given the clock shows "2026-12-01 10:00"
+      And the file "Beta.epub" was uploaded
+      And the file "Alpha.epub" was uploaded
+      When the projects are sorted by Created descending
+      Then the list shows "alpha", "beta"
+
+    Scenario: Projects with the same name are listed by folder name
+      Given the file "The Hobbit.epub" was uploaded
+      And the file "The Hobbit.epub" was uploaded
+      When the projects are sorted by Name ascending
+      Then the list shows "the-hobbit", "the-hobbit-2"
+
+  Rule: Projects.Filter
+    The project list can be narrowed to the projects whose name contains the filter text, ignoring case, accents and spaces around the text. An empty filter shows every project.
+
+    Scenario Outline: The list shows the projects whose name contains the filter
+      Given the file "The Hobbit.epub" was uploaded
+      And the file "Ünnepi könyv.epub" was uploaded
+      When the projects are filtered by <filter>
+      Then the list shows <shown>
+
+      Examples:
+        | filter    | shown                        |
+        | "hob"     | "the-hobbit"                 |
+        | "HOB"     | "the-hobbit"                 |
+        | "  hob  " | "the-hobbit"                 |
+        | "unnepi"  | "unnepi-konyv"               |
+        | ""        | "the-hobbit", "unnepi-konyv" |
+        | (null)    | "the-hobbit", "unnepi-konyv" |
+        | "xyz"     | (none)                       |
+

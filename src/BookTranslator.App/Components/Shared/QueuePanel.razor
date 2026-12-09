@@ -6,58 +6,64 @@
 @{ var queue = Jobs.Queue; }
 <div class="card">
     <ErrorBox Message="@Error" />
-    <div class="row">
+    <div class="row center">
         @if (queue.Paused)
         {
-            <strong>Paused.</strong>
-            <button title="Starts the first waiting book" @onclick="() => Try(Jobs.ResumeQueue)">Resume queue</button>
+            <span class="badge warn">Paused</span>
+            <button class="small" title="Starts the first waiting book" @onclick="() => Try(Jobs.ResumeQueue)">Resume</button>
         }
         else
         {
             @if (queue.StartAt is { } at)
             {
-                <strong>Starts at @at.LocalDateTime.ToString("ddd HH:mm").</strong>
-                <button title="Drops the start time and starts the first waiting book" @onclick="() => Try(Jobs.ResumeQueue)">Start now</button>
+                <span class="badge muted">Starts at @at.LocalDateTime.ToString("ddd HH:mm")</span>
+                <button class="small" title="Drops the start time and starts the first waiting book" @onclick="() => Try(Jobs.ResumeQueue)">Start now</button>
             }
             @if (queue.Entries.Any(e => e.State != QueueEntryState.Failed))
             {
-                <button title="Stops the running book, if any, and starts nothing until the queue is resumed" @onclick="() => Try(Jobs.PauseQueue)">Pause queue</button>
+                <button class="small" title="Stops the running book, if any, and starts nothing until the queue is resumed" @onclick="() => Try(Jobs.PauseQueue)">Pause queue</button>
             }
         }
         @if (queue.Waiting > 0)
         {
-            <label title="Clock time for a delayed start; a time already past means tomorrow">Start the queue at <input type="time" @bind="_at" /></label>
-            <button title="The app must stay open; the computer is kept awake." @onclick="() => Try(Schedule)">Set</button>
+            <label title="Clock time for a delayed start; a time already past means tomorrow">start at <input type="time" @bind="_at" /></label>
+            <button class="small" title="The app must stay open; the computer is kept awake." @onclick="() => Try(Schedule)">Set</button>
         }
     </div>
     @if (queue.Entries.Count == 0)
     {
-        <p>The queue is empty.</p>
+        <p class="hint">The queue is empty.</p>
     }
     else
     {
-        <table>
+        <table class="list">
             <tbody>
                 @foreach (var (entry, index) in queue.Entries.Select((e, i) => (e, i)))
                 {
                     <tr @key="entry.Slug">
-                        <td>@(index + 1).</td>
-                        <td><a title="Open this project" href="projects/@entry.Slug">@Title(entry.Slug)</a></td>
+                        <td class="num">@(index + 1).</td>
                         <td>
-                            @entry.State
+                            <a title="Open this project" href="projects/@entry.Slug">@Title(entry.Slug)</a>
                             @if (entry.Message is not null)
                             {
                                 <div class="error">@entry.Message</div>
                             }
                         </td>
+                        <td><span class="badge @BadgeClass(entry.State)">@entry.State</span></td>
                         <td>
-                            <button title="Move up" @onclick="() => Try(() => Jobs.MoveUp(entry.Slug))" disabled="@(index == 0)">↑</button>
-                            <button title="Move down" @onclick="() => Try(() => Jobs.MoveDown(entry.Slug))" disabled="@(index == queue.Entries.Count - 1)">↓</button>
-                            <button title="Takes the book out of the queue; a running one is stopped first. Translated chunks are kept." @onclick="() => Try(() => Jobs.RemoveFromQueue(entry.Slug))">Remove</button>
-                            @if (entry.State == QueueEntryState.Failed)
-                            {
-                                <button title="Makes the book wait again in its place" @onclick="() => Try(() => Jobs.Retry(entry.Slug))">Retry</button>
-                            }
+                            @* The server owns the open state: the click is not left to the browser, or the menu would stay open after an action. *@
+                            <details class="menu" open="@(_menuOpen == entry.Slug)">
+                                <summary aria-label="Actions for @Title(entry.Slug)" @onclick="() => ToggleMenu(entry.Slug)" @onclick:preventDefault>⋯</summary>
+                                <div class="popup">
+                                    <button class="small" @onclick="() => Act(() => Jobs.MoveUp(entry.Slug))" disabled="@(index == 0)">Move up</button>
+                                    <button class="small" @onclick="() => Act(() => Jobs.MoveDown(entry.Slug))" disabled="@(index == queue.Entries.Count - 1)">Move down</button>
+                                    @if (entry.State == QueueEntryState.Failed)
+                                    {
+                                        <button class="small" title="Makes the book wait again in its place" @onclick="() => Act(() => Jobs.Retry(entry.Slug))">Retry</button>
+                                    }
+                                    <button class="small" title="Takes the book out of the queue; a running one is stopped first. Translated chunks are kept." @onclick="() => Act(() => Jobs.RemoveFromQueue(entry.Slug))">Remove</button>
+                                </div>
+                            </details>
                         </td>
                     </tr>
                 }
@@ -69,6 +75,23 @@
 @code {
     private readonly Dictionary<string, string> _titles = [];
     private TimeOnly _at = new(23, 0);
+    private string? _menuOpen;
+
+    private void ToggleMenu(string slug) => _menuOpen = _menuOpen == slug ? null : slug;
+
+    /// <summary>A menu action closes the menu, then runs like any button action.</summary>
+    private async Task Act(Action action)
+    {
+        _menuOpen = null;
+        await Try(action);
+    }
+
+    private static string BadgeClass(QueueEntryState state) => state switch
+    {
+        QueueEntryState.Running => "ok",
+        QueueEntryState.Failed => "err",
+        _ => "muted",
+    };
 
     protected override void OnInitialized() => Watch(Jobs.Changes);
 

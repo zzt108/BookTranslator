@@ -27,6 +27,12 @@ public sealed record TranslationProject
         init => _authors = value is { Count: > 0 } ? value : null;
     }
 
+    /// <summary>
+    /// When the project was created, UTC. Set by the store for new projects; the store fills it from the folder's
+    /// creation time when reading a project made before it was recorded.
+    /// </summary>
+    public DateTimeOffset? CreatedAt { get; init; }
+
     /// <summary>SHA-256 of the source file, lower-case hex; null for projects made before it was recorded.</summary>
     public string? SourceSha256 { get; init; }
 
