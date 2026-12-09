@@ -13,7 +13,7 @@ public sealed record RunPlan(TranslationProject Project, ProjectPaths Paths, Mod
 {
     public bool IsTrial => Limit is not null;
     public string ChunkFolder => IsTrial ? Paths.Trial(Profile.Id) : Paths.Chunks;
-    public string? ReadGlossary() => File.Exists(Paths.Glossary) ? File.ReadAllText(Paths.Glossary) : null;
+    public string? ReadGlossary() => File.Exists(Paths.Glossary) ? AtomicFile.ReadAllText(Paths.Glossary) : null;
 }
 
 /// <summary>

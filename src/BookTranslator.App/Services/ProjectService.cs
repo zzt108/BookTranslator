@@ -118,7 +118,7 @@ public sealed class ProjectService(IProjectStore store, IProfileStore profiles, 
     public string ReadGlossary(string slug)
     {
         var path = Paths(slug).Glossary;
-        return File.Exists(path) ? File.ReadAllText(path) : "";
+        return File.Exists(path) ? AtomicFile.ReadAllText(path) : "";
     }
 
     public void SaveGlossary(string slug, string text)
