@@ -15,10 +15,11 @@ public sealed class TraySteps
     private TrayEngine _engine = TrayEngine.Off;
     private TrayOutcome? _last;
     private string? _tooltip;
+    private TrayQueue? _queue;
 
     [Given("a job for {} in phase {}")]
     public void GivenJob(TitleArg title, TrayJobPhase phase) =>
-        _job = new TrayJob(title.Value!, phase, null, null, null, null);
+        _job = new TrayJob(title.Value!, phase, null, null, null);
 
     [Then("the tooltip has {int} characters")]
     public void ThenLength(int length) => _tooltip!.Length.Should().Be(length);
@@ -30,9 +31,15 @@ public sealed class TraySteps
     [Then("the tooltip ends with {}")]
     public void ThenEndsWith(TextArg end) => _tooltip.Should().EndWith(end.Value);
 
-    [Given("it starts at {}")]
-    public void GivenStartsAt(TextArg start) =>
-        _job = _job! with { StartAt = start.Value is null ? null : At(start.Value) };
+    [Given("the queue has {int} waiting books and starts at {}")]
+    public void GivenScheduledQueue(int waiting, TextArg start) =>
+        _queue = new TrayQueue(waiting, false, At(start.Value!));
+
+    [Given("the queue has {int} waiting books and is paused")]
+    public void GivenPausedQueue(int waiting) => _queue = new TrayQueue(waiting, true, null);
+
+    [Given("the queue has {int} waiting books and is not held")]
+    public void GivenFreeQueue(int waiting) => _queue = new TrayQueue(waiting, false, null);
 
     [Given("it has translated {int} of {int} chunks with {} left")]
     public void GivenProgress(int completed, int total, TextArg remaining) =>
@@ -60,7 +67,7 @@ public sealed class TraySteps
     }
 
     [When("the tooltip is composed")]
-    public void WhenComposed() => _tooltip = TrayStatus.Compose(new TrayStatusInput(_job, _engine, _last, Now));
+    public void WhenComposed() => _tooltip = TrayStatus.Compose(new TrayStatusInput(_job, _engine, _last, Now, _queue));
 
     /// <summary>" / " in the expected text stands for a line break.</summary>
     [Then("the tooltip lines are {}")]

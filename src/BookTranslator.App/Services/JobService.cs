@@ -9,19 +9,44 @@ namespace BookTranslator.App.Services;
 
 public enum JobKind { Full, Trial, Retranslate }
 
-public enum JobPhase { Waiting, StartingEngine, Translating, Cancelling }
+public enum JobPhase { StartingEngine, Translating, Yielding, Stopping }
 
-public sealed record JobState(string Slug, string Title, JobKind Kind, JobPhase Phase, DateTimeOffset? StartAt,
-                              RunProgress? Progress);
+public sealed record JobState(string Slug, string Title, JobKind Kind, JobPhase Phase, RunProgress? Progress);
+
+public sealed record QueueSnapshot(IReadOnlyList<QueueEntry> Entries, bool Paused, DateTimeOffset? StartAt)
+{
+    public int Waiting => Entries.Count(e => e.State == QueueEntryState.Waiting);
+}
 
 public sealed record JobOutcome(string Slug, string Title, JobKind Kind, bool Succeeded, string Message,
                                 DateTimeOffset Finished, TimeSpan Duration, RunResult? Result, bool Cancelled = false);
 
-/// <summary>Runs at most one job, away from any browser circuit: a closed tab cancels nothing.</summary>
+/// <summary>
+/// Runs one job at a time, away from any browser circuit: a closed tab stops nothing. Full runs come from the
+/// queue; a trial or a retranslation is not queued: the running full run steps aside for it.
+/// </summary>
 public sealed class JobService : BackgroundService
 {
-    private sealed record Job(string Slug, string Title, JobKind Kind, DateTimeOffset? StartAt,
-                              string ProfileId, int? Limit, ChunkId? Chunk, bool FromScratch = false);
+    private sealed record Job(string Slug, string Title, JobKind Kind, string? ProfileId = null, int? Limit = null,
+                              ChunkId? Chunk = null, bool FromScratch = false);
+
+    /// <summary>Why the user ended the running job.</summary>
+    private enum StopReason { None, Pause, Stop, Remove }
+
+    /// <summary>The tokens of the running job.</summary>
+    private sealed class Running : IDisposable
+    {
+        public CancellationTokenSource Cancel { get; } = new();
+        public CancellationTokenSource Yield { get; } = new();
+        public TaskCompletionSource Finished { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public StopReason Reason { get; set; }
+
+        public void Dispose()
+        {
+            Cancel.Dispose();
+            Yield.Dispose();
+        }
+    }
 
     private readonly IProjectStore _projects;
     private readonly IProfileStore _profiles;
@@ -34,18 +59,25 @@ public sealed class JobService : BackgroundService
     private readonly ILogger<JobService> _logger;
 
     private readonly Lock _lock = new();
-    private readonly Channel<(Job Job, CancellationTokenSource Cancel)> _queue =
-        Channel.CreateUnbounded<(Job, CancellationTokenSource)>();
-    private CancellationTokenSource? _cancel;
-    private TaskCompletionSource? _finished;
+    private readonly Channel<bool> _wake = Channel.CreateBounded<bool>(
+        new BoundedChannelOptions(1) { FullMode = BoundedChannelFullMode.DropWrite });
+    private readonly TranslationQueue _queue;
+    private readonly string _queuePath;
+    private Job? _pending; // the one trial or retranslation that waits for its turn
+    private Running? _running;
     private JobState? _current;
+    private bool _exiting;
 
     public JobService(IProjectStore projects, IProfileStore profiles, EngineService engine, TranslationRun run,
-        ISleepBlocker sleep, SettingsStore settings, JobGate gate, TimeProvider time, ILogger<JobService> logger)
+        ISleepBlocker sleep, SettingsStore settings, JobGate gate, AppPaths paths, TimeProvider time,
+        ILogger<JobService> logger)
     {
         (_projects, _profiles, _engine, _run, _sleep) = (projects, profiles, engine, run, sleep);
         (_settings, _gate, _time, _logger) = (settings, gate, time, logger);
         Changes = new ChangeNotifier("jobs", logger);
+        _queuePath = paths.QueueJson;
+        (_queue, var note) = LoadQueue();
+        if (note is not null) _logger.LogWarning("{Note}", note);
     }
 
     public ChangeNotifier Changes { get; }
@@ -61,49 +93,130 @@ public sealed class JobService : BackgroundService
 
     public bool IsBusyWith(string slug) => Current?.Slug == slug;
 
-    /// <summary>Translates the whole book, now or at the given time.</summary>
-    public void Start(string slug, DateTimeOffset? at = null)
+    public QueueSnapshot Queue
     {
-        var project = Load(slug);
-        Enqueue(new Job(slug, project.Title, JobKind.Full, at, project.ProfileId, null, null));
+        get { lock (_lock) return new QueueSnapshot(_queue.Entries.ToList(), _queue.Paused, _queue.StartAt); }
     }
 
+    /// <summary>A trial or retranslation runs or waits for the current chunk.</summary>
+    public bool IsInteractiveBusy
+    {
+        get { lock (_lock) return _pending is not null || _current is { Kind: not JobKind.Full }; }
+    }
+
+    /// <summary>What an exit would interrupt, as a question for the user; null when nothing.</summary>
+    public string? ExitQuestion
+    {
+        get
+        {
+            lock (_lock)
+            {
+                if (_current is not null || _pending is not null) return "A translation job is running. Stop it and exit?";
+                return _queue.StartAt is { } at && _queue.Entries.Any(e => e.State == QueueEntryState.Waiting)
+                    ? $"The queue waits to start at {at.LocalDateTime:ddd HH:mm}. Exit anyway?"
+                    : null;
+            }
+        }
+    }
+
+    /// <summary>Puts the whole book at the end of the queue; changed settings are refused here, at the button.</summary>
+    public QueueAddResult AddToQueue(string slug)
+    {
+        EnsureQueueable(slug);
+        var result = QueueAddResult.AlreadyQueued;
+        Change(queue => result = queue.Add(slug));
+        return result;
+    }
+
+    /// <summary>
+    /// Adds the book and sets the start time in one change: in two, the worker would start the book in between.
+    /// </summary>
+    public void Schedule(string slug, DateTimeOffset at)
+    {
+        EnsureQueueable(slug);
+        Change(queue =>
+        {
+            queue.Add(slug);
+            queue.Schedule(at);
+        });
+    }
+
+    public void ScheduleQueue(DateTimeOffset at) => Change(queue => queue.Schedule(at));
+
+    public void MoveUp(string slug) => Change(queue => queue.MoveUp(slug));
+
+    public void MoveDown(string slug) => Change(queue => queue.MoveDown(slug));
+
+    public void Retry(string slug) => Change(queue => queue.Retry(slug));
+
+    public void ResumeQueue() => Change(queue => queue.Resume());
+
+    /// <summary>Pauses the queue; a running full run is stopped and waits at the head.</summary>
+    public void PauseQueue() => Change(queue =>
+    {
+        queue.Pause();
+        if (_current is { Kind: JobKind.Full }) End(StopReason.Pause);
+    });
+
+    /// <summary>The running book is stopped first; the queue goes on with the next one.</summary>
+    public void RemoveFromQueue(string slug) => Change(queue =>
+    {
+        // The entry, not the current job: a trial of the same book must not decide this.
+        if (_current is { Kind: JobKind.Full } job && job.Slug == slug) End(StopReason.Remove);
+        else queue.Remove(slug);
+    });
+
+    /// <summary>The project is gone, so its entry goes too.</summary>
+    public void Forget(string slug) => Change(queue =>
+    {
+        if (queue.Entries.Any(e => e.Slug == slug && e.State != QueueEntryState.Running)) queue.Remove(slug);
+    });
+
     public void StartTrial(string slug, string profileId, int chunks) =>
-        EnqueueTrial(slug, profileId, chunks, fromScratch: false);
+        RequestTrial(slug, profileId, chunks, fromScratch: false);
 
     /// <summary>"Re-run": the trial of that profile starts from nothing.</summary>
     public void RerunTrial(string slug, string profileId, int chunks) =>
-        EnqueueTrial(slug, profileId, chunks, fromScratch: true);
+        RequestTrial(slug, profileId, chunks, fromScratch: true);
 
-    private void EnqueueTrial(string slug, string profileId, int chunks, bool fromScratch)
+    private void RequestTrial(string slug, string profileId, int chunks, bool fromScratch)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(chunks);
-        Enqueue(new Job(slug, Load(slug).Title, JobKind.Trial, null, profileId, chunks, null, fromScratch));
+        Profile(profileId);
+        Request(new Job(slug, Load(slug).Title, JobKind.Trial, profileId, chunks, FromScratch: fromScratch));
     }
 
     public void Retranslate(string slug, ChunkId chunk)
     {
         var project = Load(slug);
         EnsureNoDrift(slug); // here, so the Review tab shows the refusal at the button
-        Enqueue(new Job(slug, project.Title, JobKind.Retranslate, null, project.ProfileId, null, chunk));
+        Profile(project.ProfileId);
+        Request(new Job(slug, project.Title, JobKind.Retranslate, project.ProfileId, Chunk: chunk));
     }
 
-    public void Cancel()
+    /// <summary>Stops the running trial or retranslation; the queue goes on.</summary>
+    public void Stop()
     {
         lock (_lock)
         {
-            if (_current is null) return;
-            _current = _current with { Phase = JobPhase.Cancelling };
-            _cancel?.Cancel();
+            if (_current is null or { Kind: JobKind.Full }) return;
+            End(StopReason.Stop);
         }
         Changes.Notify();
     }
 
+    /// <summary>For the exit: nothing new starts and the running job is stopped. A start time is kept.</summary>
     public async Task CancelAndWaitAsync()
     {
         Task? finished;
-        lock (_lock) finished = _finished?.Task;
-        Cancel();
+        lock (_lock)
+        {
+            _exiting = true;
+            _pending = null;
+            finished = _running?.Finished.Task;
+            if (_current is not null) End(_current.Kind == JobKind.Full ? StopReason.Pause : StopReason.Stop);
+        }
+        Changes.Notify();
         if (finished is not null) await Task.WhenAny(finished, Task.Delay(TimeSpan.FromSeconds(15)));
     }
 
@@ -138,7 +251,7 @@ public sealed class JobService : BackgroundService
     /// <summary>Projects whose full run did not finish: offered for resume.</summary>
     public IReadOnlyList<(TranslationProject Project, RunManifest Run)> UnfinishedRuns() =>
         _projects.List()
-            .Where(p => !IsBusyWith(p.Slug))
+            .Where(p => !IsBusyWith(p.Slug) && Queue.Entries.All(e => e.Slug != p.Slug))
             .Select(p => (Project: p, Run: RunManifest.Load(_projects.PathsFor(p.Slug))))
             .Where(x => x.Run is { Finished: null })
             .Select(x => (x.Project, x.Run!))
@@ -146,61 +259,148 @@ public sealed class JobService : BackgroundService
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        await foreach (var (job, cancel) in _queue.Reader.ReadAllAsync(stoppingToken))
+        IDisposable? awaitingStart = null; // a computer that falls asleep before the start time never starts
+        try
         {
-            using var linked = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken, cancel.Token);
-            var started = _time.GetTimestamp();
-            JobOutcome outcome;
-            try
+            while (!stoppingToken.IsCancellationRequested)
             {
-                var (message, result) = await RunAsync(job, linked.Token);
-                outcome = Outcome(job, true, message, started, result);
-            }
-            catch (OperationCanceledException) when (linked.IsCancellationRequested)
-            {
-                outcome = Outcome(job, false, "Cancelled.", started, null) with { Cancelled = true };
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "The job of {Project} failed.", job.Slug);
-                outcome = Outcome(job, false, ex.Message, started, null);
-            }
+                var (job, running, wakeAt) = TakeNext();
+                if (wakeAt is null)
+                {
+                    awaitingStart?.Dispose();
+                    awaitingStart = null;
+                }
+                else awaitingStart ??= _sleep.Block("The translation queue waits for its start time");
 
-            _logger.LogInformation("{Kind} job of {Project}: {Message}", job.Kind, job.Slug, outcome.Message);
-            TaskCompletionSource? finished;
-            lock (_lock)
-            {
-                LastOutcome = outcome;
-                _current = null;
-                _cancel = null;
-                finished = _finished;
-                _finished = null;
+                if (job is null)
+                {
+                    await SleepAsync(wakeAt, stoppingToken);
+                    continue;
+                }
+                Changes.Notify();
+                await ExecuteJobAsync(job, running!, stoppingToken);
             }
-            cancel.Dispose();
-            finished?.TrySetResult();
-            Changes.Notify();
+        }
+        finally
+        {
+            awaitingStart?.Dispose();
         }
     }
 
-    private async Task<(string Message, RunResult? Result)> RunAsync(Job job, CancellationToken ct)
+    /// <summary>The next job, already current; or the time to wait for; or neither.</summary>
+    private (Job? Job, Running? Running, DateTimeOffset? WakeAt) TakeNext()
     {
-        // Held while waiting too: a computer that falls asleep before the start time never starts.
-        using var awake = _sleep.Block($"Translating {job.Title}");
-
-        if (job.StartAt is { } at)
+        lock (_lock)
         {
-            // Short naps against the clock: one long delay drifts when the machine was suspended.
-            while (_time.GetLocalNow() < at)
+            if (_exiting) return default;
+            var job = _pending;
+            _pending = null;
+            if (job is null)
             {
-                var left = at - _time.GetLocalNow();
-                var nap = TimeSpan.FromSeconds(15);
-                await Task.Delay(left < nap && left > TimeSpan.Zero ? left : nap, _time, ct);
+                var startAt = _queue.StartAt;
+                var step = _queue.Next(_time.GetLocalNow());
+                if (step is QueueStep.Start start) job = new Job(start.Slug, TitleOf(start.Slug), JobKind.Full);
+                if (job is not null || startAt != _queue.StartAt) Save();
+                if (step is QueueStep.WaitUntil wait) return (null, null, wait.At);
             }
+            if (job is null) return default;
+
+            _running = new Running();
+            _current = new JobState(job.Slug, job.Title, job.Kind, JobPhase.StartingEngine, null);
+            return (job, _running, null);
+        }
+    }
+
+    /// <summary>
+    /// Until something changes. Toward a start time in short naps against the clock: one long delay drifts when
+    /// the machine was suspended.
+    /// </summary>
+    private async Task SleepAsync(DateTimeOffset? wakeAt, CancellationToken stoppingToken)
+    {
+        var nap = Timeout.InfiniteTimeSpan;
+        if (wakeAt is { } at)
+        {
+            var left = at - _time.GetLocalNow();
+            nap = TimeSpan.FromSeconds(15);
+            if (left > TimeSpan.Zero && left < nap) nap = left;
         }
 
+        using var timeout = new CancellationTokenSource(nap, _time);
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken, timeout.Token);
+        try { await _wake.Reader.ReadAsync(linked.Token); }
+        catch (OperationCanceledException) { }
+    }
+
+    private async Task ExecuteJobAsync(Job job, Running running, CancellationToken stoppingToken)
+    {
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken, running.Cancel.Token);
+        var started = _time.GetTimestamp();
+        JobOutcome? outcome;
+        try
+        {
+            var yieldAt = job.Kind == JobKind.Full ? running.Yield.Token : CancellationToken.None;
+            var (message, result) = await RunAsync(job, linked.Token, yieldAt);
+            outcome = Outcome(job, true, message, started, result);
+        }
+        catch (RunYieldedException) when (!linked.IsCancellationRequested)
+        {
+            outcome = null; // not an end: the book continues after the trial
+        }
+        catch (OperationCanceledException) when (linked.IsCancellationRequested)
+        {
+            var message = running.Reason switch
+            {
+                StopReason.Pause => "Paused.",
+                StopReason.Remove => "Removed from the queue.",
+                _ => "Stopped.",
+            };
+            outcome = Outcome(job, false, message, started, null) with { Cancelled = true };
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "The job of {Project} failed.", job.Slug);
+            outcome = Outcome(job, false, ex.Message, started, null);
+        }
+
+        _logger.LogInformation("{Kind} job of {Project}: {Message}", job.Kind, job.Slug,
+            outcome?.Message ?? "Stepped aside.");
+        lock (_lock)
+        {
+            if (job.Kind == JobKind.Full) Settle(job.Slug, running.Reason, outcome);
+            if (outcome is not null) LastOutcome = outcome;
+            _current = null;
+            _running = null;
+            running.Dispose(); // under the lock: nobody cancels a disposed token
+        }
+        running.Finished.TrySetResult();
+        Changes.Notify();
+    }
+
+    /// <summary>What the end of a full run means for its entry. Under the lock.</summary>
+    private void Settle(string slug, StopReason reason, JobOutcome? outcome)
+    {
+        if (reason == StopReason.Remove) _queue.Remove(slug);
+        else if (outcome is { Succeeded: true })
+        {
+            _queue.Succeeded(slug);
+            if (reason == StopReason.Pause) _queue.Pause(); // asked while the output was written
+        }
+        else if (reason == StopReason.Pause) _queue.Interrupted(slug, pause: true);
+        else if (outcome is null) _queue.Interrupted(slug, pause: false);
+        else if (outcome.Cancelled) _queue.Interrupted(slug, pause: true); // the app is shutting down
+        else _queue.Failed(slug, outcome.Message);
+        Save();
+    }
+
+    private async Task<(string Message, RunResult? Result)> RunAsync(Job job, CancellationToken ct,
+                                                                    CancellationToken yieldAt)
+    {
+        using var awake = _sleep.Block($"Translating {job.Title}");
+
+        // Read now, not when the book was added: the project may have changed while it waited.
         var project = Load(job.Slug);
-        var plan = new RunPlan(project, _projects.PathsFor(job.Slug), Profile(job.ProfileId), job.Limit,
-            job.FromScratch);
+        var plan = new RunPlan(project, _projects.PathsFor(job.Slug), Profile(job.ProfileId ?? project.ProfileId),
+            job.Limit, job.FromScratch);
         if (job.Kind is JobKind.Full or JobKind.Retranslate) EnsureNoDrift(job.Slug);
 
         using var inside = _gate.Enter();
@@ -214,17 +414,24 @@ public sealed class JobService : BackgroundService
             {
                 if (usesEngine)
                 {
-                    await EnsureEngineAsync(plan.Profile, ct);
+                    // Nothing is translated while the engine starts, so a yield drops the start at once.
+                    using var start = CancellationTokenSource.CreateLinkedTokenSource(ct, yieldAt);
+                    try { await EnsureEngineAsync(plan.Profile, start.Token); }
+                    catch (OperationCanceledException) when (yieldAt.IsCancellationRequested && !ct.IsCancellationRequested)
+                    {
+                        throw new RunYieldedException();
+                    }
                     wasReady = true;
                 }
-                Update(s => s with { Phase = JobPhase.Translating });
+                SetPhase(JobPhase.Translating);
 
                 if (job.Chunk is { } chunk)
                 {
                     await _run.RetranslateAsync(plan, chunk, ct);
                     return ($"Chunk {chunk} translated again.", null);
                 }
-                var result = await _run.ExecuteAsync(plan, new Report(p => Update(s => s with { Progress = p })), ct);
+                var result = await _run.ExecuteAsync(plan, new Report(p => Update(s => s with { Progress = p })), ct,
+                    yieldAt);
                 if (result.TitleNote is { } titleNote)
                     _logger.LogWarning("{Project}: {Note}", job.Slug, titleNote);
                 if (result.Output is { NotDeleted.Count: > 0 } output)
@@ -235,6 +442,7 @@ public sealed class JobService : BackgroundService
                 return ($"Done: {result.Summary}.", result);
             }
             catch (Exception ex) when (wasReady && attempt == 1 && !ct.IsCancellationRequested
+                                       && ex is not RunYieldedException
                                        && _engine.Status.State == EngineState.Failed)
             {
                 // The run resumes from its chunk files after the restart, a re-run from scratch included.
@@ -248,41 +456,104 @@ public sealed class JobService : BackgroundService
     {
         // Always asked: only the host knows whether the ready server still matches the profile (it may have been
         // edited since), and it returns at once when it does.
-        if (!_engine.IsReadyWith(profile)) Update(s => s with { Phase = JobPhase.StartingEngine });
+        if (!_engine.IsReadyWith(profile)) SetPhase(JobPhase.StartingEngine);
         await _engine.StartAsync(profile, ct);
         if (_engine.IsReadyWith(profile)) return;
         var failure = _engine.Status.Failure;
         throw new InvalidOperationException($"The engine did not start. {failure?.Message} {failure?.Suggestion}".Trim());
     }
 
-    private void Enqueue(Job job)
+    private void EnsureQueueable(string slug)
     {
-        Profile(job.ProfileId);
-        var cancel = new CancellationTokenSource();
+        Profile(Load(slug).ProfileId);
+        if (!IsBusyWith(slug)) EnsureNoDrift(slug);
+    }
+
+    private void Request(Job job)
+    {
         lock (_lock)
         {
+            if (_exiting) throw new InvalidOperationException("The app is exiting.");
+            if (_pending is not null || _current is { Kind: not JobKind.Full })
+                throw new InvalidOperationException("A trial or retranslation is already running.");
+            _pending = job;
             if (_current is not null)
             {
-                cancel.Dispose();
-                throw new InvalidOperationException("A job is already running.");
+                _running!.Yield.Cancel();
+                if (_current.Phase != JobPhase.Stopping) _current = _current with { Phase = JobPhase.Yielding };
             }
-            _cancel = cancel;
-            _finished = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            _current = new JobState(job.Slug, job.Title, job.Kind,
-                job.StartAt is null ? JobPhase.StartingEngine : JobPhase.Waiting, job.StartAt, null);
         }
-        _queue.Writer.TryWrite((job, cancel));
+        Wake();
+    }
+
+    /// <summary>One change of the queue: under the lock, saved, and the worker told.</summary>
+    private void Change(Action<TranslationQueue> change)
+    {
+        lock (_lock)
+        {
+            change(_queue);
+            Save();
+        }
+        Wake();
+    }
+
+    private void Wake()
+    {
+        _wake.Writer.TryWrite(true);
         Changes.Notify();
     }
+
+    /// <summary>Under the lock, with a job running.</summary>
+    private void End(StopReason reason)
+    {
+        _running!.Reason = reason;
+        _current = _current! with { Phase = JobPhase.Stopping };
+        _running.Cancel.Cancel();
+    }
+
+    /// <summary>Yielding and Stopping say more than the phase the job is in.</summary>
+    private void SetPhase(JobPhase phase) =>
+        Update(s => s.Phase == JobPhase.Yielding ? s : s with { Phase = phase });
 
     private void Update(Func<JobState, JobState> change)
     {
         lock (_lock)
         {
-            if (_current is null || _current.Phase == JobPhase.Cancelling) return;
+            if (_current is null || _current.Phase == JobPhase.Stopping) return;
             _current = change(_current);
         }
         Changes.Notify();
+    }
+
+    private (TranslationQueue Queue, string? Note) LoadQueue()
+    {
+        try { return QueueFile.Load(_queuePath, _time.GetLocalNow()); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _logger.LogError(ex, "The queue file {Path} could not be read.", _queuePath);
+            return (new TranslationQueue(), null);
+        }
+    }
+
+    /// <summary>A failed save is logged; it never stops a job.</summary>
+    private void Save()
+    {
+        try { QueueFile.Save(_queuePath, _queue); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _logger.LogError(ex, "The queue was not saved to {Path}.", _queuePath);
+        }
+    }
+
+    /// <summary>The slug stands in for a project that cannot be read; the job then fails with the reason.</summary>
+    private string TitleOf(string slug)
+    {
+        try { return _projects.Load(slug)?.Title ?? slug; }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "The project {Project} could not be read.", slug);
+            return slug;
+        }
     }
 
     private JobOutcome Outcome(Job job, bool succeeded, string message, long started, RunResult? result) =>

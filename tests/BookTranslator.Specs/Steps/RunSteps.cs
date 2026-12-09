@@ -190,6 +190,41 @@ public sealed class RunSteps(RunContext context)
         _refusalChecked = true;
     }
 
+    private bool _yielded;
+
+    [When("the book is translated and a yield is asked before the run")]
+    public Task WhenYieldedAtOnce() => RunYieldingAsync(afterRequests: 0);
+
+    [When("the book is translated and a yield is asked during request {int}")]
+    public Task WhenYieldedDuring(int request) => RunYieldingAsync(request);
+
+    [Then("the run stepped aside")]
+    public void ThenSteppedAside() => _yielded.Should().BeTrue();
+
+    [Then("the chunk folder holds {int} chunks and no output is written")]
+    public void ThenChunkFolder(int count)
+    {
+        Directory.GetFiles(context.Paths.Chunks, "*.txt").Should().HaveCount(count);
+        Directory.Exists(context.Paths.Output).Should().BeFalse();
+    }
+
+    private async Task RunYieldingAsync(int afterRequests)
+    {
+        using var yield = new CancellationTokenSource();
+        if (afterRequests == 0) yield.Cancel();
+        _llm.OnEveryCall = () =>
+        {
+            if (_llm.Calls.Count == afterRequests) yield.Cancel();
+        };
+        var run = new TranslationRun(_llm, new RetryPolicy(new SkippingTimeProvider()), _clock);
+        try
+        {
+            await run.ExecuteAsync(new RunPlan(context.Project, context.Paths, context.Profile), null,
+                CancellationToken.None, yield.Token);
+        }
+        catch (RunYieldedException) { _yielded = true; }
+    }
+
     private async Task RunAsync(int? limit, bool fromScratch = false)
     {
         var run = new TranslationRun(_llm, new RetryPolicy(new SkippingTimeProvider()), _clock);

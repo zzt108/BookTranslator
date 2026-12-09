@@ -119,7 +119,7 @@ var jobs = app.Services.GetRequiredService<JobService>();
 var engine = app.Services.GetRequiredService<ILlamaServerHost>();
 using (var tooltip = new TrayTooltip(jobs, app.Services.GetRequiredService<EngineService>(),
            app.Services.GetRequiredService<TimeProvider>()))
-using (new TrayIcon(settings.Url, tooltip, () => jobs.IsRunning, async () =>
+using (new TrayIcon(settings.Url, tooltip, () => jobs.ExitQuestion, async () =>
        {
            await jobs.CancelAndWaitAsync();
            await engine.StopAsync(CancellationToken.None);

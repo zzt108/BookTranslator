@@ -2,16 +2,20 @@ using System.Globalization;
 
 namespace BookTranslator.Core.Status;
 
-public enum TrayJobPhase { Waiting, StartingEngine, Translating, Stopping }
+public enum TrayJobPhase { StartingEngine, Translating, Stopping }
 
 public enum TrayEngine { Off, Running, Failed }
 
-public sealed record TrayJob(string Title, TrayJobPhase Phase, DateTimeOffset? StartAt,
+public sealed record TrayJob(string Title, TrayJobPhase Phase,
                              int? Completed, int? Total, TimeSpan? Remaining);
 
 public sealed record TrayOutcome(string Title, bool Succeeded, bool Cancelled, DateTimeOffset Finished);
 
-public sealed record TrayStatusInput(TrayJob? Job, TrayEngine Engine, TrayOutcome? LastOutcome, DateTimeOffset Now);
+/// <summary>The books that wait; named only while something keeps the queue from starting them.</summary>
+public sealed record TrayQueue(int Waiting, bool Paused, DateTimeOffset? StartAt);
+
+public sealed record TrayStatusInput(TrayJob? Job, TrayEngine Engine, TrayOutcome? LastOutcome, DateTimeOffset Now,
+                                    TrayQueue? Queue = null);
 
 /// <summary>The text of the tray tooltip.</summary>
 public static class TrayStatus
@@ -36,15 +40,22 @@ public static class TrayStatus
         List<string> lines = [AppName];
         if (input.Job is { } job)
         {
-            lines.Add($"{title}: {State(job, input.Now)}");
+            lines.Add($"{title}: {State(job)}");
         }
         else
         {
             if (input.Engine == TrayEngine.Failed) lines.Add("Engine failed");
             else if (input.Engine == TrayEngine.Running) lines.Add("Engine running");
+            if (input.Queue is { Waiting: > 0 } queue) AddQueue(lines, queue, input.Now);
             if (input.LastOutcome is { } last) lines.Add(Outcome(last, title, input.Now));
         }
         return lines;
+    }
+
+    private static void AddQueue(List<string> lines, TrayQueue queue, DateTimeOffset now)
+    {
+        if (queue.StartAt is { } at) lines.Add($"Queue starts at {Time(at, now)} · {queue.Waiting} waiting");
+        else if (queue.Paused) lines.Add($"Queue paused · {queue.Waiting} waiting");
     }
 
     private static int Length(List<string> lines) => lines.Sum(l => l.Length) + lines.Count - 1;
@@ -59,9 +70,8 @@ public static class TrayStatus
 
     private static string Title(string title) => string.IsNullOrWhiteSpace(title) ? "Untitled" : title;
 
-    private static string State(TrayJob job, DateTimeOffset now) => job.Phase switch
+    private static string State(TrayJob job) => job.Phase switch
     {
-        TrayJobPhase.Waiting => job.StartAt is { } at ? $"starts at {Time(at, now)}" : "waiting",
         TrayJobPhase.StartingEngine => "starting the engine",
         TrayJobPhase.Translating => Progress(job),
         TrayJobPhase.Stopping => "stopping",

@@ -16,8 +16,8 @@
             }
         </select>
     </label>
-    <button title="Translates the trial chunks that are still missing; existing ones are kept" @onclick="() => Try(() => Jobs.StartTrial(Project.Slug, _profileId, _count))" disabled="@Jobs.IsRunning">Run trial</button>
-    <button title="Deletes this profile's trial and translates again; use it after changing the glossary" @onclick="() => Try(() => Jobs.RerunTrial(Project.Slug, _profileId, _count))" disabled="@Jobs.IsRunning">Re-run from scratch</button>
+    <button title="Translates the trial chunks that are still missing; existing ones are kept" @onclick="() => Try(() => Jobs.StartTrial(Project.Slug, _profileId, _count))" disabled="@Jobs.IsInteractiveBusy">Run trial</button>
+    <button title="Deletes this profile's trial and translates again; use it after changing the glossary" @onclick="() => Try(() => Jobs.RerunTrial(Project.Slug, _profileId, _count))" disabled="@Jobs.IsInteractiveBusy">Re-run from scratch</button>
 </div>
 
 @if (_view is not null && _view.Columns.Count > 0)

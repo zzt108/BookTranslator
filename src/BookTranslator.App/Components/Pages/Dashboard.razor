@@ -57,25 +57,28 @@
     <p>No job is running.</p>
 }
 
+<h2>Queue</h2>
+<QueuePanel />
+
 @foreach (var (project, run) in _unfinished)
 {
     <div class="card" @key="project.Slug">
         <strong><a title="Open this project" href="projects/@project.Slug">@project.Title</a></strong>:
         unfinished run, @run.CompletedChunks of @run.TotalChunks chunks done.
-        <button title="Continues this run after the chunks that are already translated" @onclick="() => Try(() => Jobs.Start(project.Slug))" disabled="@Jobs.IsRunning">Resume</button>
+        <button title="Queues this book; it continues after the chunks that are already translated" @onclick="() => Try(() => Jobs.AddToQueue(project.Slug))">Add to queue</button>
     </div>
 }
 
 @code {
     private string _profileId = BuiltInProfiles.QwenId;
     private IReadOnlyList<(TranslationProject Project, RunManifest Run)> _unfinished = [];
-    private string? _jobSlug;
+    private (string? Job, string Queued) _seen;
 
     protected override void OnInitialized()
     {
         _profileId = Engine.Status.ProfileId ?? _profileId;
         _unfinished = Jobs.UnfinishedRuns();
-        _jobSlug = Jobs.Current?.Slug;
+        _seen = Seen();
         Watch(Engine.Changes);
         Watch(Jobs.Changes);
         Watch(Monitor.Changes);
@@ -83,14 +86,17 @@
 
     protected override Task OnChangedAsync()
     {
-        // The list reads files, so it is refreshed when a job starts or ends, not on every progress step.
-        if (Jobs.Current?.Slug != _jobSlug)
+        // The list reads files, so it is refreshed when a job or the queue changes, not on every progress step.
+        if (Seen() is var seen && seen != _seen)
         {
-            _jobSlug = Jobs.Current?.Slug;
+            _seen = seen;
             _unfinished = Jobs.UnfinishedRuns();
         }
         return base.OnChangedAsync();
     }
+
+    private (string?, string) Seen() =>
+        (Jobs.Current?.Slug, string.Join('|', Jobs.Queue.Entries.Select(e => e.Slug)));
 
     private static string Value(int? value) => value?.ToString() ?? "unknown";
 

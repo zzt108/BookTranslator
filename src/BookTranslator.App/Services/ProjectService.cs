@@ -69,10 +69,11 @@ public sealed class ProjectService(IProjectStore store, IProfileStore profiles, 
     public void Discard(ReceivedBook book) => store.Discard(book);
 
     /// <summary>Moves the project folder to the Recycle Bin; refused while a job runs or a file is in use.</summary>
-    public Task DeleteAsync(string slug)
+    public async Task DeleteAsync(string slug)
     {
         EnsureIdle(slug);
-        return Task.Run(() => store.Delete(slug));
+        await Task.Run(() => store.Delete(slug));
+        jobs.Forget(slug);
     }
 
     public void Save(TranslationProject project)

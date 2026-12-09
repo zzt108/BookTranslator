@@ -6,11 +6,7 @@
     <div class="card">
         <strong>@job.Kind job: <a title="Open this project" href="projects/@job.Slug">@job.Title</a></strong>
         <div>
-            @job.Phase
-            @if (job.Phase == JobPhase.Waiting && job.StartAt is { } at)
-            {
-                <span> until @at.ToString("ddd HH:mm") (sleep is blocked)</span>
-            }
+            @(job.Phase == JobPhase.Yielding ? "Pauses after this chunk for a trial or retranslation" : job.Phase.ToString())
         </div>
         @if (job.Progress is { } p)
         {
@@ -22,16 +18,25 @@
                 @p.Retries retries
             </div>
         }
-        <button title="Stops the job. Finished chunks are kept; only the chunk in progress is lost." @onclick="Jobs.Cancel" disabled="@(job.Phase == JobPhase.Cancelling)">Cancel</button>
         @if (job.Kind == JobKind.Full)
         {
-            <p>Cancel works as a pause: finished chunks are kept, and "Start now" on the Run tab continues after them.</p>
+            <button title="Stops this book and pauses the queue. Only the chunk in progress is lost." @onclick="Jobs.PauseQueue" disabled="@(job.Phase == JobPhase.Stopping)">Pause</button>
+            <p>Finished chunks are kept; the queue pauses. Resume it on the Dashboard.</p>
         }
-        else if (job.Kind == JobKind.Trial)
+        else
         {
-            <p>Only the trial chunks are translated. After a Cancel, "Run trial" continues; "Re-run from scratch" starts over.</p>
+            <button title="Stops this job only; the queue goes on" @onclick="Jobs.Stop" disabled="@(job.Phase == JobPhase.Stopping)">Stop</button>
+            @if (job.Kind == JobKind.Trial)
+            {
+                <p>Only the trial chunks are translated. After a Stop, "Run trial" continues; "Re-run from scratch" starts over.</p>
+            }
         }
     </div>
+}
+
+@if (Jobs.Queue.StartAt is { } startAt)
+{
+    <p>Queue starts at @startAt.LocalDateTime.ToString("ddd HH:mm") (sleep is blocked).</p>
 }
 
 @if (ShowLast && Jobs.LastOutcome is { } last)

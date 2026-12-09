@@ -18,6 +18,7 @@ public sealed class AppPaths
     public string Models => Path.Combine(Root, "models");
     public string Profiles => Path.Combine(Root, "profiles");
     public string Logs => Path.Combine(Root, "logs");
+    public string QueueJson => Path.Combine(Root, "queue.json");
 }
 
 public sealed record AppSettings
