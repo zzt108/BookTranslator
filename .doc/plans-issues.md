@@ -7,6 +7,8 @@ Backlog of ideas and issues.
 ### `TranslationRun.NeedsModel` reads and chunks the book a second time (2026-12-06)
 
 Performance only, parked: the book is read once to decide whether the engine is needed and again by the run.
+A string table is read three times at a full run start (`EnsureNoDrift`, `NeedsModel`, `ExecuteAsync`), about 3-4.5 s
+for the 21.8 MB file (`.doc/26-12-09 XML translation/review.md` F3).
 
 ### App logs split between two folders, depending on who started the app (2026-12-07)
 
@@ -35,6 +37,10 @@ Open: warn on unsaved changes when a job is started.
 
 ## Waiting for a manual check
 
+- **XML translation**, `.doc/26-12-09 XML translation/` task 21 (rules `StringTable.*`; branch
+  `feature/xml-translation`, PR #11): done 2026-12-09: upload of both RDR2 files, trial with the real model, the
+  Hungarian text (German source much better). Left: the warnings on the Review tab, the output name
+  (`hu - <source name>.xml`) and a byte compare of an untranslated rebuild with the source in the app.
 - **Version display**, `.doc/26-12-09 Version display/` task 9 (rules `Version.Number`, `Tray.*`; branch
   `feature/version-display`): `nav` and tray tooltip, the exe's file properties, a build without `.git`, the Visual
   Studio rebuild after a new marker.

@@ -4,6 +4,10 @@ using BookTranslator.Core.Engine;
 
 namespace BookTranslator.Core.Translation;
 
+/// <summary>The answer hit the length limit; the same request would be cut off again.</summary>
+public sealed class ResponseCutOffException()
+    : Exception("The model's answer was cut off at the length limit (context size).");
+
 /// <summary>Talks to any OpenAI-compatible server (llama-server, LM Studio, Ollama /v1 ...).</summary>
 public sealed class LlmClient(IHttpClientFactory httpFactory, Func<Uri> baseAddress) : ILlmClient
 {
@@ -49,7 +53,7 @@ public sealed class LlmClient(IHttpClientFactory httpFactory, Func<Uri> baseAddr
                       ?? throw new InvalidDataException("The model server sent an unexpected response.");
         // Half a chunk must not pass for a translation.
         if (choice["finish_reason"]?.GetValue<string>() == "length")
-            throw new InvalidDataException("The model's answer was cut off at the length limit (context size).");
+            throw new ResponseCutOffException();
         return new LlmResult(
             message["content"]?.GetValue<string>() ?? "",
             node!["usage"]?["completion_tokens"]?.GetValue<int>() ?? 0,

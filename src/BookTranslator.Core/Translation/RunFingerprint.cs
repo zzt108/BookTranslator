@@ -11,13 +11,15 @@ namespace BookTranslator.Core.Translation;
 /// </summary>
 public sealed record RunFingerprint(
     string ModelFile, PromptStrategyKind Prompt, double Temperature, bool DisableThinking,
-    string From, string To, int ChunkWords, int PdfPagesPerChapter, string GlossarySha256)
+    string From, string To, int ChunkWords, int PdfPagesPerChapter, string GlossarySha256, string? SourceLayout = null)
 {
-    public static RunFingerprint Create(TranslationProject project, ModelProfile profile, string? glossary) => new(
+    public static RunFingerprint Create(TranslationProject project, ModelProfile profile, string? glossary,
+                                        string? sourceLayout) => new(
         profile.Model.File ?? Path.GetFileName(profile.Model.LocalPath) ?? "",
         profile.Request.Prompt, profile.Request.Temperature, profile.Request.DisableThinking,
         project.From, project.To, project.ChunkWords, project.PdfPagesPerChapter,
-        Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes((glossary ?? "").Replace("\r\n", "\n").Trim()))));
+        Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes((glossary ?? "").Replace("\r\n", "\n").Trim()))),
+        sourceLayout);
 
     /// <summary>Names of the fields that differ.</summary>
     public IReadOnlyList<string> Diff(RunFingerprint other)
@@ -32,6 +34,7 @@ public sealed record RunFingerprint(
         if (ChunkWords != other.ChunkWords) changed.Add(nameof(ChunkWords));
         if (PdfPagesPerChapter != other.PdfPagesPerChapter) changed.Add(nameof(PdfPagesPerChapter));
         if (GlossarySha256 != other.GlossarySha256) changed.Add(nameof(GlossarySha256));
+        if (SourceLayout != other.SourceLayout) changed.Add(nameof(SourceLayout));
         return changed;
     }
 }

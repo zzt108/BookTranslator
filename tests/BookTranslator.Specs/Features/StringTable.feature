@@ -1,0 +1,370 @@
+Feature: StringTable
+
+  Rule: StringTable.UnknownFormat
+    An `.xml` is accepted only when a known string table format recognizes its root element; otherwise it is refused at upload with the root it has.
+
+    Scenario: A known root element is recognized
+      When the string table file "<StringTable><String id='0x1'>Yes</String></StringTable>" is read
+      Then the string table is read as "RDR2 string table"
+
+    Scenario Outline: Another file is refused
+      When the string table file <file> is read
+      Then the string table is refused with <reason>
+
+      Examples:
+        | file              | reason                                           |
+        | "<resources/>"    | "unknown string table format (root <resources>)" |
+
+    # The XML parser's message is localized by .NET, so only the refusal itself is checked.
+    Scenario: A file that is not well-formed is refused
+      When the string table file "<StringTable>" is read
+      Then the string table is refused
+
+  Rule: StringTable.Rdr2Structure
+    An RDR2 string table is a `<StringTable>` root holding only `<String>` elements, each with a unique `id` as its only attribute and text without a line break as its only content. Anything else is refused at upload with the reason.
+
+    Scenario Outline: An unexpected structure is refused
+      When the string table file <file> is read
+      Then the string table is refused with <reason>
+
+      Examples:
+        | file                                                                          | reason              |
+        | "<StringTable><String id='0x1'><b/></String></StringTable>"                   | "a child element"   |
+        | "<StringTable><String id='0x1'>a</String><String id='0x1'>b</String></StringTable>" | "duplicate id" |
+        | "<StringTable><String id='0x1' n='2'>a</String></StringTable>"                | "another attribute" |
+        | "<StringTable><String>a</String></StringTable>"                               | "without an id"     |
+        | "<StringTable><Text id='0x1'>a</Text></StringTable>"                          | "<Text>"            |
+        | "<StringTable><String id='0x1'>a&#10;b</String></StringTable>"                | "line break in 0x1" |
+        | "<StringTable>a</StringTable>"                                                | "unexpected text"   |
+
+    Scenario: An empty string is accepted
+      When the string table file "<StringTable><String id='0x1'></String></StringTable>" is read
+      Then the string table is read as "RDR2 string table"
+      And the string table entries are "0x1="
+
+  Rule: StringTable.Rdr2RoundTrip
+    An RDR2 string table in the layout of the game files, read and written back without a translation, is byte-for-byte the source: declaration, indentation, line ends, final newline or none, escaping and order.
+
+    Scenario Outline: An unchanged table gives the same bytes
+      When the fixture <fixture> is read and written back unchanged
+      Then the written file is byte for byte the fixture <fixture>
+
+      Examples:
+        | fixture                  |
+        | "strings-newline.xml"    |
+        | "strings-no-newline.xml" |
+
+    Scenario Outline: A text is written escaped and closed
+      When an RDR2 table with the text <text> is written
+      Then the written file contains <line>
+
+      Examples:
+        | text         | line                                            |
+        | "a & b <br>" | "<String id="0x1">a &amp; b &lt;br&gt;</String>" |
+        | ""           | "<String id="0x1"></String>"                     |
+
+  Rule: StringTable.Rdr2Tokens
+    In an RDR2 string table, the dialogue mark `~z~`, the subtitle timings `~sl…~` and the numbered placeholders are structural tokens; every other `~…~` is a formatting token.
+
+    Scenario Outline: A token is structural or formatting
+      When the RDR2 tokens of <text> are listed
+      Then the structural tokens are <structural> and the formatting tokens are <formatting>
+
+      Examples:
+        | text             | structural       | formatting    |
+        | "~z~"            | "~z~"            | (none)        |
+        | "~sl:0.0:3.5~"   | "~sl:0.0:3.5~"   | (none)        |
+        | "~sl:~"          | "~sl:~"          | (none)        |
+        | "~1~"            | "~1~"            | (none)        |
+        | "~1p~"           | "~1p~"           | (none)        |
+        | "~s~"            | (none)           | "~s~"         |
+        | "~COLOR_RED~"    | (none)           | "~COLOR_RED~" |
+        | "~~"             | (none)           | "~~"          |
+        | "a ~ b"          | (none)           | (none)        |
+
+  Rule: StringTable.StructuralTokens
+    A translation keeps the source's structural tokens, as its format defines them, in any order; one that loses or adds such a token fails.
+
+    Scenario Outline: Structural tokens are compared
+      When the translation <translation> of <source> is checked for tokens
+      Then the token failure is <failure>
+
+      Examples:
+        | source                       | translation                  | failure                    |
+        | "~z~~sl:0.0:3.5~A~sl:0.2~B"  | "~z~~sl:0.0:3.5~X~sl:0.2~Y"  | (null)                     |
+        | "~z~~sl:0.0:3.5~A~sl:0.2~B"  | "~z~~sl:0.0:3.5~XY"          | "structural tokens differ" |
+        | "A"                          | "~1~ X"                      | "structural tokens differ" |
+        | "~1~ and ~2~"                | "~2~ és ~1~"                 | (null)                     |
+
+  Rule: StringTable.FormatTokens
+    A translation whose formatting tokens, as its format defines them, differ from the source's is kept with a warning.
+
+    Scenario Outline: Formatting tokens are compared
+      When the translation <translation> of <source> is checked for tokens
+      Then the token failure is (null)
+      And the token warning is <warning>
+
+      Examples:
+        | source        | translation  | warning                |
+        | "~s~Press~s~" | "Nyomd"      | "format tokens differ" |
+        | "~o~X~s~"     | "~o~Y~s~"    | (null)                 |
+
+  Rule: StringTable.TranslateOnce
+    A text that occurs under several ids is sent once, and every one of those ids gets its translation.
+
+    Scenario: A repeated text is in one batch only
+      Given the string table texts "Yes", "No", "Yes"
+      When the batches are planned with 300 words
+      Then the texts to translate are "Yes", "No"
+
+    Scenario: Every id with that text gets the translation
+      Given a string table project with the texts "Yes", "Yes"
+      When the book is translated
+      And the output is rebuilt
+      Then the model was asked 1 time
+      And the output table holds "0x1=hu Yes", "0x2=hu Yes"
+
+  Rule: StringTable.CopyWithoutLetters
+    A text with no letter outside its tokens is not sent to the model and appears in the output unchanged.
+
+    Scenario: A text without a letter is not sent
+      Given the string table texts "~1~ 50%", "~s~...", "", "~COLOR_RED~", "Yes"
+      When the batches are planned with 300 words
+      Then the texts to translate are "Yes"
+
+    Scenario: A text without a letter is copied to the output
+      Given a string table project with the texts "~1~ 50%", "Yes"
+      When the book is translated
+      And the output is rebuilt
+      Then the output table holds "0x1=~1~ 50%", "0x2=hu Yes"
+
+  Rule: StringTable.BatchLimit
+    Texts go to the model in source order, in batches of at most the chunk size in words and at most 40 texts; a longer text is a batch of its own.
+
+    Scenario: At most 40 texts go together
+      Given 41 different string table texts of 2 words
+      When the batches are planned with 300 words
+      Then the batch sizes are "40", "1"
+      And the oversized batches are (none)
+
+    Scenario Outline: The word limit cuts the batches
+      Given string table texts of <words> words
+      When the batches are planned with 300 words
+      Then the batch sizes are <sizes>
+      And the oversized batches are <oversized>
+
+      Examples:
+        | words            | sizes         | oversized |
+        | "200", "150"     | "1", "1"      | (none)    |
+        | "150", "150"     | "2"           | (none)    |
+        | "10", "400", "5" | "1", "1", "1" | "2"       |
+
+  Rule: StringTable.NumberedLines
+    A batch is sent as numbered lines and its response must hold exactly the same numbers, once each and in order, with text the file can hold.
+
+    Scenario Outline: A complete response is read
+      When the response <response> is read as <count> numbered lines
+      Then the numbered texts are <texts>
+
+      Examples:
+        | response                 | count | texts    |
+        | "[1] A\n[2] B"          | 2     | "A", "B" |
+        | "<think>x</think>[1] A"  | 1     | "A"      |
+        | "[1]  A "                | 1     | "A"      |
+
+    Scenario Outline: Anything else is refused
+      When the response <response> is read as <count> numbered lines
+      Then the response is refused with <reason>
+
+      Examples:
+        | response                 | count | reason             |
+        | "[2] B\n[1] A"          | 2     | "order"            |
+        | "[1] A"                  | 2     | "missing 2"        |
+        | "[1] A\n[2] B\n[3] C"  | 2     | "extra 3"          |
+        | "[1] A\n[1] B"          | 2     | "duplicate 1"      |
+        | "Here it is:\n[1] A"    | 1     | "unnumbered line"  |
+        | "[1] "                   | 1     | "empty text for 1" |
+        | "   "                    | 1     | "empty response"   |
+        | "[1] A\u0001"            | 1     | "invalid character in 1" |
+
+  Rule: StringTable.Request
+    A batch request carries the string table rules, the format's notes and the glossary in the system message and only the batch's numbered lines in the user message, never a previous batch.
+
+    Scenario: The messages of a batch
+      When the string table request is built for "Yes", "No" with the glossary "Arthur = Arthur"
+      Then the system message holds "string table", "exactly one line for each input line", "Red Dead Redemption 2", "Arthur = Arthur"
+      And the user message is "TEXT TO TRANSLATE:\n[1] Yes\n[2] No"
+
+    Scenario: A batch request holds nothing of the batch before
+      Given a string table project with the texts "Alpha", "Beta"
+      And a chunk holds at most 1 word
+      When the book is translated
+      Then the model was asked 2 times
+      And request 2 does not hold "Alpha"
+
+  Rule: StringTable.NoTitle
+    A string table run never asks the model for a title.
+
+    Scenario: A string table without a translated title
+      Given a string table project with the texts "Alpha", "Beta"
+      And the project has no translated title
+      And a chunk holds at most 1 word
+      When the book is translated
+      Then the model was asked 2 times
+
+  Rule: StringTable.Fallback
+    A batch whose response stays unusable is asked again string by string; a string that still fails keeps its source text, gets a warning, and the run goes on. Only a failure to reach the model stops the run.
+
+    Scenario Outline: A batch that stays unusable is asked string by string
+      Given a string table project with the texts "Alpha", "Beta"
+      And <failure>
+      When the book is translated
+      Then the model was asked 5 times
+      And batch 1 is stored as "[1] hu Alpha\n[2] hu Beta"
+      And batch 1 has the warning (null)
+
+      Examples:
+        | failure                                               |
+        | the model then answers 3 times with the lines "[1] x" |
+        | the next 3 responses are cut off                      |
+
+    Scenario: A string that still fails keeps its source text
+      Given a string table project with the texts "Alpha", "Beta"
+      And the model cannot translate "Beta"
+      When the book is translated
+      Then the model was asked 7 times
+      And batch 1 is stored as "[1] hu Alpha\n[2] Beta"
+      And batch 1 has the warning "line 2: source text kept (unnumbered line)"
+
+    Scenario: A batch of one is not asked in smaller pieces
+      Given a string table project with the texts "Alpha"
+      And the model cannot translate "Alpha"
+      When the book is translated
+      Then the model was asked 3 times
+      And batch 1 is stored as "[1] Alpha"
+      And batch 1 has the warning "line 1: source text kept (unnumbered line)"
+
+    Scenario: Only the string that lost a structural token is asked again
+      Given a string table project with the texts "~1~ Alpha", "Beta"
+      And the model then answers 3 times with the lines "[1] x\n[2] y"
+      When the book is translated
+      Then the model was asked 4 times
+      And batch 1 is stored as "[1] hu ~1~ Alpha\n[2] y"
+
+    Scenario: A model that cannot be reached stops the run
+      Given a string table project with the texts "Alpha", "Beta"
+      And the next 3 requests fail with the HTTP error "HTTP 500"
+      When the book is translated and the run fails
+      Then the run failed with "HTTP 500"
+      And the model was asked 3 times
+
+    Scenario: A model lost while asking a string alone stops the run
+      Given a string table project with the texts "Alpha", "Beta"
+      And the model then answers 3 times with the lines "[1] x"
+      And the next 3 requests fail with the HTTP error "HTTP 500"
+      When the book is translated and the run fails
+      Then the run failed with "HTTP 500"
+      And the model was asked 6 times
+
+  Rule: StringTable.SameIdsAndOrder
+    The output holds every id of the source exactly once, in the source's order.
+
+    Scenario: The ids keep their order
+      Given a string table project with the entries "0x3=C", "0x1=A", "0x2=B"
+      When the book is translated
+      And the output is rebuilt
+      Then the output table holds "0x3=hu C", "0x1=hu A", "0x2=hu B"
+
+  Rule: StringTable.EdgeWhitespace
+    A translation gets the leading and trailing whitespace of its source text, whatever the model put around it.
+
+    Scenario Outline: The source's edges are put back
+      Given a string table project with the texts <source>
+      And the model then answers 1 times with the lines <answer>
+      When the book is translated
+      And the output is rebuilt
+      Then the output table holds <output>
+
+      Examples:
+        | source | answer    | output     |
+        | " x "  | "[1] A"   | "0x1= A "  |
+        | "x"    | "[1]  A " | "0x1=A"    |
+
+  Rule: StringTable.Untranslated
+    Strings whose batch is not translated yet, or whose stored batch is unreadable, keep their source text, so the output is always complete.
+
+    Scenario: A batch that is not translated yet keeps its source text
+      Given a string table project with the texts "Alpha", "Beta"
+      And a chunk holds at most 1 word
+      And batch 1 is stored as "[1] x"
+      When the output is rebuilt
+      Then the output table holds "0x1=x", "0x2=Beta"
+
+    Scenario: A stored batch with a line missing is left out
+      Given a string table project with the texts "Alpha", "Beta"
+      And batch 1 is stored as "[1] x"
+      When the output is rebuilt
+      Then the output table holds "0x1=Alpha", "0x2=Beta"
+
+  Rule: StringTable.OutputName
+    The output is named after the source file with the From language's name replaced by the To language's name; without it, `<language code> - <name>.xml`. The name is never shortened.
+
+    Scenario Outline: The language name in the file name is replaced
+      When the string table output name is built for <file> from <from> to "Hungarian"
+      Then the string table output is named <name>
+
+      Examples:
+        | file                          | from      | name                               |
+        | "English Translation.xml"     | "English" | "Hungarian Translation.xml"        |
+        | "english strings.xml"         | "English" | "Hungarian strings.xml"            |
+        | "GermanMini Translation.xml"  | "German"  | "hu - GermanMini Translation.xml"  |
+        | "English_Translation.xml"     | "English" | "hu - English_Translation.xml"     |
+        | "strings.xml"                 | "English" | "hu - strings.xml"                 |
+        | "Englishman.xml"              | "English" | "hu - Englishman.xml"              |
+
+    Scenario: A long path does not shorten the name
+      When the string table output name is built for "English Translation.xml" in a folder of 230 characters
+      Then the string table output is named "Hungarian Translation.xml"
+      And the string table path note is set
+
+  Rule: StringTable.OutputCleanup
+    After the output is written, other `.xml` files of the output folder are deleted; other files are left alone, and one that cannot be deleted is reported.
+
+    Scenario: Old tables go, other files stay
+      Given a string table project with the texts "Alpha"
+      And the output folder holds the files "old.xml", "x.md"
+      When the output is rebuilt
+      Then the output folder holds exactly the files "Hungarian Translation.xml", "x.md"
+      And no old file is reported as not deleted
+
+    Scenario: An old table in use is reported
+      Given a string table project with the texts "Alpha"
+      And the output folder holds the files "old.xml"
+      And the file "old.xml" in the output folder is open in another program
+      When the output is rebuilt
+      Then the old file "old.xml" is reported as not deleted
+
+  Rule: StringTable.ReviewSave
+    An edited batch is saved only if its numbered lines are intact; a token difference is saved with a warning.
+
+    Scenario: An edit that loses a line is refused
+      Given a string table project with the texts "~sl:0.2~Alpha", "Beta"
+      When the book is translated
+      And batch 1 is edited to "[1] ~sl:0.2~x"
+      Then the edit is refused with "missing 2"
+      And batch 1 is stored as "[1] hu ~sl:0.2~Alpha\n[2] hu Beta"
+
+    Scenario: An edit that loses a structural token is saved with a warning
+      Given a string table project with the texts "~sl:0.2~Alpha", "Beta"
+      When the book is translated
+      And batch 1 is edited to "[1] x\n[2] y"
+      Then batch 1 is stored as "[1] x\n[2] y"
+      And batch 1 has the warning "line 1: structural tokens differ"
+
+    Scenario: A valid edit clears the warning
+      Given a string table project with the texts "~sl:0.2~Alpha", "Beta"
+      When the book is translated
+      And batch 1 is edited to "[1] x\n[2] y"
+      And batch 1 is edited to "[1] ~sl:0.2~x\n[2] y"
+      Then batch 1 has the warning (null)
+

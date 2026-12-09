@@ -1,4 +1,5 @@
 using System.Text;
+using System.Text.RegularExpressions;
 
 namespace BookTranslator.Core.Books;
 
@@ -54,6 +55,28 @@ public static class OutputName
         // Too long: the original in brackets goes first, then the title itself is cut.
         stem = prefix + main;
         return stem.Length <= maxLength ? stem.TrimEnd() : prefix + Cut(main, maxLength - prefix.Length);
+    }
+
+    /// <summary>
+    /// The source file name with the From language's name, as a whole word, replaced by the To language's name;
+    /// without it <c>&lt;code&gt; - &lt;name&gt;.xml</c>. Never cut: the mod loads only its expected names, so a too
+    /// long path is only reported.
+    /// </summary>
+    public static (string FileName, string? PathNote) ForStringTable(string sourceFileName, string from, string to,
+                                                                    string folder)
+    {
+        var stem = Path.GetFileNameWithoutExtension(sourceFileName);
+        var language = new Regex($@"\b{Regex.Escape(from.Trim())}\b",
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        var name = (language.IsMatch(stem)
+            ? language.Replace(stem, _ => to.Trim())
+            : $"{LanguageCodes.For(to)} - {stem}") + ".xml";
+
+        var length = Path.GetFullPath(Path.Combine(folder, name)).Length + AtomicFile.TempExtension.Length;
+        return (name, length <= MaxFullPath
+            ? null
+            : $"The output folder is too long: the full path of the output is {length} characters, over {MaxFullPath}; "
+              + "the game or other programs may not open it. Move the projects root to a shorter folder.");
     }
 
     /// <summary>Edge space, runs of whitespace, invalid characters and trailing dots removed.</summary>

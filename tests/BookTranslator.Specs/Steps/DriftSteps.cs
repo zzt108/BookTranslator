@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.Json.Nodes;
 using BookTranslator.Core.Engine;
 using BookTranslator.Core.Translation;
 using Reqnroll;
@@ -16,9 +17,21 @@ public sealed class DriftSteps(RunContext context)
     [Given("a run was started with these settings")]
     public void GivenStarted() => new RunManifest
     {
-        Fingerprint = RunFingerprint.Create(context.Project, context.Profile, context.Glossary),
+        Fingerprint = Fingerprint(),
         Glossary = context.Glossary,
     }.Save(context.Paths);
+
+    private RunFingerprint Fingerprint() => RunFingerprint.Create(context.Project, context.Profile, context.Glossary,
+        TranslationSources.LayoutHashOf(context.Project, context.Paths));
+
+    /// <summary>A run.json written before the field existed has no such property at all.</summary>
+    [Given("the run file was written before the source layout was recorded")]
+    public void GivenOldRunFile()
+    {
+        var json = JsonNode.Parse(File.ReadAllText(context.Paths.RunJson))!;
+        json["fingerprint"]!.AsObject().Remove("sourceLayout").Should().BeTrue();
+        File.WriteAllText(context.Paths.RunJson, json.ToJsonString());
+    }
 
     [Given("a chunk file {} exists")]
     public void GivenChunkFile(TextArg file)
@@ -41,12 +54,13 @@ public sealed class DriftSteps(RunContext context)
 
     [When("the settings are compared")]
     public void WhenCompared() => _drift = RunManifest.Drift(
-        context.Paths, RunFingerprint.Create(context.Project, context.Profile, context.Glossary));
+        context.Paths, Fingerprint());
 
     [When("the previous settings are restored")]
     public void WhenRestored()
     {
-        var restored = RunRestore.From(RunManifest.Load(context.Paths)!, context.Project, Profiles());
+        var restored = RunRestore.From(RunManifest.Load(context.Paths)!, context.Project, Profiles(),
+            project => TranslationSources.LayoutHashOf(project, context.Paths));
         context.Project = restored.Project;
         context.Glossary = restored.Glossary;
         _unrestored = restored.Unrestored;

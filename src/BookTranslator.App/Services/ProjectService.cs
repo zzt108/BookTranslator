@@ -3,12 +3,18 @@ using BookTranslator.Core;
 using BookTranslator.Core.Books;
 using BookTranslator.Core.Engine;
 using BookTranslator.Core.Projects;
+using BookTranslator.Core.StringTables;
 using BookTranslator.Core.Translation;
 
 namespace BookTranslator.App.Services;
 
+public enum SourceKind { Book, StringTable }
+
+/// <summary>The last four are for a string table only.</summary>
 public sealed record SourceInfo(string Title, int Chapters, int Words, int Chunks, int Oversized, string Preview,
-                                IReadOnlyList<string> Authors);
+                                IReadOnlyList<string> Authors, SourceKind Kind = SourceKind.Book,
+                                string? FormatName = null, int Strings = 0, int DistinctTexts = 0,
+                                int CopiedUnchanged = 0);
 
 public sealed record ReviewItem(ChunkId Id, string Source, string? Translation, string? Warning, bool Oversized);
 
@@ -28,6 +34,7 @@ public sealed class ProjectService(IProjectStore store, IProfileStore profiles, 
                                    ILogger<ProjectService> logger)
 {
     private const int PreviewLength = 20_000;
+    private const int PreviewStrings = 50;
 
     private readonly ProjectMetadata _metadata = new(store);
 
@@ -84,11 +91,13 @@ public sealed class ProjectService(IProjectStore store, IProfileStore profiles, 
         store.Save(project);
     }
 
-    /// <summary>Statistics of the book; also writes <c>source.md</c> for checking the extraction.</summary>
+    /// <summary>Statistics of the source; for a book also writes <c>source.md</c> for checking the extraction.</summary>
     public Task<SourceInfo> AnalyzeAsync(TranslationProject project) => Task.Run(() =>
     {
         var paths = Paths(project.Slug);
-        var book = ChunkedBook.Load(project, paths);
+        var source = TranslationSources.Load(project, paths);
+        if (source is StringTableSource table) return Analyze(table);
+        var book = (BookSource)source;
         var markdown = MarkdownWriter.ToMarkdown(book.Book.Title, book.Book.Chapters);
         AtomicFile.WriteAllText(paths.SourceMarkdown, markdown);
         return new SourceInfo(
@@ -96,10 +105,15 @@ public sealed class ProjectService(IProjectStore store, IProfileStore profiles, 
             book.Book.Chapters.Count,
             book.Book.Chapters.Sum(c => c.Paragraphs.Sum(Chunker.CountWords)),
             book.Chunks.Count,
-            book.Chunks.Count(c => c.Chunk.IsOversized),
+            book.Chunks.Count(c => c.IsOversized),
             markdown.Length > PreviewLength ? markdown[..PreviewLength] + "\n\n[...]" : markdown,
             SourceAuthors.Usable(book.Book.Authors));
     });
+
+    private static SourceInfo Analyze(StringTableSource table) => new(
+        table.Title, 0, table.Words, table.Chunks.Count, table.Chunks.Count(c => c.IsOversized),
+        string.Join('\n', table.Units.Take(PreviewStrings).Select(u => $"{u.Id}: {u.Text}")),
+        [], SourceKind.StringTable, table.FormatName, table.Units.Count, table.DistinctTexts, table.CopiedUnchanged);
 
     public string ReadGlossary(string slug)
     {
@@ -118,38 +132,31 @@ public sealed class ProjectService(IProjectStore store, IProfileStore profiles, 
         var paths = Paths(project.Slug);
         var chunks = new ChunkStore(paths.Chunks);
         var warnings = RunManifest.Load(paths)?.Warnings ?? [];
-        return (IReadOnlyList<ReviewItem>)ChunkedBook.Load(project, paths).Chunks
+        var source = TranslationSources.Load(project, paths);
+        TranslationSources.EnsureSameLayout(source, paths);
+        return (IReadOnlyList<ReviewItem>)source.Chunks
             .Select(c => new ReviewItem(c.Id, c.Text,
                 chunks.Exists(c.Id) ? chunks.Read(c.Id) : null,
                 warnings.GetValueOrDefault(c.Id.ToString()),
-                c.Chunk.IsOversized))
+                c.IsOversized))
             .ToList();
     });
 
-    /// <summary>Saves an edited translation and checks its paragraph count again.</summary>
+    /// <summary>Saves an edited translation and checks it again, as the kind of the source says.</summary>
     public ReviewItem SaveTranslation(string slug, ReviewItem item, string text)
     {
         EnsureIdle(slug);
         var paths = Paths(slug);
-        var paragraphs = ResponseCleaner.SplitParagraphs(text);
-        if (paragraphs.Count == 0) throw new InvalidOperationException("The translation is empty.");
-        var saved = string.Join("\n\n", paragraphs);
-        new ChunkStore(paths.Chunks).Write(item.Id, saved);
-
-        var warning = ParagraphCountCheck.Check(ResponseCleaner.SplitParagraphs(item.Source).Count, paragraphs.Count);
-        if (RunManifest.Load(paths) is { } run)
-        {
-            if (warning is null) run.Warnings.Remove(item.Id.ToString());
-            else run.Warnings[item.Id.ToString()] = warning;
-            run.Save(paths);
-        }
+        var project = store.Load(slug) ?? throw new InvalidOperationException($"Project not found: {slug}");
+        var (saved, warning) = TranslationSources.SaveEdit(
+            TranslationSources.Load(project, paths), paths, item.Id, text);
         return item with { Translation = saved, Warning = warning };
     }
 
     public Task<TrialView> TrialsAsync(TranslationProject project, int count) => Task.Run(() =>
     {
         var paths = Paths(project.Slug);
-        var source = ChunkedBook.Load(project, paths).Chunks.Take(count).ToList();
+        var source = TranslationSources.Load(project, paths).Chunks.Take(count).ToList();
         var columns = profiles.All()
             .Where(p => Directory.Exists(paths.Trial(p.Id)))
             .Select(p =>
@@ -190,7 +197,8 @@ public sealed class ProjectService(IProjectStore store, IProfileStore profiles, 
             var paths = Paths(project.Slug);
             // The stored project: a metadata save may have finished after the page took its snapshot.
             var current = store.Load(project.Slug) ?? project;
-            var output = OutputBuilder.Write(ChunkedBook.Load(current, paths), current, paths);
+            var output = TranslationSources.Load(current, paths)
+                .WriteOutput(current, paths, new ChunkStore(paths.Chunks));
             LogNotes(project.Slug, output);
             return output;
         });
@@ -223,7 +231,7 @@ public sealed class ProjectService(IProjectStore store, IProfileStore profiles, 
     {
         var folder = new DirectoryInfo(Paths(slug).Output);
         return folder.Exists
-            ? folder.GetFiles().Where(f => f.Extension is ".epub" or ".md").OrderBy(f => f.Name).ToList()
+            ? folder.GetFiles().Where(f => f.Extension is ".epub" or ".md" or ".xml").OrderBy(f => f.Name).ToList()
             : [];
     }
 

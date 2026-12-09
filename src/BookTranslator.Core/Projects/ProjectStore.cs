@@ -1,5 +1,7 @@
 using System.Security.Cryptography;
 using BookTranslator.Core.Platform;
+using BookTranslator.Core.StringTables;
+using BookTranslator.Core.Translation;
 
 namespace BookTranslator.Core.Projects;
 
@@ -21,7 +23,8 @@ public interface IProjectStore
 /// <summary>One folder per project under the projects root.</summary>
 public sealed class FileProjectStore(Func<string> projectsRoot, IFolderRecycler recycler) : IProjectStore
 {
-    private static readonly string[] Extensions = [".epub", ".pdf"];
+    private static readonly string[] Extensions = [".epub", ".pdf", ".xml"];
+    private const int StringTableChunkWords = 300;
     private const string IncomingFolder = ".incoming";
 
 
@@ -46,6 +49,8 @@ public sealed class FileProjectStore(Func<string> projectsRoot, IFolderRecycler 
                     await target.WriteAsync(buffer.AsMemory(0, read), ct);
                 }
             }
+            if (TranslationSources.IsStringTable(safeName))
+                await Task.Run(() => EnsureStringTable(Path.Combine(folder, safeName)), ct);
             return new ReceivedBook(id, safeName, Convert.ToHexStringLower(hash.GetHashAndReset()));
         }
         catch
@@ -53,6 +58,13 @@ public sealed class FileProjectStore(Func<string> projectsRoot, IFolderRecycler 
             DeleteFolder(folder); // a half-received book is useless
             throw;
         }
+    }
+
+    /// <summary>A string table that cannot be translated is refused before it can become a project.</summary>
+    private static void EnsureStringTable(string path)
+    {
+        try { StringTableFormats.Detect(path).Read(path); }
+        catch (InvalidStringTableException ex) { throw new NotSupportedException(ex.Message, ex); }
     }
 
     /// <summary>
@@ -117,6 +129,8 @@ public sealed class FileProjectStore(Func<string> projectsRoot, IFolderRecycler 
             SourceFile = book.FileName,
             SourceSha256 = book.Sha256,
         };
+        if (TranslationSources.IsStringTable(book.FileName))
+            project = project with { ChunkWords = StringTableChunkWords };
         Save(project);
         return project;
     }
@@ -242,7 +256,7 @@ public sealed class FileProjectStore(Func<string> projectsRoot, IFolderRecycler 
         name = string.Concat(name.Split(Path.GetInvalidFileNameChars())).Trim().TrimStart('.');
         var extension = Path.GetExtension(name).ToLowerInvariant();
         if (!Extensions.Contains(extension))
-            throw new NotSupportedException("Unsupported format (only .epub and .pdf).");
+            throw new NotSupportedException("Unsupported format (only .epub, .pdf and .xml).");
         var stem = Path.GetFileNameWithoutExtension(name);
         if (stem.Length > 100) stem = stem[..100];
         return (stem.Length == 0 ? "book" : stem) + extension;

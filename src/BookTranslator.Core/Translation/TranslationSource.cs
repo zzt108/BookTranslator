@@ -1,0 +1,92 @@
+using BookTranslator.Core.Engine;
+using BookTranslator.Core.Projects;
+using BookTranslator.Core.StringTables;
+
+namespace BookTranslator.Core.Translation;
+
+/// <summary>One request's worth of source text. Oversized: a single piece longer than the chunk size, kept whole.</summary>
+public sealed record SourceChunk(ChunkId Id, string Text, int Words, bool IsOversized);
+
+/// <summary>What a translator needs for one chunk. <paramref name="Previous"/> is the translated chunk before it.</summary>
+public sealed record ChunkJob(
+    SourceChunk Chunk, string? Previous, string From, string To, string? Glossary, ModelProfile Profile,
+    ILlmClient Llm, RetryPolicy Retry, Action OnRetry);
+
+public sealed record ChunkTranslation(string Text, string? Warning, int CompletionTokens, double? TokensPerSecond,
+                                      int Requests);
+
+/// <summary>An edited translation as it is to be stored, with what is worth a look in it.</summary>
+public sealed record ChunkCheck(string Text, string? Warning);
+
+public interface IChunkTranslator
+{
+    Task<ChunkTranslation> TranslateAsync(ChunkJob job, CancellationToken ct);
+}
+
+/// <summary>A project's source file, cut into chunks, and everything that depends on the kind of the file.</summary>
+public interface ITranslationSource
+{
+    /// <summary>The book title; the file stem for a string table.</summary>
+    string Title { get; }
+
+    bool ProposesTitle { get; }
+
+    IReadOnlyList<SourceChunk> Chunks { get; }
+
+    /// <summary>Null for a book; the hash of the batch plan for a string table.</summary>
+    string? LayoutHash { get; }
+
+    IChunkTranslator Translator { get; }
+
+    /// <summary>Checks an edited translation; throws <see cref="InvalidOperationException"/> when it is refused.</summary>
+    ChunkCheck CheckEdit(SourceChunk chunk, string text);
+
+    bool HasOutput(ProjectPaths paths);
+
+    /// <summary>Writes the output from the chunks in <paramref name="store"/>; null when there is nothing to write.</summary>
+    OutputFiles? WriteOutput(TranslationProject project, ProjectPaths paths, ChunkStore store);
+}
+
+/// <summary>
+/// <paramref name="NotDeleted"/> names old output files that could not be deleted (open or read-only).
+/// <paramref name="PathNote"/> says why the full path of the output is over <see cref="Books.OutputName.MaxFullPath"/>;
+/// null when it is not.
+/// </summary>
+public sealed record OutputFiles(IReadOnlyList<string> Files, IReadOnlyList<string> NotDeleted, string? PathNote = null);
+
+public static class TranslationSources
+{
+    public static ITranslationSource Load(TranslationProject project, ProjectPaths paths) =>
+        IsStringTable(project.SourceFile) ? StringTableSource.Load(project, paths) : BookSource.Load(project, paths);
+
+    public static bool IsStringTable(string sourceFile) =>
+        Path.GetExtension(sourceFile).Equals(".xml", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Stored chunks of a started run are mapped back by recomputing the batch plan, so they are only touched while
+    /// the plan is still the one the run started with. A book has no plan, so it always passes.
+    /// </summary>
+    public static void EnsureSameLayout(ITranslationSource source, ProjectPaths paths)
+    {
+        if (source.LayoutHash is { } hash && RunManifest.Load(paths) is { } run && run.Fingerprint.SourceLayout != hash)
+            throw new InvalidOperationException("The batches changed since the run started; reset the run.");
+    }
+
+    /// <summary>Checks an edited translation of a chunk of the full run, stores it and updates its warning.</summary>
+    public static ChunkCheck SaveEdit(ITranslationSource source, ProjectPaths paths, ChunkId id, string text)
+    {
+        var check = source.CheckEdit(source.Chunks.Single(c => c.Id == id), text);
+        new ChunkStore(paths.Chunks).Write(id, check.Text);
+        if (RunManifest.Load(paths) is { } run)
+        {
+            if (check.Warning is null) run.Warnings.Remove(id.ToString());
+            else run.Warnings[id.ToString()] = check.Warning;
+            run.Save(paths);
+        }
+        return check;
+    }
+
+    /// <summary>The source's <see cref="ITranslationSource.LayoutHash"/>; a book has none, so it is not read.</summary>
+    public static string? LayoutHashOf(TranslationProject project, ProjectPaths paths) =>
+        IsStringTable(project.SourceFile) ? Load(project, paths).LayoutHash : null;
+}

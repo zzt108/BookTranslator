@@ -10,7 +10,7 @@ namespace BookTranslator.Specs.Steps;
 [Binding]
 public sealed class RunSteps(RunContext context)
 {
-    private readonly FakeLlmClient _llm = new();
+    private readonly FakeLlmClient _llm = context.Llm;
     private RunResult? _result;
     private SettingsDriftException? _drift;
     private bool _refusalChecked;
@@ -101,6 +101,24 @@ public sealed class RunSteps(RunContext context)
         new TranslationRun(_llm, new RetryPolicy(new SkippingTimeProvider()), _clock).RetranslateAsync(
             new RunPlan(context.Project, context.Paths, context.Profile), new ChunkId(number, 1), CancellationToken.None);
 
+    private string? _retranslateRefusal;
+
+    /// <summary>A string table's batches are all in the first "chapter", so a batch is not the book's chunk.</summary>
+    [When("batch {int} is translated again")]
+    public async Task WhenBatchRetranslated(int number)
+    {
+        try
+        {
+            await new TranslationRun(_llm, new RetryPolicy(new SkippingTimeProvider()), _clock).RetranslateAsync(
+                new RunPlan(context.Project, context.Paths, context.Profile), new ChunkId(1, number),
+                CancellationToken.None);
+        }
+        catch (InvalidOperationException ex) { _retranslateRefusal = ex.Message; }
+    }
+
+    [Then("translating again is refused with {}")]
+    public void ThenRetranslateRefused(TextArg reason) => _retranslateRefusal.Should().Contain(reason.Value);
+
     [Then("the run warns {} for chunk {int}")]
     public void ThenWarns(TextArg warning, int number) =>
         RunManifest.Load(context.Paths)!.Warnings[new ChunkId(number, 1).ToString()].Should().Be(warning.Value);
@@ -114,6 +132,26 @@ public sealed class RunSteps(RunContext context)
                 .Single(n => call[^1].Content.Contains($"Source {n}.")).ToString(CultureInfo.InvariantCulture))
             .Should().Equal(numbers.Items);
 
+    private Exception? _failure;
+
+    [When("the book is translated and the run fails")]
+    public async Task WhenTranslationFails()
+    {
+        try { await RunAsync(limit: null); }
+        catch (HttpRequestException ex) { _failure = ex; }
+    }
+
+    [Then("the run failed with {}")]
+    public void ThenFailedWith(TextArg message) => _failure!.Message.Should().Contain(message.Value!);
+
+    [Then("request {int} does not hold {}")]
+    public void ThenRequestLacks(int request, TextArg text) =>
+        Calls[request - 1].Should().NotContain(m => m.Content.Contains(text.Value!));
+
+    [Then("batch {int} is stored as {}")]
+    public void ThenBatchStoredAs(int number, LinesArg text) =>
+        new ChunkStore(context.Paths.Chunks).Read(new ChunkId(1, number)).Should().Be(text.Value);
+
     [Then("the model was asked {int} time(s)")]
     public void ThenAskedTimes(int times) => Calls.Should().HaveCount(times);
 
@@ -123,8 +161,8 @@ public sealed class RunSteps(RunContext context)
     [Then("the output is written")]
     public void ThenOutputWritten()
     {
-        File.Exists(Result.Output!.Epub).Should().BeTrue();
-        File.Exists(Result.Output!.Markdown).Should().BeTrue();
+        File.Exists(Result.Output!.Epub()).Should().BeTrue();
+        File.Exists(Result.Output!.Markdown()).Should().BeTrue();
     }
 
     [Then("the trial folder holds {int} chunks and no output is written")]

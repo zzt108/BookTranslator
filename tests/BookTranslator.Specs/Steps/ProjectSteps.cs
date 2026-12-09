@@ -26,6 +26,20 @@ public sealed class ProjectSteps(TempFolder temp)
         catch (NotSupportedException ex) { _refusal = ex; }
     }
 
+    [When("the file {} is uploaded with the content {}")]
+    public async Task WhenUploadedText(TextArg fileName, LinesArg content)
+    {
+        try
+        {
+            await Store.CreateAsync(fileName.Value!, new MemoryStream(Encoding.UTF8.GetBytes(content.Value)),
+                CancellationToken.None);
+        }
+        catch (NotSupportedException ex) { _refusal = ex; }
+    }
+
+    [Then("the project {} has chunks of {int} words")]
+    public void ThenChunkSize(TextArg slug, int words) => Store.Load(slug.Value!)!.ChunkWords.Should().Be(words);
+
     private ReceivedBook? _pending;
     private IReadOnlyList<TranslationProject> _alreadyIn = [];
 

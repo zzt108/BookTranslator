@@ -1,0 +1,64 @@
+using System.Globalization;
+using System.Text.RegularExpressions;
+using System.Xml;
+using BookTranslator.Core.Translation;
+
+namespace BookTranslator.Core.StringTables;
+
+/// <summary>The numbered lines of a batch are not what was asked for; the message says what is wrong.</summary>
+public sealed class NumberedLinesException(string message) : Exception(message);
+
+/// <summary>A batch as the model sees it: one <c>[n] text</c> line per string.</summary>
+public static partial class NumberedLines
+{
+    [GeneratedRegex(@"^\s*\[(\d{1,9})\](.*)$")]
+    private static partial Regex Line();
+
+    public static string Format(IReadOnlyList<string> texts) =>
+        string.Join('\n', texts.Select((text, i) => text.AsSpan().IndexOfAny('\r', '\n') < 0
+            ? $"[{i + 1}] {text}"
+            : throw new ArgumentException("A numbered line cannot hold a line break.", nameof(texts))));
+
+    /// <summary>The trimmed texts of exactly <c>[1]</c> to <c>[count]</c>, each once and in order.</summary>
+    public static IReadOnlyList<string> Parse(string response, int count)
+    {
+        var lines = ResponseCleaner.StripThinking(response).Split('\n')
+            .Select(l => l.TrimEnd('\r'))
+            .Where(l => !string.IsNullOrWhiteSpace(l))
+            .ToList();
+        if (lines.Count == 0) throw new EmptyResponseException();
+
+        var parsed = lines.Select(l => Line().Match(l) is { Success: true } m
+                ? (Number: int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture), Text: m.Groups[2].Value.Trim())
+                : throw new NumberedLinesException("unnumbered line"))
+            .ToList();
+
+        var seen = new HashSet<int>();
+        foreach (var (number, _) in parsed)
+        {
+            if (number < 1 || number > count) throw new NumberedLinesException($"extra {number}");
+            if (!seen.Add(number)) throw new NumberedLinesException($"duplicate {number}");
+        }
+        for (int n = 1; n <= count; n++)
+            if (!seen.Contains(n)) throw new NumberedLinesException($"missing {n}");
+        for (int i = 0; i < parsed.Count; i++)
+        {
+            if (parsed[i].Number != i + 1) throw new NumberedLinesException("wrong order");
+            if (parsed[i].Text.Length == 0) throw new NumberedLinesException($"empty text for {i + 1}");
+            // A control character could not be written into the XML.
+            if (!IsXmlText(parsed[i].Text)) throw new NumberedLinesException($"invalid character in {i + 1}");
+        }
+        return parsed.Select(p => p.Text).ToList();
+    }
+
+    private static bool IsXmlText(string text)
+    {
+        for (int i = 0; i < text.Length; i++)
+        {
+            if (XmlConvert.IsXmlChar(text[i])) continue;
+            if (i + 1 < text.Length && XmlConvert.IsXmlSurrogatePair(text[i + 1], text[i])) { i++; continue; }
+            return false;
+        }
+        return true;
+    }
+}
