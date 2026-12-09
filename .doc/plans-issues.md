@@ -38,9 +38,9 @@ Open: warn on unsaved changes when a job is started.
 ## Waiting for a manual check
 
 - **Atomic write access denied bug**, `.doc/26-12-09 Atomic write access denied bug/` task 6 (rules
-  `Files.AtomicWrite`, `Files.SharedRead`; branch `bug/atomic-write-access-denied`, draft PR #12): a full translation
-  with the Run tab open until at least 50 chunks are saved; the job does not fail on the manifest save and the log has
-  no "Access to the path is denied". Once more in a OneDrive-synced projects root if one is available. Merge after it.
+  `Files.AtomicWrite`, `Files.SharedRead`; merged, PR #12): a full translation with the Run tab open until at least
+  50 chunks are saved; the job does not fail on the manifest save and the log has no "Access to the path is denied".
+  Once more in a OneDrive-synced projects root if one is available.
 - **XML translation**, `.doc/26-12-09 XML translation/` task 21 (rules `StringTable.*`; branch
   `feature/xml-translation`, PR #11): done 2026-12-09: upload of both RDR2 files, trial with the real model, the
   Hungarian text (German source much better). Left: the warnings on the Review tab, the output name
@@ -235,6 +235,9 @@ Open questions:
 
 Kept as one-liners; the details live in the feature folders.
 
+- **A translation job dies with "Access to the path is denied" while saving run.json** (2026-12-09):
+  `.doc/26-12-09 Atomic write access denied bug/`, rules `Files.AtomicWrite`, `Files.SharedRead`, merged (PR #12).
+  Manual check pending (see "Waiting for a manual check").
 - **The app shows no version** (2026-12-09): `.doc/26-12-09 Version display/`, rules `Version.Number`,
   `Tray.StatusTooltip`, `Tray.TooltipLength`. Manual check open (task 9).
 - **Title and author** (2026-12-07): `.doc/26-12-07 Title and author/`, rules `Projects.AuthorList`,
