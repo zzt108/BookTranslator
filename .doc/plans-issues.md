@@ -44,30 +44,6 @@ selected language. Neighbour: the language selectors in `SourceTab.razor` (see t
 selector should share the same language list.
 (Reported 26-12-09 during the Dashboard profile picker manual check. Not analysed further; no draft yet.)
 
-### Retry of a failed queue book seems to do nothing, and re-adding it moves it to the end (2026-12-09)
-
-**Actual:** after a full run failed with "Access to the path is denied" (before the atomic write fix, PR #12), the
-book's **Retry** button on the Dashboard Queue had no visible effect: the row stayed `Failed` with the red message.
-Removing the book and adding it again worked, but put it at the end of the queue.
-**Expected:** **Retry** restarts the book in its old place: the entry turns `Waiting` where it stands, no move.
-A failed entry already keeps its slot (`TranslationQueue.Failed`), so the old place is usually the first slot that is
-not failed; it is the very top only when no failed entries are above it and nothing was moved with ↑/↓. Adding a failed
-book again (`TranslationQueue.Add` → `Retry`) should behave the same.
-
-Analysis so far (code reading only; the failing run's log was not found in either log folder, see "App logs split
-between two folders"):
-- `TranslationQueue.Retry` and the `Queue.Failure` scenarios look right; the rule wording says "puts it back at the end
-  as waiting", so the position is a rule change (`Queue.Failure`, Example Mapping needed).
-- Likely cause of "nothing happens": Retry worked, the job started and failed again at once with the same
-  access denied error (the race fixed by PR #12), so the row looked unchanged. Not proven.
-- Weak spot found on the way: `JobService.Change()` saves `queue.json` before `Wake()`; if the save throws, the worker
-  is not woken and the entry sits `Waiting` in memory until the next change.
-
-In progress: `.doc/26-12-09 Queue retry bug/` (Phase 1 agreed 26-12-09: Retry keeps the slot, and runs the same
-checks as Add at the button; the Save before Wake path needs no change). Implemented on `bug/queue-retry` (PR #14);
-manual check passed 2026-12-09.
-(Reported 26-12-09 during the Dashboard profile picker Phase 4 review.)
-
 ### A failed queue row does not show when it failed (2026-12-09)
 
 Parked from `.doc/26-12-09 Queue retry bug/` (option B). A book whose Retry fails again at once, for a cause the
@@ -283,6 +259,9 @@ project), how they are edited (a Settings section or a star in the selector).
 
 Kept as one-liners; the details live in the feature folders.
 
+- **Retry of a failed queue book seems to do nothing, and re-adding it moves it to the end** (2026-12-09):
+  `.doc/26-12-09 Queue retry bug/`, rule `Queue.Failure`; Retry keeps the slot and runs the same checks as Add,
+  merged (PR #14). Manual check passed.
 - **A translation job dies with "Access to the path is denied" while saving run.json** (2026-12-09):
   `.doc/26-12-09 Atomic write access denied bug/`, rules `Files.AtomicWrite`, `Files.SharedRead`, merged (PR #12).
   Manual check pending (see "Waiting for a manual check").
