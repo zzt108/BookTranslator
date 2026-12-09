@@ -89,7 +89,7 @@ public sealed class ProjectSteps(TempFolder temp)
         var path = Store.PathsFor(slug.Value!).ProjectJson;
         var json = JsonNode.Parse(File.ReadAllText(path))!.AsObject();
         json.Remove("sourceSha256").Should().BeTrue();
-        json.Remove("createdAt"); // recorded after the hash: "before this feature" means neither is there
+        json.Remove("createdAt").Should().BeTrue(); // recorded after the hash: "before this feature" means neither is there
         File.WriteAllText(path, json.ToJsonString());
     }
 
@@ -231,7 +231,7 @@ public sealed class ProjectSteps(TempFolder temp)
 
     [Then("the project {} was created at {}")]
     public void ThenCreatedAt(TextArg slug, TextArg time) =>
-        Store.Load(slug.Value!)!.CreatedAt.Should().Be(At(time.Value!));
+        ShouldBeUtc(Store.Load(slug.Value!)!.CreatedAt, time);
 
     [Then("the project file of {} has no creation time")]
     public void ThenNoCreationTime(TextArg slug) =>
@@ -239,12 +239,22 @@ public sealed class ProjectSteps(TempFolder temp)
 
     [Then("the project file of {} holds the creation time {}")]
     public void ThenFileHoldsCreationTime(TextArg slug, TextArg time) =>
-        ProjectFile(slug)["createdAt"]!.GetValue<DateTimeOffset>().Should().Be(At(time.Value!));
+        ShouldBeUtc(ProjectFile(slug)["createdAt"]!.GetValue<DateTimeOffset>(), time);
+
+    // DateTimeOffset equality compares instants only; the offset is checked apart, since creation times are always UTC.
+    private static void ShouldBeUtc(DateTimeOffset? actual, TextArg expected)
+    {
+        actual.Should().Be(At(expected.Value!));
+        actual!.Value.Offset.Should().Be(TimeSpan.Zero);
+    }
 
     private JsonObject ProjectFile(TextArg slug) =>
         JsonNode.Parse(File.ReadAllText(Store.PathsFor(slug.Value!).ProjectJson))!.AsObject();
 
     private IReadOnlyList<TranslationProject> _listed = [];
+
+    // Reversed: the store already lists by title, then slug; Apply must not rely on that order, or its tie-break goes untested.
+    private IEnumerable<TranslationProject> StoreListReversed() => Store.List().Reverse();
 
     [When("the projects are sorted by {word} {word}")]
     public void WhenSorted(ProjectSortKey key, string direction)
@@ -255,12 +265,12 @@ public sealed class ProjectSteps(TempFolder temp)
             "descending" => true,
             _ => throw new ArgumentException($"Unknown sort direction '{direction}'; use ascending or descending.", nameof(direction)),
         };
-        _listed = ProjectListView.Apply(Store.List(), new ProjectSort(key, descending), null);
+        _listed = ProjectListView.Apply(StoreListReversed(), new ProjectSort(key, descending), null);
     }
 
     [When("the projects are filtered by {}")]
     public void WhenFiltered(TextArg filter) =>
-        _listed = ProjectListView.Apply(Store.List(), ProjectSort.Default, filter.Value);
+        _listed = ProjectListView.Apply(StoreListReversed(), ProjectSort.Default, filter.Value);
 
     [Then("the list shows {}")]
     public void ThenListShows(ListArg slugs) => _listed.Select(p => p.Slug).Should().Equal(slugs.Items);

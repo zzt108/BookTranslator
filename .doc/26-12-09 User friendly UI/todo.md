@@ -39,6 +39,8 @@ Scenarios go under the `Rule:` block in `tests/BookTranslator.Specs/Features/Pro
   folder time; a copied folder keeps the original time. Done note records the reason for each new phrase (spec §5).
   **Verification:** `dotnet test tests/BookTranslator.Specs --filter "Description=Projects"` green, all 5 scenarios run
   (count not 0).
+  Done note (added by task 25): the reasons for the six new phrases are in spec §5 "Step vocabulary"; three steps
+  also say why in their `<summary>`.
 
 ## Core: filter and sort — rules `Projects.Sort`, `Projects.Filter`
 
@@ -165,3 +167,28 @@ Run after task 2 (the spike decides task 14) and before task 13 (the manual chec
 - [x] **21. R3: `LastOutcome` finding into the backlog.** Entry "The last job outcome is lost on an app restart" in
   `.doc/plans-issues.md` (Issues).
   **Verification:** the entry is there. Done note: added. Docs only, no build needed.
+
+## Test review follow-ups (`test-quality.md`, Phase 5 of 2026-12-09)
+
+- [x] **22. T1: the tie-break scenarios can fail.** `ProjectSteps.WhenSorted` and `WhenFiltered` pass the store's list
+  to `ProjectListView.Apply` in reverse order (comment: `Apply` must not rely on the store's order). Rule
+  `Projects.Sort` (`Projects.feature`); no new step phrase, no rule wording change.
+  **Verification:** temporary removal of both `ThenBy` calls in `Apply` turns the two tie scenarios red; reverted,
+  `dotnet test tests/BookTranslator.Specs --filter "Description=Projects"` green, count not 0.
+  Done note: `StoreListReversed()` feeds both steps. Mutation (both `ThenBy` removed): the two tie scenarios failed,
+  55 passed; reverted: 57 passed. Full run 473 green.
+
+- [x] **23. T2: creation times are asserted as UTC.** `ThenCreatedAt` and `ThenFileHoldsCreationTime` also check
+  offset zero. Rule `Projects.CreatedAt` (`Projects.feature`).
+  **Verification:** build + tests green.
+  Done note: `ShouldBeUtc` checks the instant and `Offset == TimeSpan.Zero`; green (473), the stored value is UTC too.
+
+- [x] **24. T3: "made before this feature" asserts the removal of `createdAt`.** `GivenMadeBefore`:
+  `json.Remove("createdAt").Should().BeTrue()`, as for the hash. Rule `Projects.CreatedAt`.
+  **Verification:** build + tests green (the scenario "A project made before the content was recorded is
+  recognized" uses the step too).
+  Done note: `.Should().BeTrue()` added; green (473), including the scenario named above.
+
+- [x] **25. T4: done note on task 4.** Point to spec §5 "Step vocabulary" for the reasons of the new phrases. Docs only.
+  **Verification:** the note is there.
+  Done note: added to task 4.
