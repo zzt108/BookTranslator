@@ -16,7 +16,7 @@ public static class Json
     public static T? Read<T>(string path) where T : class
     {
         if (!File.Exists(path)) return null;
-        try { return JsonSerializer.Deserialize<T>(File.ReadAllText(path), Options); }
+        try { return JsonSerializer.Deserialize<T>(AtomicFile.ReadAllText(path), Options); }
         catch (JsonException) { return null; }
     }
 

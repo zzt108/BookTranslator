@@ -22,7 +22,7 @@ public static class QueueFile
     {
         if (!File.Exists(path)) return (new TranslationQueue(), null);
         Data? data;
-        try { data = JsonSerializer.Deserialize<Data>(File.ReadAllText(path), Json.Options); }
+        try { data = JsonSerializer.Deserialize<Data>(AtomicFile.ReadAllText(path), Json.Options); }
         catch (JsonException) { data = null; }
 
         if (data?.Entries is not { } entries || entries.Any(e => string.IsNullOrWhiteSpace(e?.Slug)))

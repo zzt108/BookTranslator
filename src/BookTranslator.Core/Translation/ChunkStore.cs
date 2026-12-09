@@ -15,7 +15,7 @@ public sealed class ChunkStore(string folder)
 {
     public bool Exists(ChunkId id) => File.Exists(PathOf(id));
 
-    public string Read(ChunkId id) => File.ReadAllText(PathOf(id));
+    public string Read(ChunkId id) => AtomicFile.ReadAllText(PathOf(id));
 
     public void Write(ChunkId id, string text) => AtomicFile.WriteAllText(PathOf(id), text);
 
