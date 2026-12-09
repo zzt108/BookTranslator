@@ -64,7 +64,8 @@ between two folders"):
   is not woken and the entry sits `Waiting` in memory until the next change.
 
 In progress: `.doc/26-12-09 Queue retry bug/` (Phase 1 agreed 26-12-09: Retry keeps the slot, and runs the same
-checks as Add at the button; the Save before Wake path needs no change).
+checks as Add at the button; the Save before Wake path needs no change). Implemented on `bug/queue-retry` (PR #14);
+manual check passed 2026-12-09.
 (Reported 26-12-09 during the Dashboard profile picker Phase 4 review.)
 
 ### A failed queue row does not show when it failed (2026-12-09)
@@ -76,11 +77,6 @@ Idea: keep the failure time in `QueueEntry` (and `queue.json`) and show it in th
 
 ## Waiting for a manual check
 
-- **Queue retry bug**, `.doc/26-12-09 Queue retry bug/` task 8, `review.md` F1 (rule `Queue.Failure`; branch
-  `bug/queue-retry`, PR #14): the refusal path of `JobService.Retry` has no automated test. Make a queued book fail
-  (e.g. delete its profile in Setup), press Retry: the ErrorBox shows "There is no profile …" and the row stays
-  `Failed` in its slot. Restore the profile, press Retry: the row turns `Waiting`/`Running` in its slot, not at the
-  end. Do it before PR #14 leaves draft, once the tray app is free.
 - **Atomic write access denied bug**, `.doc/26-12-09 Atomic write access denied bug/` task 6 (rules
   `Files.AtomicWrite`, `Files.SharedRead`; merged, PR #12): a full translation with the Run tab open until at least
   50 chunks are saved; the job does not fail on the manifest save and the log has no "Access to the path is denied".

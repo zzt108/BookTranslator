@@ -130,9 +130,21 @@ Scenario: A retried book waits again in its place
 no Reqnroll scenarios (the drift refusal itself is covered by `Run.SettingsDrift` in Core). Verified by build, code
 review, and a manual check:
 
-1. Make a queued book fail (e.g. delete its profile in Setup), then press Retry → the ErrorBox shows
-   "There is no profile …" and the row stays `Failed` in its slot.
-2. Restore the profile, press Retry → the row turns `Waiting` (or `Running`) in its slot, not at the end.
+The book must enter the queue with its profile (the Queue and Schedule buttons run `EnsureQueueable` too) and lose it
+before it starts; the run checks the profile again at its start (`RunAsync` → `Profile`) and fails. Use a queue with no
+other book: the start time belongs to the whole queue.
+
+1. On the Profiles page, **Clone** the built-in profile and pick the copy on the test book's Source tab. Note its id:
+   `Clone` adds `-copy`, or `-copy-2`, `-copy-3` … when that id is taken, so it is not always `…-copy`.
+2. On the book's Run tab, set a later time ("or at") and press **Schedule** → the book is `Waiting`, nothing starts.
+3. On the Profiles page, delete that profile (no backup needed: step 6 brings the same id back).
+4. On the Dashboard Queue panel, press **Start now** → the row turns `Failed` with "There is no profile <id>."
+5. Press **Retry** → the ErrorBox shows "There is no profile <id>." and the row stays `Failed` in its slot.
+6. **Clone** the built-in profile again (same id, as the id is free again), press **Retry** → the row turns `Waiting`
+   (then `Running`) in its slot, not at the end. **Remove** stops it if no real run is wanted; translated chunks are
+   kept.
+
+Passed 2026-12-09 (user).
 
 Build + full test run green; `Meta` scenarios green after regenerating `.doc/rules-overview.md`.
 

@@ -26,10 +26,12 @@ Spec: `spec.md`. Example Mapping: rule `Queue.Failure` (changed), feature file
   **Verification:** `.doc/rules-overview.md` shows the new `Queue.Failure` wording and scenarios; `Meta` scenarios green.
 - [x] 7. Full suite run.
   **Verification:** `dotnet test BookTranslator.slnx` all green.
-- [x] 8. Manual check (user), spec §5 steps 1–2: Retry with a deleted profile shows the error and the row stays
+- [x] 8. Manual check (user), spec §5 steps 1–6: Retry with a deleted profile shows the error and the row stays
   `Failed` in its slot; after restoring the profile, Retry turns the row `Waiting`/`Running` in its slot.
   **Verification:** the user confirms.
   **Skipped (2026-12-09):** a long project is running in the tray app. The user tries it if a defect shows up.
+  **Passed (2026-12-09):** done by the user. The first steps did not work (a book without a profile cannot be
+  queued; `Clone` gave `-copy-2`, not `-copy`); spec §5 now has the working steps (Schedule, delete, Start now).
 
 ## Follow-ups from `test-quality.md` (Phase 5)
 

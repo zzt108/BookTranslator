@@ -14,6 +14,8 @@ tray app, so `JobService.Retry`'s refusal path is verified by build and code rea
 
 > **Round 2 (after the Phase 5 follow-ups, todo tasks 9–12): still ready to commit.** See §6. F2 is resolved, F1 and
 > F3 stay open, one new low documentation finding (R1, fixed: spec §5 example 7 added, example 4 title updated, approved by the user).
+>
+> **Update 2026-12-09:** F1 resolved (manual check passed), F3 resolved (`.version/pr-14` committed in `bc65e36`). No open findings.
 
 Build and tests:
 
@@ -41,7 +43,7 @@ Build and tests:
 - [x] `.doc/rules-overview.md` regenerated: `Queue.Failure` 6 scenarios, new wording.
 - [x] §4 "Save before Wake": no change, as decided.
 - [x] No signature changes; callers (`JobService.Retry`, `TranslationQueue.Add`, `QueueSteps.WhenRetried`) untouched.
-- [ ] §5 manual check (todo task 8): skipped by the user, see F1.
+- [x] §5 manual check (todo task 8): passed 2026-12-09 with the corrected steps, see F1.
 - [x] Backlog: the issue entry points at the feature folder, the "failure time" idea (option B) is parked.
 
 ## 3. Findings
@@ -149,7 +151,7 @@ only `Queue.feature` and the generated overview changed.
 
 | ID | Severity | Finding | Recommendation |
 |---|---|---|---|
-| F1 | Medium | Unchanged from round 1: `JobService.Retry` refusal path has no automated test, manual check (task 8) skipped. | As in round 1: manual check when the tray app is free, or list it under "Waiting for a manual check" in `.doc/plans-issues.md` before the merge. |
+| F1 | Medium | **Resolved 2026-12-09:** manual check passed (spec §5 steps 1–6, corrected: Schedule, delete the profile, Start now). Was: `JobService.Retry` refusal path has no automated test, manual check (task 8) skipped. | As in round 1: manual check when the tray app is free, or list it under "Waiting for a manual check" in `.doc/plans-issues.md` before the merge. |
 | F2 | — | Resolved by task 10. | — |
 | F3 | Low | Unchanged: `.version/pr-14` is still untracked. | Include it in the implementation commit. |
 | R1 | Low | Spec §5 Example Mapping table lists examples 1–6, but `Queue.Failure` now has 8 scenarios: the paused-queue scenario (task 10) has no example row, and example 4 still names the old scenario title "Adding a failed book again retries it". The feature file is the rule catalog, so nothing is wrong in the tests; the spec is just behind. | Add example 7 (paused queue: "dune", "hobbit"; "dune" has failed; queue paused; "dune" retried → list unchanged, "dune" Waiting with (null), queue still paused) and update the title in example 4. **Fixed 2026-12-09** (user approved): example 7 added, example 4 notes the rename. |
