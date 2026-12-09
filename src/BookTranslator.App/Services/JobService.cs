@@ -147,7 +147,11 @@ public sealed class JobService : BackgroundService
 
     public void MoveDown(string slug) => Change(queue => queue.MoveDown(slug));
 
-    public void Retry(string slug) => Change(queue => queue.Retry(slug));
+    public void Retry(string slug)
+    {
+        EnsureQueueable(slug);
+        Change(queue => queue.Retry(slug));
+    }
 
     public void ResumeQueue() => Change(queue => queue.Resume());
 

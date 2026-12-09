@@ -109,9 +109,10 @@ Example Mapping: yes (the rule changes).
 | `Queue.Failure` | Changed | 1. "dune", "hobbit"; "dune" started and fails with "The engine did not start." → "dune" Failed with that message; next step starts "hobbit" (unchanged). | — | `Queue.feature` |
 | | | 2. "dune", "hobbit"; "dune" has failed; "dune" is retried → list "dune", "hobbit"; "dune" Waiting with (null); next step starts "dune" (replaces "A retried book goes to the end"). | — | |
 | | | 3. "dune", "hobbit", "emma"; "hobbit" has failed; "hobbit" is retried → list "dune", "hobbit", "emma"; "hobbit" Waiting with (null). | — | |
-| | | 4. "dune", "hobbit"; "dune" has failed; "dune" is added to the queue → add result Retried; list "dune", "hobbit"; "dune" Waiting with (null) (extends "Adding a failed book again retries it"). | — | |
-| | | 5. "dune", "hobbit"; "hobbit" is retried (it is Waiting) → list "dune", "hobbit"; "hobbit" Waiting with (null). | — | |
+| | | 4. "dune", "hobbit"; "dune" has failed; "dune" is added to the queue → add result Retried; list "dune", "hobbit"; "dune" Waiting with (null) (extends "Adding a failed book again retries it"; renamed "… retries it in its place", Phase 5, T3). | — | |
+| | | 5. "dune", "hobbit"; "dune" is retried (it is Waiting) → list "dune", "hobbit"; "dune" Waiting with (null). Plus: "dune" started (Running), retried → "dune" Running with (null). (Phase 5, T1: the first book, so a move to the end shows.) | — | |
 | | | 6. "dune"; "dune" has failed → next step idle; queue not paused (unchanged). | — | |
+| | | 7. "dune", "hobbit"; "dune" has failed; the queue is paused; "dune" is retried → list "dune", "hobbit"; "dune" Waiting with (null); the queue is still paused (Phase 5, T2). | — | |
 
 Draft Gherkin for example 2:
 

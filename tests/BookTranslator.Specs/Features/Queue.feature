@@ -40,7 +40,7 @@ Feature: Queue
       Then the next step is idle
 
   Rule: Queue.Failure
-    A book that fails stays in the list as failed with its message and is skipped; Retry, or adding it again, puts it back at the end as waiting.
+    A book that fails stays in the list as failed with its message and is skipped; Retry, or adding it again, makes it waiting again where it stands.
 
     Scenario: A failed book is skipped
       Given a queue with "dune", "hobbit"
@@ -49,20 +49,50 @@ Feature: Queue
       Then "dune" is Failed with "The engine did not start."
       And the next step starts "hobbit"
 
-    Scenario: A retried book goes to the end
+    Scenario: A retried book waits again in its place
       Given a queue with "dune", "hobbit"
       And "dune" has failed
       When "dune" is retried
-      Then the queue lists "hobbit", "dune"
-      And "hobbit" is Waiting with (null)
+      Then the queue lists "dune", "hobbit"
       And "dune" is Waiting with (null)
+      And the next step starts "dune"
 
-    Scenario: Adding a failed book again retries it
-      Given a queue with "dune"
+    Scenario: A retried book in the middle keeps its slot
+      Given a queue with "dune", "hobbit", "emma"
+      And "hobbit" has failed
+      When "hobbit" is retried
+      Then the queue lists "dune", "hobbit", "emma"
+      And "hobbit" is Waiting with (null)
+
+    Scenario: A retried book in a paused queue keeps its slot
+      Given a queue with "dune", "hobbit"
+      And "dune" has failed
+      And the queue is paused
+      When "dune" is retried
+      Then the queue lists "dune", "hobbit"
+      And "dune" is Waiting with (null)
+      And the queue is paused
+
+    Scenario: Adding a failed book again retries it in its place
+      Given a queue with "dune", "hobbit"
       And "dune" has failed
       When "dune" is added to the queue
       Then the add result is Retried
+      And the queue lists "dune", "hobbit"
       And "dune" is Waiting with (null)
+
+    Scenario: Retrying a waiting book changes nothing
+      Given a queue with "dune", "hobbit"
+      When "dune" is retried
+      Then the queue lists "dune", "hobbit"
+      And "dune" is Waiting with (null)
+
+    Scenario: Retrying a running book changes nothing
+      Given a queue with "dune", "hobbit"
+      And the queue has started "dune"
+      When "dune" is retried
+      Then the queue lists "dune", "hobbit"
+      And "dune" is Running with (null)
 
     Scenario: A queue of failed books has nothing to start
       Given a queue with "dune"

@@ -36,7 +36,7 @@ public sealed class TranslationQueue
     /// <summary>When the queue starts by itself; it belongs to the queue, not to a book.</summary>
     public DateTimeOffset? StartAt { get; private set; }
 
-    /// <summary>A failed book that is added again goes to the end as waiting.</summary>
+    /// <summary>A failed book that is added again is retried in its place.</summary>
     public QueueAddResult Add(string slug)
     {
         if (IndexOf(slug) is var index and >= 0)
@@ -77,8 +77,7 @@ public sealed class TranslationQueue
     {
         var index = IndexOf(slug);
         if (index < 0 || _entries[index].State != QueueEntryState.Failed) return;
-        _entries.RemoveAt(index);
-        _entries.Add(new QueueEntry(slug, QueueEntryState.Waiting));
+        _entries[index] = new QueueEntry(slug, QueueEntryState.Waiting);
     }
 
     /// <summary>The book stays where it is and is skipped.</summary>
