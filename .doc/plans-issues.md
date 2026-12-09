@@ -35,6 +35,38 @@ Languages, chunk size, PDF pages and profile are saved only by **Save**; a job s
 values. The translated title and the authors are saved on change since "Title and author".
 Open: warn on unsaved changes when a job is started.
 
+### Setup test button has a fixed target language (2026-12-09)
+
+**Actual:** Setup, section "3. Test": the button reads "Translate a test sentence into Hungarian" and always
+translates into Hungarian (`Setup.razor` calls `Engine.TestTranslationAsync("Hungarian", ...)`).
+**Expected:** the button reads "Translate a test sentence to" with a language selector beside it, and the test uses the
+selected language. Neighbour: the language selectors in `SourceTab.razor` (see the idea "Favorite languages"); the new
+selector should share the same language list.
+(Reported 26-12-09 during the Dashboard profile picker manual check. Not analysed further; no draft yet.)
+
+### Retry of a failed queue book seems to do nothing, and re-adding it moves it to the end (2026-12-09)
+
+**Actual:** after a full run failed with "Access to the path is denied" (before the atomic write fix, PR #12), the
+book's **Retry** button on the Dashboard Queue had no visible effect: the row stayed `Failed` with the red message.
+Removing the book and adding it again worked, but put it at the end of the queue.
+**Expected:** **Retry** restarts the book in its old place: the entry turns `Waiting` where it stands, no move.
+A failed entry already keeps its slot (`TranslationQueue.Failed`), so the old place is usually the first slot that is
+not failed; it is the very top only when no failed entries are above it and nothing was moved with ↑/↓. Adding a failed
+book again (`TranslationQueue.Add` → `Retry`) should behave the same.
+
+Analysis so far (code reading only; the failing run's log was not found in either log folder, see "App logs split
+between two folders"):
+- `TranslationQueue.Retry` and the `Queue.Failure` scenarios look right; the rule wording says "puts it back at the end
+  as waiting", so the position is a rule change (`Queue.Failure`, Example Mapping needed).
+- Likely cause of "nothing happens": Retry worked, the job started and failed again at once with the same
+  access denied error (the race fixed by PR #12), so the row looked unchanged. Not proven.
+- Weak spot found on the way: `JobService.Change()` saves `queue.json` before `Wake()`; if the save throws, the worker
+  is not woken and the entry sits `Waiting` in memory until the next change.
+
+Open: repro after PR #12 (make a book fail, e.g. with a deleted profile, then Retry); whether `Wake()` should run even
+when the save fails. Needs its own feature folder (Phase 1).
+(Reported 26-12-09 during the Dashboard profile picker Phase 4 review.)
+
 ## Waiting for a manual check
 
 - **Atomic write access denied bug**, `.doc/26-12-09 Atomic write access denied bug/` task 6 (rules
@@ -230,6 +262,14 @@ Open questions:
 - Calibre: which library, and what happens to an earlier version of the same book after a rebuild?
 - Calibre: behaviour while the Calibre GUI is open (to be checked).
 - FBReader: how a book gets into its library from outside (not yet investigated).
+
+### Favorite languages (2026-12-09)
+
+The user can mark favorite languages; they are listed at the top of every language selector (the project's From and To
+selectors in `SourceTab.razor`, the Setup test selector once it exists, see the issue "Setup test button has a fixed
+target language"). Needs its own feature folder (Phase 1). Open: where the favorites are stored (app settings, not per
+project), how they are edited (a Settings section or a star in the selector).
+(Reported 26-12-09 during the Dashboard profile picker manual check.)
 
 ## Done
 

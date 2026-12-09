@@ -3,24 +3,14 @@
 @inject EngineService Engine
 @inject JobService Jobs
 @inject MonitorService Monitor
-@inject IProfileStore Profiles
 
 <PageTitle>Dashboard</PageTitle>
 
-<p class="hint">To translate a book, open Projects. Jobs start the engine by themselves.</p>
+<p class="hint">To translate a book, open Projects. Each project picks its own model; jobs start the engine by themselves.</p>
 <h2>Engine</h2>
 <div class="card">
     <EngineStatusLine />
     <div class="row">
-        <label title="The model and its settings to load">Profile
-            <select @bind="_profileId">
-                @foreach (var profile in Profiles.All())
-                {
-                    <option value="@profile.Id">@profile.Name</option>
-                }
-            </select>
-        </label>
-        <button title="Loads the model into memory. Optional: a job does this itself." @onclick="() => Try(() => Engine.StartInBackground(_profileId))" disabled="@Jobs.IsRunning">Start</button>
         <button title="Unloads the model and frees video memory and RAM. Not possible while a job runs." @onclick="() => Try(Engine.StopAsync)" disabled="@(Jobs.IsRunning || !Engine.IsRunning)">Stop</button>
         @if (Engine.ServerPath is null)
         {
@@ -70,13 +60,11 @@
 }
 
 @code {
-    private string _profileId = BuiltInProfiles.QwenId;
     private IReadOnlyList<(TranslationProject Project, RunManifest Run)> _unfinished = [];
     private (string? Job, string Queued) _seen;
 
     protected override void OnInitialized()
     {
-        _profileId = Engine.Status.ProfileId ?? _profileId;
         _unfinished = Jobs.UnfinishedRuns();
         _seen = Seen();
         Watch(Engine.Changes);
