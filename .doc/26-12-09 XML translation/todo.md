@@ -204,3 +204,13 @@ character; the `StringTable.NumberedLines` description is unchanged (the user ha
 Task 30, checked in a try-out copy of the app (own mutex name, port and data folder; the user's app kept running):
 drift, Restore and Reset work. Found there: the restore note was never visible, because the reload after a restore
 cleared `Error`; `RunTab` now keeps it in its own field.
+
+## Review round 2 follow-ups (`review.md` R2-F*)
+
+Not planned: R2-F2, R2-F3 (Nits, accepted as is).
+
+- [x] 33. R2-F1: when the drift read of `RunTab.LoadAsync` fails, `_drift` becomes `[]`, so the tab shows the error
+  box and the Start / Schedule card instead of "Checking the settings…" for good.
+  **Verification:** build green, 0 warnings; full suite green (App only, no scenario).
+  **Done note:** `_drift ??= []` in the `finally` of `LoadAsync`. App built into a separate folder (the running app
+  holds `bin`): 0 errors, 0 warnings; 445 tests green. Not looked at in the running app.

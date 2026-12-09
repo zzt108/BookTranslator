@@ -118,7 +118,12 @@ else
                 StateHasChanged();
             }
         }
-        finally { _loading = false; }
+        finally
+        {
+            _loading = false;
+            // a failed read is shown by the error box; the tab must not keep saying it is still checking
+            _drift ??= [];
+        }
     }
 
     public override void Dispose()
