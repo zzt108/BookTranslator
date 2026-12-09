@@ -100,3 +100,26 @@ feature only: `dotnet test tests/BookTranslator.Specs --filter "Description=Queu
     the real model, ask the user first).
 - [x] 16. `.doc/plans-issues.md`: entry to *Done* (or *Waiting for a manual check*), one line with rules and branch.
   **Verification:** the backlog reads correctly.
+
+## Review follow-ups (review.md, 2026-12-09)
+
+- [x] 17. F1 scenarios first (red): rule `Queue.Restore` in `Queue.feature`, description updated to the wording the
+  user approved; new scenarios "A queue whose book stepped aside is loaded paused" (queue "dune", "hobbit", "dune"
+  started, then interrupted by a yield → saved and loaded → paused, both waiting) and "A queue paused by the user is
+  loaded paused" (F7: `Given the queue is paused` → paused). Existing steps only.
+  **Verification:** `dotnet test tests/BookTranslator.Specs --filter "Description=Queue"`: the step-aside scenario
+  fails, the paused one passes; count not 0.
+  **Done:** 29 run, 1 failed (`AQueueWhoseBookSteppedAsideIsLoadedPaused`: paused expected, found not paused); no
+  new step phrase.
+- [x] 18. F1 fix in `QueueFile.Load`: without a `Running` entry, a queue that is not paused and has no start time
+  still ahead is loaded paused (`TranslationQueue.Pause` keeps it unpaused when nothing waits). Doc comment of
+  `Load` updated.
+  **Verification:** `dotnet build BookTranslator.slnx` 0 warnings; `dotnet test BookTranslator.slnx` all green,
+  including the other `Queue.Restore` scenarios (start time ahead kept, failed stays failed).
+  **Done:** `Load` schedules only a start time still ahead of an unpaused queue, every other queue goes through
+  `Pause()`. Build 0 warnings; 330 of 331 passed, the one failure is the overview `Meta` check (task 19).
+- [x] 19. Regenerate `.doc/rules-overview.md` (`$env:UPDATE_RULES_OVERVIEW=1; try { dotnet test tests/BookTranslator.Specs } finally { Remove-Item Env:UPDATE_RULES_OVERVIEW }`);
+  review.md F1 marked fixed with a pointer to tasks 17–18; the `.version/pr-9` marker goes in with this commit.
+  **Verification:** `Meta` scenarios green; `git status` shows `.version/pr-9` among the changes.
+  **Done:** overview regenerated (one line, the `Queue.Restore` description); 331 of 331 passed; review.md F1 marked
+  fixed.

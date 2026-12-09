@@ -14,6 +14,8 @@ public static class QueueFile
 
     /// <summary>
     /// A book that was running waits at the head of a paused queue; a start time that passed pauses the queue.
+    /// A queue that waits with neither a pause nor a start time ahead was running too (its book had stepped aside
+    /// for a trial or a retranslation), so it is loaded paused.
     /// An unreadable file is kept under another name and <c>Note</c> says so.
     /// </summary>
     public static (TranslationQueue Queue, string? Note) Load(string path, DateTimeOffset now)
@@ -33,8 +35,8 @@ public static class QueueFile
         var queue = new TranslationQueue(entries);
         var running = queue.Entries.FirstOrDefault(e => e.State == QueueEntryState.Running);
         if (running is not null) queue.Interrupted(running.Slug, pause: true);
-        else if (data.Paused || data.StartAt <= now) queue.Pause();
-        else if (data.StartAt is { } at) queue.Schedule(at);
+        else if (data.StartAt is { } at && at > now && !data.Paused) queue.Schedule(at);
+        else queue.Pause(); // keeps the queue unpaused when nothing waits
         return (queue, null);
     }
 }

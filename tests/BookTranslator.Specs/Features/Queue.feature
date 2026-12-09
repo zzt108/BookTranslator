@@ -133,7 +133,7 @@ Feature: Queue
       And the next step waits until "2026-12-07 23:00"
 
   Rule: Queue.Restore
-    A saved queue is loaded paused if a book was running, keeps a start time that is still ahead, pauses when its start time passed while the app was off, and keeps failed books failed.
+    A saved queue is loaded paused if it was running, even when its book had stepped aside for a trial or a retranslation, or if the user paused it; it keeps a start time that is still ahead, pauses when its start time passed while the app was off, and keeps failed books failed.
 
     Scenario: A queue that was running is loaded paused
       Given a queue with "dune", "hobbit"
@@ -143,6 +143,22 @@ Feature: Queue
       And "dune" is Waiting with (null)
       And "hobbit" is Waiting with (null)
       And the queue is paused
+
+    Scenario: A queue whose book stepped aside is loaded paused
+      Given a queue with "dune", "hobbit"
+      And the queue has started "dune"
+      When "dune" is interrupted by a yield
+      And the queue is saved and loaded
+      Then the queue lists "dune", "hobbit"
+      And "dune" is Waiting with (null)
+      And "hobbit" is Waiting with (null)
+      And the queue is paused
+
+    Scenario: A queue paused by the user is loaded paused
+      Given a queue with "dune"
+      And the queue is paused
+      When the queue is saved and loaded
+      Then the queue is paused
 
     Scenario: A start time still ahead is kept
       Given a queue with "dune"

@@ -73,6 +73,9 @@ Still open: the tray exit confirmation while a start time waits, and the yield w
 
 ### F1 — Medium: a yielded queue is restored not paused
 
+**Fixed 2026-12-09** (todo tasks 17–18): `QueueFile.Load` pauses every queue without a start time ahead; new
+`Queue.Restore` scenarios for the step-aside and the user-paused cases; rule wording approved 2026-12-09.
+
 Spec §1 and §4: "A queue interrupted while running is restored paused". `QueueFile.Load` implements that by looking
 for a `Running` entry. But while a trial or a retranslation runs, the full run it pushed aside is no longer
 `Running`: `Settle` has already turned it into `Interrupted(slug, pause: false)`, i.e. `Waiting` at the head of a
