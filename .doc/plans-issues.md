@@ -38,8 +38,9 @@ Open: warn on unsaved changes when a job is started.
 ## Waiting for a manual check
 
 - **XML translation**, `.doc/26-12-09 XML translation/` task 21 (rules `StringTable.*`; branch
-  `feature/xml-translation`): upload the English and German RDR2 files, trial of 3 chunks with the real model, review
-  the Hungarian text and warnings, output name and byte compare of an untranslated rebuild.
+  `feature/xml-translation`, PR #11): done 2026-12-09: upload of both RDR2 files, trial with the real model, the
+  Hungarian text (German source much better). Left: the warnings on the Review tab, the output name
+  (`hu - <source name>.xml`) and a byte compare of an untranslated rebuild with the source in the app.
 - **Version display**, `.doc/26-12-09 Version display/` task 9 (rules `Version.Number`, `Tray.*`; branch
   `feature/version-display`): `nav` and tray tooltip, the exe's file properties, a build without `.git`, the Visual
   Studio rebuild after a new marker.

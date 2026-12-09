@@ -16,8 +16,8 @@ against round 1's findings below and `test-quality.md`; the branch as a whole ag
 - Every accepted round-1 finding is closed (table below). No High or Medium findings; one Low, two Nits, all new
   and all in the follow-up code.
 
-**Verdict: ready to merge.** Open before merge: the rest of task 21 (warnings, output name, byte compare in the app),
-or the user accepts it as is. R2-F1 (fixed, task 33) and the T1 rule wording (approved, task 34) are done.
+**Verdict: ready to merge.** The rest of task 21 (warnings, output name, byte compare in the app) is parked by the
+user in `.doc/plans-issues.md` "Waiting for a manual check". R2-F1 (fixed, task 33) and the T1 rule wording (approved, task 34) are done.
 
 ### R2.2 Round-1 findings
 

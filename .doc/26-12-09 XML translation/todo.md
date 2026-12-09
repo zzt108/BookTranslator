@@ -144,7 +144,8 @@ warning, `hu - GermanMini Translation.xml`; Source, Review and Output of a book 
   cannot be done at once.
   **Verification:** the user's verdict recorded here.
   **Verdict (user, 2026-12-09):** the translation from the German source is much better; the English source is full of
-  slang that Qwen cannot handle. Not reported yet: warnings, output name, byte compare in the app.
+  slang that Qwen cannot handle. Not reported yet: warnings, output name, byte compare in the app. Parked by the user
+  (2026-12-09) in `.doc/plans-issues.md` "Waiting for a manual check"; does not block the merge.
 
 - [x] 22. (user request, 2026-12-09, from task 21) `GlossaryTab.razor`: the description says a line may also be a
   plain sentence about the text (setting, style, slang), with the frontier-slang example that worked in the user's
