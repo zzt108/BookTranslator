@@ -1,0 +1,61 @@
+# Todo — A translation job dies with "Access to the path is denied" while saving run.json
+
+Spec: `spec.md` (this folder; spec review `spec-review.md`, all findings applied). Branch:
+`bug/atomic-write-access-denied` (from `main`). Rules: `Files.AtomicWrite`, `Files.SharedRead` (both new) in
+`tests/BookTranslator.Specs/Features/Files.feature`; steps in `tests/BookTranslator.Specs/Steps/FileSteps.cs`.
+Production change in `src/BookTranslator.Core/AtomicFile.cs` and five read call sites.
+
+- [ ] **1. Feature file, steps and the guard for today's write.** Create `Files.feature` with both `Rule:` blocks and
+  their approved descriptions (spec §5), and `FileSteps.cs` (uses the scenario's `TempFolder`; an `[AfterScenario]`
+  hook disposes any held stream). Steps: `Given the file {} holds {}`, `When {} is written to the file {}`,
+  `Then no half-written file is left`; reuse `Then the file {} holds {}` (`QueueSteps.cs:111`), do not redefine it.
+  Scenario: "A file that does not exist is written" (example 1). It passes on today's code.
+  Add the `.version/pr-<N>` marker created in Phase 2 to this task's commit.
+  Rule: `Files.AtomicWrite` (example 1) · Feature: `Files.feature`.
+  **Verification:** `dotnet test tests/BookTranslator.Specs --filter "Description=Files"` green, count not 0; `Meta`
+  scenarios green (a `Rule:` with a scenario, ID format); `git diff --stat src` empty.
+
+- [ ] **2. The write waits out a short lock and fails cleanly on a long one.** First the scenarios, then the fix.
+  New steps: `Given the file {} is open in another program with the share {}` and its `… for {int} ms` form (a
+  `FileStream` with the named `FileShare`; the timed form starts `Task.Delay` then `Dispose`),
+  `Then the write fails with a lock error` (the `When` step catches the exception; asserts `IOException` or
+  `UnauthorizedAccessException`, not the message). Scenarios: "A short lock is waited out" (example 2) and "A lock
+  that outlasts the wait fails the write and keeps the old content" (example 3: lock error, holds "old", no
+  half-written file left). Run them: example 2 red on today's code (output shown); example 3 red on the
+  half-written-file check.
+  Then in `AtomicFile.WriteAllText`: `File.Move(temp, path, overwrite: true)` in up to 5 attempts with
+  `Thread.Sleep` 50, 100, 200, 400 ms; retry `UnauthorizedAccessException` and `IOException` except
+  `DirectoryNotFoundException`, `DriveNotFoundException`, `PathTooLongException`, only while the temp exists; when the
+  swap gives up, delete the temp (best effort) and `throw;`. Class summary states the read/write contract (spec §3).
+  Rule: `Files.AtomicWrite` (examples 2, 3) · Feature: `Files.feature`.
+  **Verification:** both scenarios red before the fix, green after; `--filter "Description=Files"` green, count not
+  0; example 3 takes under ~1.5 s.
+
+- [ ] **3. The app's own read never holds up a write.** New `AtomicFile.OpenRead` (`FileShare.ReadWrite |
+  FileShare.Delete`) and `AtomicFile.ReadAllText` (on `OpenRead`, `StreamReader` with UTF-8 and BOM detection).
+  New steps: `Given the app is reading the file {}` and its `… for {int} ms` form (a stream from
+  `AtomicFile.OpenRead`), `Given the file {} holds {} after a UTF-8 BOM`, `When the file {} is read`,
+  `Then another program can write and rename the file {}` (opens with `FileAccess.Write` and
+  `FileShare.ReadWrite | FileShare.Delete`, then `File.Move` to another name), `Then the text read is {}`.
+  Scenarios: "The app's read lets another program write and rename the file" (example 1), "A write waits for the
+  app's read to end" (example 2), "A file with a BOM reads without it" (example 3).
+  Rule: `Files.SharedRead` (examples 1–3) · Feature: `Files.feature`.
+  **Verification:** example 1 red when `OpenRead` is temporarily given `FileShare.Read` (checked once, then
+  reverted; noted in the done note); `--filter "Description=Files"` green, count not 0.
+
+- [ ] **4. Every reader of an atomic-written file uses the shared read.** Replace `File.ReadAllText(path)` with
+  `AtomicFile.ReadAllText(path)` in `Json.Read`, `QueueFile.Load`, `ChunkStore.Read`, `RunPlan.ReadGlossary`
+  (`TranslationRun.cs`), `ProjectService.ReadGlossary`. `File.Exists` checks and error handling stay. No new
+  scenario: the behaviour is the rules' and the existing scenarios cover these readers.
+  **Verification:** `grep -rn "File.ReadAllText" src` lists none of the five sites; `dotnet build BookTranslator.slnx`
+  without new warnings; `dotnet test BookTranslator.slnx` green.
+
+- [ ] **5. Rules overview and full suite.** Regenerate with
+  `$env:UPDATE_RULES_OVERVIEW=1; try { dotnet test tests/BookTranslator.Specs } finally { Remove-Item Env:UPDATE_RULES_OVERVIEW }`.
+  **Verification:** `.doc/rules-overview.md` lists `Files.AtomicWrite` and `Files.SharedRead`; `dotnet test
+  BookTranslator.slnx` green including `Meta`.
+
+- [ ] **6. Manual check (the user runs it).** Start the app, run a full translation with the Run tab open until at
+  least 50 chunks are saved; the job does not fail on the manifest save. Once more in a OneDrive-synced projects root
+  if one is available. Record the result here.
+  **Verification:** the user confirms; no "Access to the path is denied" in the log.
