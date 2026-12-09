@@ -56,7 +56,7 @@
                             <button title="Takes the book out of the queue; a running one is stopped first. Translated chunks are kept." @onclick="() => Try(() => Jobs.RemoveFromQueue(entry.Slug))">Remove</button>
                             @if (entry.State == QueueEntryState.Failed)
                             {
-                                <button title="Puts the book back at the end of the queue" @onclick="() => Try(() => Jobs.Retry(entry.Slug))">Retry</button>
+                                <button title="Makes the book wait again in its place" @onclick="() => Try(() => Jobs.Retry(entry.Slug))">Retry</button>
                             }
                         </td>
                     </tr>

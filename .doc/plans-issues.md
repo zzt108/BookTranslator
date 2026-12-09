@@ -63,9 +63,17 @@ between two folders"):
 - Weak spot found on the way: `JobService.Change()` saves `queue.json` before `Wake()`; if the save throws, the worker
   is not woken and the entry sits `Waiting` in memory until the next change.
 
-Open: repro after PR #12 (make a book fail, e.g. with a deleted profile, then Retry); whether `Wake()` should run even
-when the save fails. Needs its own feature folder (Phase 1).
+In progress: `.doc/26-12-09 Queue retry bug/` (Phase 1 agreed 26-12-09: Retry keeps the slot, and runs the same
+checks as Add at the button; the Save before Wake path needs no change). Implemented on `bug/queue-retry` (PR #14);
+manual check passed 2026-12-09.
 (Reported 26-12-09 during the Dashboard profile picker Phase 4 review.)
+
+### A failed queue row does not show when it failed (2026-12-09)
+
+Parked from `.doc/26-12-09 Queue retry bug/` (option B). A book whose Retry fails again at once, for a cause the
+button cannot check beforehand (e.g. the engine fails to start), looks exactly as before: same state, same message.
+Idea: keep the failure time in `QueueEntry` (and `queue.json`) and show it in the row ("Failed 14:32: ..."). Costs a
+`queue.json` format change and the old-file load path.
 
 ## Waiting for a manual check
 
