@@ -2,7 +2,7 @@
 
 Generated from the feature files. Do not edit by hand: run the tests with UPDATE_RULES_OVERVIEW=1 to regenerate.
 
-✅ 53 · ◐ 1 · ❌ 0 · ⛔ 0 · 🐞 0
+✅ 54 · ◐ 1 · ❌ 0 · ⛔ 0 · 🐞 0
 
 ## Chunking
 
@@ -115,5 +115,11 @@ Generated from the feature files. Do not edit by hand: run the tests with UPDATE
 
 | ID | Rule | Status | Scenarios | Cases | Gaps | Feature |
 |---|---|---|---|---|---|---|
-| Tray.StatusTooltip | The tray tooltip names the app, then the running job's state; without a job, the engine's state, the queue's state and the last job's outcome. | ✅ | 11 | 29 |  | Tray.feature |
-| Tray.TooltipLength | The tray tooltip never exceeds 127 characters; only the book title is shortened. | ✅ | 3 | 5 |  | Tray.feature |
+| Tray.StatusTooltip | The tray tooltip names the app, with its short version when there is one, then the running job's state; without a job, the engine's state, the queue's state and the last job's outcome. | ✅ | 13 | 33 |  | Tray.feature |
+| Tray.TooltipLength | The tray tooltip never exceeds 127 characters; only the book title is shortened. | ✅ | 4 | 8 |  | Tray.feature |
+
+## Version
+
+| ID | Rule | Status | Scenarios | Cases | Gaps | Feature |
+|---|---|---|---|---|---|---|
+| Version.Number | The version reads "v<major>.<feature> · <date> UTC" in every culture, the short version "v<major>.<feature>". The feature number is the highest N among the .version/pr-<N> files (0 when there is none; other names are ignored); the date is the last commit's in UTC as yyyy-MM-dd HH:mm, seconds cut (the build time when git gives no usable commit date). A blank commit sha counts as none. The file version is <major>.<feature>.<yy*1000+day of year>.<HH*100+mm>. | ✅ | 7 | 23 |  | Version.feature |

@@ -5,4 +5,71 @@
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <LangVersion>latest</LangVersion>
   </PropertyGroup>
+
+  <!-- Version: v<MajorVersion>.<feature> · <commit date> UTC. The feature number is the highest .version/pr-<N>.
+       The rules live in VersionRules.cs, which is both a Core source file and the source of the task below. -->
+  <PropertyGroup>
+    <MajorVersion>1</MajorVersion>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Visual Studio rebuilds after a new marker. -->
+    <UpToDateCheckInput Include="$(MSBuildThisFileDirectory).version\pr-*" />
+  </ItemGroup>
+
+  <UsingTask TaskName="BookTranslatorVersionTask" TaskFactory="RoslynCodeTaskFactory"
+             AssemblyFile="$(MSBuildToolsPath)\Microsoft.Build.Tasks.Core.dll">
+    <Task>
+      <Code Type="Class" Language="cs" Source="$(MSBuildThisFileDirectory)src\BookTranslator.Core\Versioning\VersionRules.cs" />
+    </Task>
+  </UsingTask>
+
+  <Target Name="BookTranslatorVersion" BeforeTargets="GetAssemblyVersion"
+          Condition="'$(MSBuildProjectName)' == 'BookTranslator.App'">
+    <ItemGroup>
+      <_VersionMarker Include="$(MSBuildThisFileDirectory).version\pr-*" />
+    </ItemGroup>
+
+    <!-- Without git (a zip copy, not on PATH) the build still succeeds: build time, no sha.
+         stderr is dropped: ConsoleOutput would collect a git warning into the value. -->
+    <Exec Command="git log -1 --format=%25%25cI 2>nul" WorkingDirectory="$(MSBuildThisFileDirectory)"
+          ConsoleToMSBuild="true" IgnoreExitCode="true" IgnoreStandardErrorWarningFormat="true"
+          StandardOutputImportance="low" StandardErrorImportance="low">
+      <Output TaskParameter="ConsoleOutput" PropertyName="_CommitDate" />
+      <Output TaskParameter="ExitCode" PropertyName="_CommitDateExitCode" />
+    </Exec>
+    <Exec Command="git rev-parse --short HEAD 2>nul" WorkingDirectory="$(MSBuildThisFileDirectory)"
+          ConsoleToMSBuild="true" IgnoreExitCode="true" IgnoreStandardErrorWarningFormat="true"
+          StandardOutputImportance="low" StandardErrorImportance="low">
+      <Output TaskParameter="ConsoleOutput" PropertyName="_CommitSha" />
+      <Output TaskParameter="ExitCode" PropertyName="_CommitShaExitCode" />
+    </Exec>
+    <PropertyGroup>
+      <_CommitDate Condition="'$(_CommitDateExitCode)' != '0'"></_CommitDate>
+      <_CommitSha Condition="'$(_CommitShaExitCode)' != '0'"></_CommitSha>
+    </PropertyGroup>
+
+    <BookTranslatorVersionTask MajorVersion="$(MajorVersion)"
+                               Markers="@(_VersionMarker->'%(Filename)%(Extension)')"
+                               CommitDate="$(_CommitDate)">
+      <Output TaskParameter="Version" PropertyName="Version" />
+      <Output TaskParameter="FileVersion" PropertyName="FileVersion" />
+      <Output TaskParameter="InformationalVersion" PropertyName="InformationalVersion" />
+      <Output TaskParameter="BuildDate" PropertyName="_BuildDate" />
+    </BookTranslatorVersionTask>
+
+    <PropertyGroup>
+      <!-- Otherwise the SDK derives it from Version. -->
+      <AssemblyVersion>1.0.0.0</AssemblyVersion>
+    </PropertyGroup>
+    <ItemGroup>
+      <AssemblyMetadata Include="MajorVersion" Value="$(MajorVersion)" />
+      <AssemblyMetadata Include="VersionMarkers" Value="@(_VersionMarker->'%(Filename)%(Extension)')" />
+      <AssemblyMetadata Include="CommitDate" Value="$(_CommitDate)" Condition="'$(_CommitDate)' != ''" />
+      <AssemblyMetadata Include="BuildDate" Value="$(_BuildDate)" Condition="'$(_BuildDate)' != ''" />
+      <AssemblyMetadata Include="CommitSha" Value="$(_CommitSha)" Condition="'$(_CommitSha)' != ''" />
+    </ItemGroup>
+  </Target>
+
 </Project>

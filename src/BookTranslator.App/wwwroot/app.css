@@ -3,6 +3,7 @@ body { font-family: "Segoe UI", system-ui, sans-serif; margin: 0; }
 nav { display: flex; gap: 1.2rem; padding: .7rem 1.5rem; border-bottom: 1px solid #8886; }
 nav a { text-decoration: none; }
 nav a.active { font-weight: 600; text-decoration: underline; }
+nav .version { margin-left: auto; font-size: .8rem; opacity: .6; align-self: center; }
 main { padding: 1rem 1.5rem; max-width: 90rem; }
 .card { border: 1px solid #8886; border-radius: 6px; padding: .8rem 1rem; margin: 0 0 1rem; }
 .error { color: #d33; }

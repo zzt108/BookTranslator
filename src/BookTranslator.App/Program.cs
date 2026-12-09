@@ -8,6 +8,7 @@ using BookTranslator.Core.Monitoring;
 using BookTranslator.Core.Platform;
 using BookTranslator.Core.Projects;
 using BookTranslator.Core.Translation;
+using BookTranslator.Core.Versioning;
 using Microsoft.AspNetCore.Components.Server.Circuits;
 
 var paths = new AppPaths();
@@ -40,6 +41,9 @@ builder.Logging.AddFilter("Microsoft.AspNetCore", LogLevel.Warning);
 var services = builder.Services;
 services.AddRazorComponents().AddInteractiveServerComponents();
 services.AddHttpClient(LlmClient.HttpClientName);
+
+var version = AppVersion.FromAssembly(typeof(App).Assembly);
+if (version is not null) services.AddSingleton(version);
 
 services.AddSingleton(TimeProvider.System);
 services.AddSingleton(paths);
@@ -118,7 +122,7 @@ catch (IOException ex)
 var jobs = app.Services.GetRequiredService<JobService>();
 var engine = app.Services.GetRequiredService<ILlamaServerHost>();
 using (var tooltip = new TrayTooltip(jobs, app.Services.GetRequiredService<EngineService>(),
-           app.Services.GetRequiredService<TimeProvider>()))
+           app.Services.GetRequiredService<TimeProvider>(), version?.ShortText))
 using (new TrayIcon(settings.Url, tooltip, () => jobs.ExitQuestion, async () =>
        {
            await jobs.CancelAndWaitAsync();
