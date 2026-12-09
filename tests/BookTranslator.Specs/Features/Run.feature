@@ -55,6 +55,25 @@ Feature: Run
       And the previous settings are restored
       Then the restore reports "No profile uses model.gguf with temperature 0.3 any more."
 
+    Scenario: A book's run from before the source layout has no drift
+      Given a run was started with these settings
+      And the run file was written before the source layout was recorded
+      When the settings are compared
+      Then the changed settings are (none)
+
+    Scenario: A changed batch plan of a string table is refused until reset
+      Given a string table project with the texts "Alpha"
+      And a run was started with these settings
+      And a string table project with the texts "Beta"
+      When the settings are compared
+      Then the changed settings are "SourceLayout"
+      And rebuilding the output is refused with "reset the run"
+      When the book is translated
+      Then the run is refused because "SourceLayout" changed
+      And the model was asked 0 times
+      When the run is reset at "2026-12-09T10:00:00"
+      Then rebuilding the output is not refused
+
     Scenario: A reset moves the chunks to the archive
       Given a run was started with these settings
       And a chunk file "0001_0001.txt" exists

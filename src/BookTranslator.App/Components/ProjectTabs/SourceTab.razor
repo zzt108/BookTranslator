@@ -10,18 +10,21 @@
     <div class="row">
         <label title="Name of the project in this app. The EPUB and the output file names use the translated title below, or the title stored in the source book when there is none.">Title <input class="wide" @bind="_title" /></label>
     </div>
+    @if (!IsStringTable)
+    {
+        <div class="row">
+            <label title="Used for the output file name and the EPUB title. Saved when you leave the field or press Enter. Filled in by the next trial or full run when empty. Changing a language clears it.">Translated title <input class="wide" @bind="_translatedTitle" @bind:after="SaveTitleAsync" disabled="@Jobs.IsBusyWith(Project.Slug)" readonly="@_savingMetadata" placeholder="Proposed by the next trial or full run" /></label>
+            @if (LanguagesUnsaved)
+            {
+                <span class="warning">The languages are not saved yet: Save saves the title.</span>
+            }
+        </div>
+        <div class="row">
+            <label title="Several authors are separated by &amp;, as in Calibre. An empty field means the source's authors, without placeholders such as Unknown Author.">Authors <input class="wide" @bind="_authors" @bind:after="SaveAuthorsAsync" disabled="@Jobs.IsBusyWith(Project.Slug)" readonly="@_savingMetadata" placeholder="@AuthorsPlaceholder" /></label>
+        </div>
+    }
     <div class="row">
-        <label title="Used for the output file name and the EPUB title. Saved when you leave the field or press Enter. Filled in by the next trial or full run when empty. Changing a language clears it.">Translated title <input class="wide" @bind="_translatedTitle" @bind:after="SaveTitleAsync" disabled="@Jobs.IsBusyWith(Project.Slug)" readonly="@_savingMetadata" placeholder="Proposed by the next trial or full run" /></label>
-        @if (LanguagesUnsaved)
-        {
-            <span class="warning">The languages are not saved yet: Save saves the title.</span>
-        }
-    </div>
-    <div class="row">
-        <label title="Several authors are separated by &amp;, as in Calibre. An empty field means the source's authors, without placeholders such as Unknown Author.">Authors <input class="wide" @bind="_authors" @bind:after="SaveAuthorsAsync" disabled="@Jobs.IsBusyWith(Project.Slug)" readonly="@_savingMetadata" placeholder="@AuthorsPlaceholder" /></label>
-    </div>
-    <div class="row">
-        <label title="Language of the book">From
+        <label title="Language of the source">From
             <select @bind="_from" @bind:after="LanguagesChanged">
                 @foreach (var name in LanguageCodes.Names)
                 {
@@ -38,7 +41,10 @@
             </select>
         </label>
         <label title="How much text goes to the model at once. Changing it during a run requires a reset.">Words per chunk <input type="number" min="50" @bind="_chunkWords" /></label>
-        <label title="PDF only: how many pages make one chapter">PDF pages per chapter <input type="number" min="1" @bind="_pdfPages" /></label>
+        @if (!IsStringTable)
+        {
+            <label title="PDF only: how many pages make one chapter">PDF pages per chapter <input type="number" min="1" @bind="_pdfPages" /></label>
+        }
         <label title="The model used by the run on the Run tab and by Translate again">Profile
             <select @bind="_profileId">
                 @foreach (var profile in Profiles.All())
@@ -70,7 +76,21 @@ else if (_output is not null)
 
 @if (_busy)
 {
-    <p>Reading the book…</p>
+    <p>Reading the source…</p>
+}
+else if (_info is { Kind: SourceKind.StringTable })
+{
+    <p>
+        <strong>@_info.Title</strong> (@_info.FormatName): @_info.Strings.ToString("N0") strings,
+        @_info.DistinctTexts.ToString("N0") distinct texts, @_info.CopiedUnchanged.ToString("N0") copied unchanged (no letters),
+        @_info.Words.ToString("N0") words, @_info.Chunks chunks
+        @if (_info.Oversized > 0)
+        {
+            <span class="warning">, @_info.Oversized oversized (a string longer than the chunk size)</span>
+        }
+    </p>
+    <p>The first strings of the table:</p>
+    <pre class="log">@_info.Preview</pre>
 }
 else if (_info is not null)
 {
@@ -105,6 +125,8 @@ else if (_info is not null)
     private string _profileId = "";
     private SourceInfo? _info;
     private bool _busy;
+
+    private bool IsStringTable => TranslationSources.IsStringTable(Project.SourceFile);
 
     protected override async Task OnInitializedAsync()
     {

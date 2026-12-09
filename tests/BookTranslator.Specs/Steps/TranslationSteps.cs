@@ -40,7 +40,7 @@ public sealed class TranslationSteps
         var body = $$$"""{"choices":[{"finish_reason":"{{{_finishReason}}}","message":{"content":"Half a"}}]}""";
         var client = new LlmClient(new StubFactory(body), () => new Uri("http://127.0.0.1:8080/"));
         try { await client.ChatAsync([], new RequestSettings(0.3, false, PromptStrategyKind.ChatTranslator), CancellationToken.None); }
-        catch (InvalidDataException ex) { _error = ex; }
+        catch (ResponseCutOffException ex) { _error = ex; }
     }
 
     [Then("the response is rejected as cut off")]

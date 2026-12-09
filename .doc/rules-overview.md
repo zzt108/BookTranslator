@@ -2,7 +2,7 @@
 
 Generated from the feature files. Do not edit by hand: run the tests with UPDATE_RULES_OVERVIEW=1 to regenerate.
 
-✅ 54 · ◐ 1 · ❌ 0 · ⛔ 0 · 🐞 0
+✅ 73 · ◐ 1 · ❌ 0 · ⛔ 0 · 🐞 0
 
 ## Chunking
 
@@ -65,7 +65,7 @@ Generated from the feature files. Do not edit by hand: run the tests with UPDATE
 |---|---|---|---|---|---|---|
 | Projects.Slug | A project is named after its file: lower case, accents removed, other characters become hyphens, and a number is added when the name is taken. | ✅ | 1 | 6 |  | Projects.feature |
 | Projects.Duplicate | A book is identified by its content, not its name: an upload whose content matches the book of one or more projects is reported as already in those projects and creates no project, unless the user asks for another one. Projects made before the content was recorded are recognized too. | ✅ | 5 | 5 |  | Projects.feature |
-| Projects.Storage | A project lives in a folder named after its slug and keeps the uploaded book under a safe file name: no folder part, no invalid characters, only `.epub` or `.pdf`. A project loaded from a folder takes that folder's name. An upload is received into a temporary place first and becomes a project only when it is moved into its folder; an upload that is refused, discarded or left over from an earlier run leaves nothing behind. | ✅ | 6 | 7 |  | Projects.feature |
+| Projects.Storage | A project lives in a folder named after its slug and keeps the uploaded book under a safe file name: no folder part, no invalid characters, only `.epub`, `.pdf` or an `.xml` string table, which is checked when it is received. A project loaded from a folder takes that folder's name. An upload is received into a temporary place first and becomes a project only when it is moved into its folder; an upload that is refused, discarded or left over from an earlier run leaves nothing behind. | ✅ | 8 | 9 |  | Projects.feature |
 | Projects.Delete | Deleting a project moves its whole folder to the Recycle Bin under its own name, and the project is gone from the list; a project with a file in use, one that does not exist, or one whose folder from an earlier failed delete is in the way, is refused and nothing is moved. | ✅ | 5 | 6 |  | Projects.feature |
 | Projects.AuthorList | The authors field separates authors with "&", as Calibre does: the parts are trimmed and blank ones dropped; a field with no author left means the authors of the source. | ✅ | 3 | 7 |  | Projects.feature |
 | Projects.Metadata | Saving the translated title or the authors changes only that field of the saved project; a blank title and an empty author list are stored as none. | ✅ | 5 | 6 |  | Projects.feature |
@@ -94,10 +94,34 @@ Generated from the feature files. Do not edit by hand: run the tests with UPDATE
 
 | ID | Rule | Status | Scenarios | Cases | Gaps | Feature |
 |---|---|---|---|---|---|---|
-| Run.SettingsDrift | A run is not resumed with settings that would change the translation without telling the user; resetting a run moves its chunks to the archive. | ✅ | 9 | 9 |  | Run.feature |
+| Run.SettingsDrift | A run is not resumed with settings that would change the translation without telling the user; resetting a run moves its chunks to the archive. | ✅ | 11 | 11 |  | Run.feature |
 | Run.Resume | A run translates only the chunks that are not there yet; half-written files are removed; the output is written even when nothing was left to translate. | ✅ | 3 | 3 |  | Run.feature |
 | Run.TrialLimit | A trial translates the first chunks of the book into a folder of its own, per profile. | ✅ | 5 | 5 |  | Run.feature |
 | Run.ScheduledStart | A run set for a time of day starts at the next occurrence of that time; the current minute starts now. | ✅ | 1 | 4 |  | Run.feature |
+
+## StringTable
+
+| ID | Rule | Status | Scenarios | Cases | Gaps | Feature |
+|---|---|---|---|---|---|---|
+| StringTable.UnknownFormat | An `.xml` is accepted only when a known string table format recognizes its root element; otherwise it is refused at upload with the root it has. | ✅ | 2 | 3 |  | StringTable.feature |
+| StringTable.Rdr2Structure | An RDR2 string table is a `<StringTable>` root holding only `<String>` elements, each with a unique `id` as its only attribute and text without a line break as its only content. Anything else is refused at upload with the reason. | ✅ | 2 | 7 |  | StringTable.feature |
+| StringTable.Rdr2RoundTrip | An RDR2 string table in the layout of the game files, read and written back without a translation, is byte-for-byte the source: declaration, indentation, line ends, final newline or none, escaping and order. | ✅ | 2 | 4 |  | StringTable.feature |
+| StringTable.Rdr2Tokens | In an RDR2 string table, the dialogue mark `~z~`, the subtitle timings `~sl…~` and the numbered placeholders are structural tokens; every other `~…~` is a formatting token. | ✅ | 1 | 9 |  | StringTable.feature |
+| StringTable.StructuralTokens | A translation keeps the source's structural tokens, as its format defines them, in any order; one that loses or adds such a token fails. | ✅ | 1 | 4 |  | StringTable.feature |
+| StringTable.FormatTokens | A translation whose formatting tokens, as its format defines them, differ from the source's is kept with a warning. | ✅ | 1 | 2 |  | StringTable.feature |
+| StringTable.TranslateOnce | A text that occurs under several ids is sent once, and every one of those ids gets its translation. | ✅ | 2 | 2 |  | StringTable.feature |
+| StringTable.CopyWithoutLetters | A text with no letter outside its tokens is not sent to the model and appears in the output unchanged. | ✅ | 2 | 2 |  | StringTable.feature |
+| StringTable.BatchLimit | Texts go to the model in source order, in batches of at most the chunk size in words and at most 40 texts; a longer text is a batch of its own. | ✅ | 2 | 4 |  | StringTable.feature |
+| StringTable.NumberedLines | A batch is sent as numbered lines and its response must hold exactly the same numbers, once each and in order. | ✅ | 2 | 10 |  | StringTable.feature |
+| StringTable.Request | A batch request carries the string table rules, the format's notes and the glossary in the system message and only the batch's numbered lines in the user message, never a previous batch. | ✅ | 2 | 2 |  | StringTable.feature |
+| StringTable.NoTitle | A string table run never asks the model for a title. | ✅ | 1 | 1 |  | StringTable.feature |
+| StringTable.Fallback | A batch whose response stays unusable is asked again string by string; a string that still fails keeps its source text, gets a warning, and the run goes on. Only a failure to reach the model stops the run. | ✅ | 6 | 6 |  | StringTable.feature |
+| StringTable.SameIdsAndOrder | The output holds every id of the source exactly once, in the source's order. | ✅ | 1 | 1 |  | StringTable.feature |
+| StringTable.EdgeWhitespace | A translation gets the leading and trailing whitespace of its source text, whatever the model put around it. | ✅ | 1 | 2 |  | StringTable.feature |
+| StringTable.Untranslated | Strings whose batch is not translated yet, or whose stored batch is unreadable, keep their source text, so the output is always complete. | ✅ | 2 | 2 |  | StringTable.feature |
+| StringTable.OutputName | The output is named after the source file with the From language's name replaced by the To language's name; without it, `<language code> - <name>.xml`. The name is never shortened. | ✅ | 2 | 7 |  | StringTable.feature |
+| StringTable.OutputCleanup | After the output is written, other `.xml` files of the output folder are deleted; other files are left alone, and one that cannot be deleted is reported. | ✅ | 2 | 2 |  | StringTable.feature |
+| StringTable.ReviewSave | An edited batch is saved only if its numbered lines are intact; a token difference is saved with a warning. | ✅ | 3 | 3 |  | StringTable.feature |
 
 ## Translation
 

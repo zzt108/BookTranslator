@@ -51,7 +51,7 @@ Feature: Projects
       Then the book is already in the projects "the-hobbit", "the-hobbit-2"
 
   Rule: Projects.Storage
-    A project lives in a folder named after its slug and keeps the uploaded book under a safe file name: no folder part, no invalid characters, only `.epub` or `.pdf`. A project loaded from a folder takes that folder's name. An upload is received into a temporary place first and becomes a project only when it is moved into its folder; an upload that is refused, discarded or left over from an earlier run leaves nothing behind.
+    A project lives in a folder named after its slug and keeps the uploaded book under a safe file name: no folder part, no invalid characters, only `.epub`, `.pdf` or an `.xml` string table, which is checked when it is received. A project loaded from a folder takes that folder's name. An upload is received into a temporary place first and becomes a project only when it is moved into its folder; an upload that is refused, discarded or left over from an earlier run leaves nothing behind.
 
     Scenario Outline: The uploaded file name is made safe
       When the file <file> is uploaded
@@ -62,9 +62,21 @@ Feature: Projects
         | "../x/Book.epub" | "book"  | "Book.epub" |
         | "a:b.pdf"       | "ab"    | "ab.pdf"    |
 
+    Scenario: A string table becomes a project with small chunks
+      When the file "strings.xml" is uploaded with the content "<StringTable><String id='0x1'>Yes</String></StringTable>"
+      Then the project "strings" keeps the book as "strings.xml"
+      And the project "strings" has chunks of 300 words
+
+    Scenario: An unknown XML is refused
+      When the file "bad.xml" is uploaded with the content "<resources/>"
+      Then the upload is refused and there is no project
+      And the refusal names "unknown string table format (root <resources>)"
+      And nothing is left in the temporary place
+
     Scenario: Another kind of file is refused
       When the file "book.txt" is uploaded
       Then the upload is refused and there is no project
+      And the refusal names "only .epub, .pdf and .xml"
       And nothing is left in the temporary place
 
     Scenario: A copied project folder is a project of its own

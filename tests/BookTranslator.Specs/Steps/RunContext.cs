@@ -26,6 +26,16 @@ public sealed class RunContext(TempFolder temp)
 
     public string? Glossary { get; set; }
 
+    /// <summary>The model of the scenario, shared by the run steps and the string table steps.</summary>
+    public FakeLlmClient Llm { get; } = new();
+
     /// <summary>The files written last, by <c>the book is translated</c> or <c>the output is rebuilt</c>.</summary>
     public OutputFiles? LastOutput { get; set; }
+}
+
+public static class OutputFilesExtensions
+{
+    public static string Epub(this OutputFiles output) => output.Files.Single(f => f.EndsWith(".epub", StringComparison.Ordinal));
+
+    public static string Markdown(this OutputFiles output) => output.Files.Single(f => f.EndsWith(".md", StringComparison.Ordinal));
 }

@@ -4,7 +4,7 @@
 
 <ErrorBox Message="@Error" />
 
-<p class="hint">Step 6. The translated book as EPUB and Markdown.</p>
+<p class="hint">Step 6. @(TranslationSources.IsStringTable(Project.SourceFile) ? "The translated string table as XML; strings not translated yet keep their source text." : "The translated book as EPUB and Markdown.")</p>
 <div class="row">
     <button title="Writes the files again from the translated chunks, also when the run is not finished" @onclick="RebuildAsync" disabled="@(_busy || Jobs.IsBusyWith(Project.Slug))">Rebuild from the chunks</button>
     <button title="Opens the output folder in Explorer" @onclick="() => Try(OpenFolder)">Open folder</button>

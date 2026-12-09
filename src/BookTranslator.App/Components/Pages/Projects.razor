@@ -6,10 +6,10 @@
 <PageTitle>Projects</PageTitle>
 <ErrorBox Message="@Error" />
 
-<p class="hint">One project per book. Upload it, then go through the tabs from left to right.</p>
+<p class="hint">One project per book or string table. Upload it, then go through the tabs from left to right.</p>
 <h2>New project</h2>
 <div class="card dropzone @(_dragOver ? "dragover" : "")" @ondragenter="() => _dragOver = true" @ondragleave="() => _dragOver = false" @ondrop="() => _dragOver = false">
-    <InputFile OnChange="UploadAsync" multiple accept=".epub,.pdf" disabled="@_uploading"
+    <InputFile OnChange="UploadAsync" multiple accept=".epub,.pdf,.xml" disabled="@_uploading"
                title="Copies the book into a new project folder; the original file is not changed" />
     @if (_uploading)
     {
@@ -17,7 +17,7 @@
     }
     else
     {
-        <p>Drop EPUB or PDF books here, or click to choose (up to @MaxFiles at a time).</p>
+        <p>Drop EPUB or PDF books, or XML string tables, here, or click to choose (up to @MaxFiles at a time).</p>
     }
 </div>
 

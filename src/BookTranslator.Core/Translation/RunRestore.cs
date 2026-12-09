@@ -19,7 +19,7 @@ public static class RunRestore
         };
 
         bool Matches(ModelProfile p) =>
-            RunFingerprint.Create(restored, p, run.Glossary).Diff(was).Count == 0;
+            RunFingerprint.Create(restored, p, run.Glossary, was.SourceLayout).Diff(was).Count == 0;
 
         var profile = profiles.FirstOrDefault(p => p.Id == project.ProfileId && Matches(p))
                       ?? profiles.FirstOrDefault(Matches);

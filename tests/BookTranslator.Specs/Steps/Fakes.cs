@@ -29,7 +29,14 @@ public sealed class FakeLlmClient : ILlmClient
     public Queue<Func<LlmResult>> Behaviours { get; } = new();
     public Action? OnEveryCall { get; set; }
 
+    /// <summary>The answer once the queue is empty.</summary>
+    public Func<IReadOnlyList<ChatMessage>, LlmResult>? Default { get; set; }
+
     public Task<bool> IsReadyAsync(CancellationToken ct) => Task.FromResult(true);
+
+    /// <summary>Answers a numbered-lines request line by line: <c>[n] hu text</c>.</summary>
+    public static LlmResult Numbered(IReadOnlyList<ChatMessage> messages) => new(string.Join('\n',
+        messages[^1].Content.Split('\n').Skip(1).Select(line => line.Insert(line.IndexOf(' ') + 1, "hu "))), 10, 5);
 
     public Task<LlmResult> ChatAsync(IReadOnlyList<ChatMessage> messages, RequestSettings settings, CancellationToken ct)
     {
@@ -38,7 +45,7 @@ public sealed class FakeLlmClient : ILlmClient
         ct.ThrowIfCancellationRequested();
         return Task.FromResult(Behaviours.Count > 0
             ? Behaviours.Dequeue()()
-            : new LlmResult($"T{Calls.Count}", 10, 5));
+            : Default?.Invoke(messages) ?? new LlmResult($"T{Calls.Count}", 10, 5));
     }
 }
 

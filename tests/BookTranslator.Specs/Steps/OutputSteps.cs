@@ -159,12 +159,12 @@ public sealed class OutputSteps(TempFolder temp, RunContext context)
 
     [Then("the output folder holds only the EPUB and Markdown just written")]
     public void ThenFolderHoldsOnlyNew() =>
-        Directory.GetFiles(context.Paths.Output).Should().BeEquivalentTo([_files!.Epub, _files.Markdown]);
+        Directory.GetFiles(context.Paths.Output).Should().BeEquivalentTo(_files!.Files);
 
     /// <summary>The temporary name is the Markdown name plus a literal ".tmp", not the production constant.</summary>
     [Then("the full path of the temporary Markdown file is {int} characters")]
     public void ThenTempPathIs(int length) =>
-        Path.GetFullPath(_files!.Markdown + ".tmp").Length.Should().Be(length);
+        Path.GetFullPath(_files!.Markdown() + ".tmp").Length.Should().Be(length);
 
     [Then("no path warning is reported")]
     public void ThenNoPathNote() => _files!.PathNote.Should().BeNull();
@@ -176,8 +176,8 @@ public sealed class OutputSteps(TempFolder temp, RunContext context)
     [Then("the output EPUB and Markdown exist")]
     public void ThenFilesExist()
     {
-        File.Exists(_files!.Epub).Should().BeTrue();
-        File.Exists(_files.Markdown).Should().BeTrue();
+        File.Exists(_files!.Epub()).Should().BeTrue();
+        File.Exists(_files!.Markdown()).Should().BeTrue();
     }
 
     [Then("the output name is {}")]
@@ -186,12 +186,20 @@ public sealed class OutputSteps(TempFolder temp, RunContext context)
     [Then("the output name consists of {} and the translated title")]
     public void ThenNameIsPrefixAndTitle(TextArg prefix) => _name.Should().Be(prefix.Value + _longTitle);
 
+    [Then("rebuilding the output is refused with {}")]
+    public void ThenRebuildRefused(TextArg reason) =>
+        FluentActions.Invoking(WhenOutputRebuilt).Should().Throw<InvalidOperationException>()
+            .WithMessage($"*{reason.Value}*");
+
+    [Then("rebuilding the output is not refused")]
+    public void ThenRebuildWorks() => FluentActions.Invoking(WhenOutputRebuilt).Should().NotThrow();
+
     [Given("the output is rebuilt")]
     [When("the output is rebuilt")]
     public void WhenOutputRebuilt()
     {
-        var files = OutputBuilder.Write(
-            ChunkedBook.Load(context.Project, context.Paths), context.Project, context.Paths);
+        var files = TranslationSources.Load(context.Project, context.Paths)
+            .WriteOutput(context.Project, context.Paths, new ChunkStore(context.Paths.Chunks));
         _files = files;
         context.LastOutput = files;
     }
@@ -201,7 +209,7 @@ public sealed class OutputSteps(TempFolder temp, RunContext context)
     public void ThenEpubNamed(TextArg name)
     {
         context.LastOutput.Should().NotBeNull("no output was written");
-        Path.GetFileNameWithoutExtension(context.LastOutput!.Epub).Should().Be(name.Value);
+        Path.GetFileNameWithoutExtension(context.LastOutput!.Epub()).Should().Be(name.Value);
     }
 
     [Then("the EPUB title is {}")]
@@ -219,14 +227,14 @@ public sealed class OutputSteps(TempFolder temp, RunContext context)
 
     [Then("the Markdown heading is {}")]
     public void ThenMarkdownHeading(TextArg title) =>
-        File.ReadAllText(context.LastOutput!.Markdown).ReplaceLineEndings("\n").Should().StartWith($"# {title.Value}\n");
+        File.ReadAllText(context.LastOutput!.Markdown()).ReplaceLineEndings("\n").Should().StartWith($"# {title.Value}\n");
 
     private IEnumerable<XElement> Opf() => XDocument.Parse(Entry("OEBPS/content.opf")).Descendants();
 
     private string Entry(string name)
     {
         // The output written last (rebuild or metadata save); otherwise the EPUB written directly.
-        using var zip = ZipFile.OpenRead(context.LastOutput?.Epub ?? _path);
+        using var zip = ZipFile.OpenRead(context.LastOutput?.Epub() ?? _path);
         using var reader = new StreamReader(zip.GetEntry(name)!.Open());
         return reader.ReadToEnd();
     }

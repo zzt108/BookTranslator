@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using BookTranslator.App.Hosting;
 using BookTranslator.Core.Engine;
 using BookTranslator.Core.Translation;
@@ -15,9 +16,19 @@ public sealed class DebugLlmClient : ILlmClient
         var content = messages[^1].Content.Replace("\r", "");
         var marker = content.LastIndexOf("ext to translate:\n", StringComparison.OrdinalIgnoreCase);
         var source = marker < 0 ? content : content[(marker + "ext to translate:\n".Length)..];
-        var paragraphs = ResponseCleaner.SplitParagraphs(source).Select(p => "[fake] " + p);
-        return new LlmResult(string.Join("\n\n", paragraphs), source.Length / 4, 42);
+        return new LlmResult(Fake(source), source.Length / 4, 42);
     }
+
+    /// <summary>Numbered lines are answered line by line, a book's text paragraph by paragraph.</summary>
+    private static string Fake(string source)
+    {
+        var lines = source.Split('\n', StringSplitOptions.RemoveEmptyEntries);
+        return lines.Length > 0 && lines.All(l => NumberedLine.IsMatch(l))
+            ? string.Join('\n', lines.Select(l => NumberedLine.Replace(l, "$1[fake] ")))
+            : string.Join("\n\n", ResponseCleaner.SplitParagraphs(source).Select(p => "[fake] " + p));
+    }
+
+    private static readonly Regex NumberedLine = new(@"^(\[\d+\] )");
 }
 
 /// <summary>Picks the real client or the debug stand-in at each call, as the setting says.</summary>

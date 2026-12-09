@@ -23,8 +23,10 @@ public sealed class ProjectMetadata(IProjectStore store)
         var project = change(store.Load(slug) ?? throw new InvalidOperationException($"Project not found: {slug}"));
         store.Save(project);
         var paths = store.PathsFor(slug);
-        var output = OutputBuilder.HasOutput(paths)
-            ? OutputBuilder.Write(ChunkedBook.Load(project, paths), project, paths)
+        // Without an output folder the source is not even read.
+        var source = Directory.Exists(paths.Output) ? TranslationSources.Load(project, paths) : null;
+        var output = source is not null && source.HasOutput(paths)
+            ? source.WriteOutput(project, paths, new ChunkStore(paths.Chunks))
             : null;
         return new MetadataSaved(project, output);
     }

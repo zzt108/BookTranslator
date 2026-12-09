@@ -3,7 +3,8 @@
 
 <ErrorBox Message="@Error" />
 <p class="hint">Step 2, optional. One "Source = Target" per line, for names and recurring terms, for example: near-death experience = halálközeli élmény. Save, then check the effect on the Trial tab.</p>
-<textarea title="One 'Source = Target' pair per line" rows="18" @bind="_text" @bind:event="oninput" @bind:after="() => _saved = false"></textarea>
+<p class="hint">A line can also be a plain sentence that tells the model about the text: its setting, style or slang. For example: <em>The English text uses 1899 American frontier slang (ain't, reckon, feller, dropped g's); translate the meaning into natural colloquial Hungarian.</em></p>
+<textarea title="One 'Source = Target' pair per line, or a sentence about the text" rows="18" @bind="_text" @bind:event="oninput" @bind:after="() => _saved = false"></textarea>
 <button title="Saves the glossary. Not possible while a job runs on this project." @onclick="Save">Save</button>
 @if (_saved)
 {

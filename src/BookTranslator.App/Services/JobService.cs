@@ -226,7 +226,8 @@ public sealed class JobService : BackgroundService
         var project = Load(slug);
         var paths = _projects.PathsFor(slug);
         var glossary = new RunPlan(project, paths, Profile(project.ProfileId)).ReadGlossary();
-        return RunManifest.Drift(paths, RunFingerprint.Create(project, Profile(project.ProfileId), glossary));
+        return RunManifest.Drift(paths, RunFingerprint.Create(project, Profile(project.ProfileId), glossary,
+            TranslationSources.LayoutHashOf(project, paths)));
     }
 
     /// <summary>Puts the run's settings back into the project. Returns what could not be restored.</summary>

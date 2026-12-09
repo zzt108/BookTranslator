@@ -13,9 +13,11 @@ public static partial class ResponseCleaner
     [GeneratedRegex(@"\n\s*\n")]
     private static partial Regex BlankLine();
 
+    public static string StripThinking(string response) => Thinking().Replace(response, "");
+
     public static IReadOnlyList<string> Clean(string response)
     {
-        var paragraphs = SplitParagraphs(Thinking().Replace(response, ""));
+        var paragraphs = SplitParagraphs(StripThinking(response));
         return paragraphs.Count > 0 ? paragraphs : throw new EmptyResponseException();
     }
 
