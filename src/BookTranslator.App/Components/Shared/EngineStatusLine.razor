@@ -3,7 +3,7 @@
 @inject IProfileStore Profiles
 
 <p>
-    Engine: <strong class="state-@Engine.Status.State">@Engine.Status.State</strong>
+    Engine: <span class="badge @BadgeClass(Engine.Status.State)">@Engine.Status.State</span>
     @if (Engine.Status.ProfileId is { } id)
     {
         <span> — @(Profiles.Get(id)?.Name ?? id)</span>
@@ -16,4 +16,12 @@
 
 @code {
     protected override void OnInitialized() => Watch(Engine.Changes);
+
+    private static string BadgeClass(EngineState state) => state switch
+    {
+        EngineState.Ready => "ok",
+        EngineState.Starting or EngineState.Loading or EngineState.Stopping => "warn",
+        EngineState.Failed => "err",
+        _ => "muted",
+    };
 }

@@ -5,67 +5,69 @@
 {
     <div class="card">
         <strong>@job.Kind job: <a title="Open this project" href="projects/@job.Slug">@job.Title</a></strong>
-        <div>
+        <span class="hint">
             @(job.Phase == JobPhase.Yielding ? "Pauses after this chunk for a trial or retranslation" : job.Phase.ToString())
-        </div>
+        </span>
         @if (job.Progress is { } p)
         {
             <progress value="@p.Completed" max="@p.Total"></progress>
-            <div>
+            <div class="hint">
                 @p.Completed / @p.Total chunks@(p.Chunk.Length > 0 ? $" (last {p.Chunk})" : "") ·
                 @(p.TokensPerSecond is double speed ? $"{speed:F1} token/s" : "– token/s") ·
                 ETA @Eta(p.Remaining) ·
                 @p.Retries retries
             </div>
         }
-        @if (job.Kind == JobKind.Full)
-        {
-            <button title="Stops this book and pauses the queue. Only the chunk in progress is lost." @onclick="Jobs.PauseQueue" disabled="@(job.Phase == JobPhase.Stopping)">Pause</button>
-            <p>Finished chunks are kept; the queue pauses. Resume it on the Dashboard.</p>
-        }
-        else
-        {
-            <button title="Stops this job only; the queue goes on" @onclick="Jobs.Stop" disabled="@(job.Phase == JobPhase.Stopping)">Stop</button>
-            @if (job.Kind == JobKind.Trial)
+        <div class="row center">
+            @if (job.Kind == JobKind.Full)
             {
-                <p>Only the trial chunks are translated. After a Stop, "Run trial" continues; "Re-run from scratch" starts over.</p>
+                <button class="small" title="Stops this book and pauses the queue. Finished chunks are kept; only the chunk in progress is lost." @onclick="Jobs.PauseQueue" disabled="@(job.Phase == JobPhase.Stopping)">Pause</button>
+                @if (Explain)
+                {
+                    @* A title does not show on a disabled button, so this stays visible where the user needs it. *@
+                    <span class="hint">The queue pauses. Resume it on the Dashboard.</span>
+                }
             }
-        }
+            else
+            {
+                <button class="small" title="@(job.Kind == JobKind.Trial ? "Stops this job only; the queue goes on. Only the trial chunks are translated: after a Stop, \"Run trial\" continues and \"Re-run from scratch\" starts over." : "Stops this job only; the queue goes on")" @onclick="Jobs.Stop" disabled="@(job.Phase == JobPhase.Stopping)">Stop</button>
+            }
+        </div>
     </div>
 }
 
 @if (Jobs.Queue.StartAt is { } startAt)
 {
-    <p>Queue starts at @startAt.LocalDateTime.ToString("ddd HH:mm") (sleep is blocked).</p>
+    <p class="hint">Queue starts at @startAt.LocalDateTime.ToString("ddd HH:mm") (sleep is blocked).</p>
 }
 
 @if (ShowLast && Jobs.LastOutcome is { } last)
 {
-    <div class="card">
-        <strong>Last job: <a title="Open this project" href="projects/@last.Slug">@last.Title</a> (@last.Kind)</strong>
-        <div class="@(last.Succeeded ? "" : "error")">@last.Message</div>
-        <div>
-            Finished @last.Finished.ToString("g") after @last.Duration.ToString(@"h\:mm\:ss")
-            @if (last.Result is { } result)
-            {
-                <span>
-                    · @result.Translated translated · @result.Retries retries ·
-                    @(result.AverageTokensPerSecond is double speed ? $"{speed:F1} token/s" : "– token/s") ·
-                    @result.Warnings.Count warnings
-                </span>
-            }
-        </div>
-        @if (last.Result?.TitleNote is { } note)
-        {
-            <div class="warning">@note</div>
-        }
-    </div>
+    <p title="@LastDetails(last)">
+        Last job: <a title="Open this project" href="projects/@last.Slug">@last.Title</a> (@last.Kind) —
+        <span class="@(last.Succeeded ? "" : "error")">@last.Message</span> ·
+        <span class="hint">finished @last.Finished.ToString("g") after @last.Duration.ToString(@"h\:mm\:ss")</span>
+    </p>
 }
 
 @code {
     [Parameter] public bool ShowLast { get; set; }
 
+    /// <summary>Shows the sentence about the paused queue; the Dashboard, where the queue is visible, turns it off.</summary>
+    [Parameter] public bool Explain { get; set; } = true;
+
     protected override void OnInitialized() => Watch(Jobs.Changes);
+
+    private static string LastDetails(JobOutcome last)
+    {
+        var parts = new List<string>();
+        if (last.Result is { } result)
+            parts.Add($"{result.Translated} translated · {result.Retries} retries · " +
+                      $"{(result.AverageTokensPerSecond is double speed ? $"{speed:F1} token/s" : "– token/s")} · " +
+                      $"{result.Warnings.Count} warnings");
+        if (last.Result?.TitleNote is { } note) parts.Add(note);
+        return string.Join(" — ", parts);
+    }
 
     private static string Eta(TimeSpan? remaining) =>
         remaining is { } left ? DurationText.Format(left) : "known after the first chunk";

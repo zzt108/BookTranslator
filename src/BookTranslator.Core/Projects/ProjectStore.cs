@@ -21,8 +21,11 @@ public interface IProjectStore
 }
 
 /// <summary>One folder per project under the projects root.</summary>
-public sealed class FileProjectStore(Func<string> projectsRoot, IFolderRecycler recycler) : IProjectStore
+public sealed class FileProjectStore(Func<string> projectsRoot, IFolderRecycler recycler, TimeProvider? time = null)
+    : IProjectStore
 {
+    private readonly TimeProvider _time = time ?? TimeProvider.System;
+
     private static readonly string[] Extensions = [".epub", ".pdf", ".xml"];
     private const int StringTableChunkWords = 300;
     private const string IncomingFolder = ".incoming";
@@ -128,6 +131,7 @@ public sealed class FileProjectStore(Func<string> projectsRoot, IFolderRecycler 
             Title = Path.GetFileNameWithoutExtension(book.FileName),
             SourceFile = book.FileName,
             SourceSha256 = book.Sha256,
+            CreatedAt = _time.GetUtcNow(),
         };
         if (TranslationSources.IsStringTable(book.FileName))
             project = project with { ChunkWords = StringTableChunkWords };
@@ -225,11 +229,17 @@ public sealed class FileProjectStore(Func<string> projectsRoot, IFolderRecycler 
         }
     }
 
-    /// <summary>The folder name wins over the stored one: a folder copied by hand must not write into the original.</summary>
+    /// <summary>
+    /// The folder name wins over the stored one: a folder copied by hand must not write into the original. A project
+    /// without a creation time gets the folder's; this is not written back (a later <see cref="Save"/> fixes it).
+    /// </summary>
     public TranslationProject? Load(string slug) =>
         ProjectSlug.IsValid(slug) && Json.Read<TranslationProject>(PathsFor(slug).ProjectJson) is { } project
-            ? project with { Slug = slug }
+            ? project with { Slug = slug, CreatedAt = project.CreatedAt ?? FolderTime(slug) }
             : null;
+
+    private DateTimeOffset FolderTime(string slug) =>
+        new(Directory.GetCreationTimeUtc(PathsFor(slug).Root), TimeSpan.Zero);
 
     public void Save(TranslationProject project) => Json.Write(PathsFor(project.Slug).ProjectJson, project);
 

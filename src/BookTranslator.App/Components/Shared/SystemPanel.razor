@@ -1,0 +1,54 @@
+@inherits LiveComponent
+@inject EngineService Engine
+@inject JobService Jobs
+@inject MonitorService Monitor
+
+<h2>System</h2>
+<div class="card">
+    <EngineStatusLine />
+    <div class="row center">
+        <button class="small" title="Unloads the model and frees video memory and RAM. Not possible while a job runs." @onclick="() => Try(Engine.StopAsync)" disabled="@(Jobs.IsRunning || !Engine.IsRunning)">Stop</button>
+        @if (Engine.ServerPath is null)
+        {
+            <a title="Open Setup to install the engine" href="setup">llama-server is not set up yet</a>
+        }
+    </div>
+    <ErrorBox Message="@Error" />
+    @if (Monitor.Snapshot is not { } snapshot)
+    {
+        <p class="hint">Reading…</p>
+    }
+    else
+    {
+        @if (snapshot.Gpu is { } gpu)
+        {
+            <div class="bar-row">
+                <span>VRAM</span>
+                <meter class="bar" value="@(gpu.UsedMb ?? 0)" max="@Math.Max(gpu.TotalMb ?? 1, 1)"></meter>
+                <span class="figures">@Value(gpu.UsedMb) / @Value(gpu.TotalMb) MB · GPU @Value(gpu.UtilizationPercent) %</span>
+            </div>
+        }
+        else
+        {
+            <p class="hint">No NVIDIA GPU found.</p>
+        }
+        <div class="bar-row">
+            <span>RAM</span>
+            <meter class="bar" value="@((double)(snapshot.RamUsedBytes ?? 0))" max="@Math.Max(snapshot.RamTotalBytes ?? 1, 1)"></meter>
+            <span class="figures">@Gib(snapshot.RamUsedBytes) / @Gib(snapshot.RamTotalBytes) GiB</span>
+        </div>
+    }
+</div>
+
+@code {
+    protected override void OnInitialized()
+    {
+        Watch(Engine.Changes);
+        Watch(Jobs.Changes);
+        Watch(Monitor.Changes);
+    }
+
+    private static string Value(int? value) => value?.ToString() ?? "unknown";
+
+    private static string Gib(long? bytes) => bytes is long b ? $"{b / 1073741824.0:F1}" : "unknown";
+}

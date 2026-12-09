@@ -9,7 +9,7 @@
   <!-- Version: v<MajorVersion>.<feature> · <commit date> UTC. The feature number is the highest .version/pr-<N>.
        The rules live in VersionRules.cs, which is both a Core source file and the source of the task below. -->
   <PropertyGroup>
-    <MajorVersion>1</MajorVersion>
+    <MajorVersion>2</MajorVersion>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
   </PropertyGroup>
 
