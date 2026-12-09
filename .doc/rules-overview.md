@@ -112,7 +112,7 @@ Generated from the feature files. Do not edit by hand: run the tests with UPDATE
 | StringTable.TranslateOnce | A text that occurs under several ids is sent once, and every one of those ids gets its translation. | ✅ | 2 | 2 |  | StringTable.feature |
 | StringTable.CopyWithoutLetters | A text with no letter outside its tokens is not sent to the model and appears in the output unchanged. | ✅ | 2 | 2 |  | StringTable.feature |
 | StringTable.BatchLimit | Texts go to the model in source order, in batches of at most the chunk size in words and at most 40 texts; a longer text is a batch of its own. | ✅ | 2 | 4 |  | StringTable.feature |
-| StringTable.NumberedLines | A batch is sent as numbered lines and its response must hold exactly the same numbers, once each and in order. | ✅ | 2 | 11 |  | StringTable.feature |
+| StringTable.NumberedLines | A batch is sent as numbered lines and its response must hold exactly the same numbers, once each and in order, with text the file can hold. | ✅ | 2 | 11 |  | StringTable.feature |
 | StringTable.Request | A batch request carries the string table rules, the format's notes and the glossary in the system message and only the batch's numbered lines in the user message, never a previous batch. | ✅ | 2 | 2 |  | StringTable.feature |
 | StringTable.NoTitle | A string table run never asks the model for a title. | ✅ | 1 | 1 |  | StringTable.feature |
 | StringTable.Fallback | A batch whose response stays unusable is asked again string by string; a string that still fails keeps its source text, gets a warning, and the run goes on. Only a failure to reach the model stops the run. | ✅ | 6 | 7 |  | StringTable.feature |

@@ -160,7 +160,7 @@ Feature: StringTable
         | "10", "400", "5" | "1", "1", "1" | "2"       |
 
   Rule: StringTable.NumberedLines
-    A batch is sent as numbered lines and its response must hold exactly the same numbers, once each and in order.
+    A batch is sent as numbered lines and its response must hold exactly the same numbers, once each and in order, with text the file can hold.
 
     Scenario Outline: A complete response is read
       When the response <response> is read as <count> numbered lines

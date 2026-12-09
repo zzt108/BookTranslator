@@ -439,7 +439,7 @@ additions included):
   glossary in the system message and only the batch's numbered lines in the user message, never a previous batch.
 - `StringTable.NoTitle` — A string table run never asks the model for a title.
 - `StringTable.NumberedLines` — A batch is sent as numbered lines and its response must hold exactly the same
-  numbers, once each and in order.
+  numbers, once each and in order, with text the file can hold.
 - `StringTable.EdgeWhitespace` — A translation gets the leading and trailing whitespace of its source text,
   whatever the model put around it.
 - `StringTable.Fallback` — A batch whose response stays unusable is asked again string by string; a string that

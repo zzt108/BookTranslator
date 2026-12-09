@@ -17,8 +17,7 @@ against round 1's findings below and `test-quality.md`; the branch as a whole ag
   and all in the follow-up code.
 
 **Verdict: ready to merge.** Open before merge: the rest of task 21 (warnings, output name, byte compare in the app),
-or the user accepts it as is; the T1 rule wording stays unchanged until the user approves it. R2-F1 can be fixed now
-(small) or parked in the backlog.
+or the user accepts it as is. R2-F1 (fixed, task 33) and the T1 rule wording (approved, task 34) are done.
 
 ### R2.2 Round-1 findings
 
@@ -31,7 +30,7 @@ or the user accepts it as is; the T1 rule wording stays unchanged until the user
 | F5 layout drift guards for Review Save / Translate again | ✅ | two `Run.SettingsDrift` scenarios; both assert nothing was stored (and no request for Translate again). |
 | F6 Title tooltip mentions the EPUB | ✅ | `TitleHint` by source kind |
 | F7 statistics recomputed | ✅ | three `Lazy<int>` |
-| T1 invalid character in a response | ✅ (wording ⏳) | row `"[1] A\u0001"` → `"invalid character in 1"`; `Unescape` knows only `\u0001`. Rule description unchanged, waits for the user. |
+| T1 invalid character in a response | ✅ | row `"[1] A\u0001"` → `"invalid character in 1"`; `Unescape` knows only `\u0001`. Rule description changed after the user's approval (`todo.md` task 34). |
 | T2 "chunk N" with two meanings | ✅ | `chunk {int} is stored as` → `batch {int} is stored as`; `the run warns … for chunk` is used only by `Translation.feature` (book) now. |
 | T3, T6–T10 | ✅ | Scenario Outline with "no warning"; system message sentence; exact `.epub` + `.md`; `the string table is refused` without the localized text; `0x1=` entry; root text row; plain path-note phrase. |
 | T11 | — accepted | |

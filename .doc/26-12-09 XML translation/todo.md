@@ -214,3 +214,6 @@ Not planned: R2-F2, R2-F3 (Nits, accepted as is).
   **Verification:** build green, 0 warnings; full suite green (App only, no scenario).
   **Done note:** `_drift ??= []` in the `finally` of `LoadAsync`. App built into a separate folder (the running app
   holds `bin`): 0 errors, 0 warnings; 445 tests green. Not looked at in the running app.
+- [x] 34. T1 wording (approved by the user, 2026-12-09): `StringTable.NumberedLines` description ends "…once each and
+  in order, with text the file can hold." in `StringTable.feature` and `spec.md` §5; overview regenerated.
+  **Verification:** full suite green (445), `Meta` included.
