@@ -235,13 +235,31 @@ public sealed class StringTableSource : ITranslationSource
             var numbered = NumberedLines.Format(texts);
             var messages = StringTablePrompt.Build(job.From, job.To, format.PromptNotes, job.Glossary, numbered);
             var limit = OutputLimit.For(numbered, job.Profile.Request);
+            int attempt = 0;
             return async token =>
             {
+                attempt++;
                 usage.Requests++;
                 var result = await job.Llm.ChatAsync(messages, job.Profile.Request, limit, token);
                 usage.Add(result);
-                return NumberedLines.Parse(result.Text, texts.Count);
+                try { return NumberedLines.Parse(result.Text, texts.Count); }
+                catch (NumberedLinesException ex)
+                {
+                    HandOver(job, new RejectedAnswer(
+                        job.Chunk.Id, attempt, RetryPolicy.Attempts, ex.Message, numbered, result.Text));
+                    throw;
+                }
             };
+        }
+
+        /// <summary>
+        /// The hook is diagnostics only: its failure must not take the place of the refusal, which decides the retry
+        /// and the fallback.
+        /// </summary>
+        private static void HandOver(ChunkJob job, RejectedAnswer answer)
+        {
+            try { job.OnRejected?.Invoke(answer); }
+            catch (Exception) { }
         }
 
         private bool TokensDiffer(string source, string translation) =>

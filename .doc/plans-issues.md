@@ -64,8 +64,18 @@ job from days ago still worth showing, or only one from the current session?
 Seen in the RDR2 check of `.doc/26-12-10 String table retries bug/` (batches 1214–1342, new build): 17 of 129 batches
 got an answer with an unnumbered line three times and then asked 570 strings one by one; those batches took 34 % of
 the time (135 s against 40 s per batch). Single strings do not show it. The cause is unknown: the log names the
-reason, not the line. First step: put the start of the offending line into the `NumberedLinesException` message, then
-run a few hundred batches.
+reason, not the line. Diagnostics are built in `.doc/26-12-10 Unnumbered line diagnostics/` (line number and excerpt in
+the message, rejected answers saved to `logs\rejected\`). Cause (batches 1343–1369): the model writes `[n~` or `[n>`
+in place of `[n]`, so the line loses its `]`; the retries repeat the same break, then every string of the batch is
+asked alone. Fix planned in `.doc/26-12-10 Unclosed line prefix bug/` (keep the good lines, ask only the broken ones).
+
+### `NumberedLines.Parse` throws on a non-ASCII digit in a line prefix (2026-12-10)
+
+Found in the spec review of `.doc/26-12-10 Unclosed line prefix bug/` (S6). The `Line` regex uses `\d`, which in .NET
+matches every Unicode decimal digit (`１`, `١`, …), but `int.Parse(…, CultureInfo.InvariantCulture)` accepts only
+`0`–`9` and throws `FormatException`. That is not a `BadAnswerException`, so a model answer like `[１] x` would fail the
+run instead of being asked again. Unlikely with the current models. Fix: `[0-9]` in `Line` (or `RegexOptions.ECMAScript`)
+and `int.TryParse`; the new `Salvage` of that bug folder already reads numbers this way.
 
 ## Waiting for a manual check
 
@@ -73,15 +83,15 @@ run a few hundred batches.
   `Files.AtomicWrite`, `Files.SharedRead`; merged, PR #12): a full translation with the Run tab open until at least
   50 chunks are saved; the job does not fail on the manifest save and the log has no "Access to the path is denied".
   Once more in a OneDrive-synced projects root if one is available.
-- **XML translation**, `.doc/26-12-09 XML translation/` task 21 (rules `StringTable.*`; branch
-  `feature/xml-translation`, PR #11): done 2026-12-09: upload of both RDR2 files, trial with the real model, the
+- **XML translation**, `.doc/26-12-09 XML translation/` task 21 (rules `StringTable.*`; merged,
+  PR #11): done 2026-12-09: upload of both RDR2 files, trial with the real model, the
   Hungarian text (German source much better). Left: the warnings on the Review tab, the output name
   (`hu - <source name>.xml`) and a byte compare of an untranslated rebuild with the source in the app.
-- **Version display**, `.doc/26-12-09 Version display/` task 9 (rules `Version.Number`, `Tray.*`; branch
-  `feature/version-display`): `nav` and tray tooltip, the exe's file properties, a build without `.git`, the Visual
+- **Version display**, `.doc/26-12-09 Version display/` task 9 (rules `Version.Number`, `Tray.*`; merged,
+  PR #10): `nav` and tray tooltip, the exe's file properties, a build without `.git`, the Visual
   Studio rebuild after a new marker.
-- **Translation queue**, `.doc/26-12-07 Translation queue/` task 15 (rules `Queue.*`, `Tray.StatusTooltip`; branch
-  `feature/translation-queue`): exit confirmation from the tray while a start time waits; a trial while the real
+- **Translation queue**, `.doc/26-12-07 Translation queue/` task 15 (rules `Queue.*`, `Tray.StatusTooltip`;
+  merged, PR #9): exit confirmation from the tray while a start time waits; a trial while the real
   engine is still starting (needs the model).
 - **Output name and title**, `.doc/26-12-06 Output name and title/` task 10: fake-model run, Qwen trial (title
   proposed), title edit and rebuild, the EPUB in Calibre and FBReader.
@@ -111,23 +121,6 @@ Open questions:
 
 Parked as "next up" in spec §1 of `.doc/26-12-07 Title and author/` (the language field too). Needs its own feature
 folder (Phase 1).
-
-### An icon for the app, the tray included (2026-12-06)
-
-Request: the app should have its own icon, in the tray too.
-
-Not part of the current spec. Small; needs its own feature folder (Phase 1).
-
-Current state: `TrayIcon` uses `System.Drawing.SystemIcons.Application` (the generic Windows window icon), the exe
-has no `ApplicationIcon` in its `.csproj`, and the web UI has no favicon (`wwwroot` holds only `app.css`).
-
-Open questions:
-- Where: tray icon, exe (Explorer, taskbar, shortcuts), browser tab favicon; all three from one source image?
-- The image itself: who makes it (drawn by hand, generated, a free icon set with a compatible licence)? One `.ico`
-  with the sizes Windows needs (16, 20, 24, 32, 48, 256), plus a PNG or SVG favicon.
-- A state in the tray icon (idle / translating / engine failed), or one static icon? The tooltip could carry the
-  state instead.
-- Light and dark taskbar: does the icon read on both?
 
 ### Word, Markdown and plain text source files (2026-12-06)
 
@@ -253,16 +246,6 @@ Open questions:
 
 Related: the user expects Qwen with a glossary to be able to beat Google Translate; not yet compared.
 
-### EPUB output for translations (2026-12-05)
-
-Request: there should be EPUB output for the translations.
-
-Probably done: delete this entry if the user confirms nothing is missing.
-
-Current state: a full job already writes `output\<Name>.<lang>.epub` next to the Markdown file, and the Output
-tab can rebuild and download it. Trial runs write no output. To clarify with the user: is something missing
-beyond this (for example EPUB for trial runs, cover and metadata, keeping the source EPUB's layout and images)?
-
 ### Add translations to the Calibre and FBReader libraries (2026-12-05)
 
 Request: add translated books to the FBReader library and the Calibre library.
@@ -293,14 +276,25 @@ Kept as one-liners; the details live in the feature folders.
 - **String table runs spend about half their time on retries** (2026-12-10): `.doc/26-12-10 String table retries
   bug/`, rules `Translation.Retry`, `Translation.OutputLimit`, `StringTable.BatchRetry`, `StringTable.Fallback`,
   `Run.RetryLog`, branch `bug/string-table-retries` (PR #16). Manual check passed.
+- **User friendly UI** (2026-12-09): `.doc/26-12-09 User friendly UI/`, rules `Projects.Sort`, `Projects.Filter`,
+  `Projects.CreatedAt`, merged (PR #15). Manual checks passed (task 13); the lost last job outcome is parked as an
+  issue above.
 - **Retry of a failed queue book seems to do nothing, and re-adding it moves it to the end** (2026-12-09):
   `.doc/26-12-09 Queue retry bug/`, rule `Queue.Failure`; Retry keeps the slot and runs the same checks as Add,
   merged (PR #14). Manual check passed.
+- **Dashboard profile picker** (2026-12-09): `.doc/26-12-09 Dashboard profile picker/`, the picker removed from the
+  Dashboard, merged (PR #13). Manual check passed.
 - **A translation job dies with "Access to the path is denied" while saving run.json** (2026-12-09):
   `.doc/26-12-09 Atomic write access denied bug/`, rules `Files.AtomicWrite`, `Files.SharedRead`, merged (PR #12).
   Manual check pending (see "Waiting for a manual check").
+- **XML string table translation** (2026-12-09): `.doc/26-12-09 XML translation/`, rules `StringTable.*`, merged
+  (PR #11). Manual check partly open (task 21, see "Waiting for a manual check").
 - **The app shows no version** (2026-12-09): `.doc/26-12-09 Version display/`, rules `Version.Number`,
-  `Tray.StatusTooltip`, `Tray.TooltipLength`. Manual check open (task 9).
+  `Tray.StatusTooltip`, `Tray.TooltipLength`, merged (PR #10). Manual check open (task 9).
+- **Translation queue** (2026-12-07): `.doc/26-12-07 Translation queue/`, rules `Queue.*`, `Run.ScheduledStart`,
+  merged (PR #9). Manual check partly open (task 15, see "Waiting for a manual check").
+- **An icon for the app, the tray included** (2026-12-07): `.doc/26-12-07 App icon/`, rules `Tray.StatusTooltip`,
+  `Tray.TooltipLength`, merged (PR #8). Manual checks passed.
 - **Title and author** (2026-12-07): `.doc/26-12-07 Title and author/`, rules `Projects.AuthorList`,
   `Projects.Metadata`, `Output.Authors`, `Output.Refresh`; closes the unsaved translated title, the edited title and
   author in the output, and the `Unknown Author` placeholder. Manual check passed.

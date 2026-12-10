@@ -187,6 +187,66 @@ Feature: StringTable
         | "   "                    | 1     | "empty response"   |
         | "[1] A\u0001"            | 1     | "invalid character in 1" |
 
+    Scenario Outline: An unnumbered line is named with the start of its text
+      When the response <response> is read as 1 numbered lines
+      Then the refusal reads <reason>
+
+      Examples:
+        | response | reason |
+        | "Here it is:\n[1] A" | "unnumbered line 1 of 2: "Here it is:"" |
+        | "[1] A\nB" | "unnumbered line 2 of 2: "B"" |
+        | "[1] A\n\n  \nB" | "unnumbered line 2 of 2: "B"" |
+        | "[1] A\nxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" | "unnumbered line 2 of 2: "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…"" |
+        | "[1] A\nx\u0001y" | "unnumbered line 2 of 2: "x?y"" |
+
+  Rule: StringTable.RejectedAnswer
+    Every string table answer refused for its numbering is handed over with its attempt, its reason, what was asked and the answer as it came; an empty, cut-off or token-differing answer is not.
+
+    Scenario: Every refused attempt of a batch is handed over
+      Given a string table project with the texts "Alpha", "Beta"
+      And the model then answers 3 times with the lines "[1] x"
+      When the book is translated
+      Then the rejected answers are "0001_0001 attempt 1 of 3: missing 2", "0001_0001 attempt 2 of 3: missing 2", "0001_0001 attempt 3 of 3: missing 2"
+      And rejected answer 1 was asked "[1] Alpha\n[2] Beta" and answered "[1] x"
+      And rejected answer 3 was asked "[1] Alpha\n[2] Beta" and answered "[1] x"
+
+    Scenario: Only the refused attempt is handed over
+      Given a string table project with the texts "Alpha", "Beta"
+      And the model then answers 1 time with the lines "[1] x"
+      When the book is translated
+      Then the rejected answers are "0001_0001 attempt 1 of 3: missing 2"
+
+    Scenario: A string asked alone is handed over too
+      Given a string table project with the texts "Alpha"
+      And the model then answers 3 times with the lines "[2] x"
+      When the book is translated
+      Then the rejected answers are "0001_0001 attempt 1 of 3: extra 2", "0001_0001 attempt 2 of 3: extra 2", "0001_0001 attempt 3 of 3: extra 2"
+      And rejected answer 1 was asked "[1] Alpha" and answered "[2] x"
+
+    Scenario: A retranslation hands over its refused answers
+      Given a string table project with the texts "Alpha", "Beta"
+      And the model then answers 1 time with the lines "[1] x"
+      When batch 1 is translated again
+      Then the rejected answers are "0001_0001 attempt 1 of 3: missing 2"
+
+    Scenario Outline: An answer with intact or no numbering is not handed over
+      Given a string table project with the texts "Alpha", "Beta"
+      And the model then answers <times> times with the lines <answer>
+      When the book is translated
+      Then the rejected answers are (none)
+
+      Examples:
+        | times | answer                         |
+        | 3     | ""                             |
+        | 1     | "[1] hu Alpha\\n[2] Beta ~z~"  |
+        | 1     | "[1] hu Alpha\\n[2] hu Beta"   |
+
+    Scenario: A cut-off answer is not handed over
+      Given a string table project with the texts "Alpha", "Beta"
+      And the next 1 response is cut off
+      When the book is translated
+      Then the rejected answers are (none)
+
   Rule: StringTable.Request
     A batch request carries the string table rules, the format's notes and the glossary in the system message and only the batch's numbered lines in the user message, never a previous batch.
 
@@ -271,7 +331,7 @@ Feature: StringTable
       When the book is translated
       Then the model was asked 7 times
       And batch 1 is stored as "[1] hu Alpha\n[2] Beta"
-      And batch 1 has the warning "line 2: source text kept (unnumbered line)"
+      And batch 1 has the warning "line 2: source text kept (unnumbered line 1 of 1: "no idea")"
 
     Scenario: A batch of one is not asked in smaller pieces
       Given a string table project with the texts "Alpha"
@@ -279,7 +339,7 @@ Feature: StringTable
       When the book is translated
       Then the model was asked 3 times
       And batch 1 is stored as "[1] Alpha"
-      And batch 1 has the warning "line 1: source text kept (unnumbered line)"
+      And batch 1 has the warning "line 1: source text kept (unnumbered line 1 of 1: "no idea")"
 
     Scenario: A model that cannot be reached stops the run
       Given a string table project with the texts "Alpha", "Beta"

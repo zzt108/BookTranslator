@@ -156,7 +156,7 @@ tray tooltip.
 | `%LOCALAPPDATA%\BookTranslator\engine\` | installed llama.cpp builds |
 | `%LOCALAPPDATA%\BookTranslator\models\` | downloaded models |
 | `%LOCALAPPDATA%\BookTranslator\profiles\` | your own profiles |
-| `%LOCALAPPDATA%\BookTranslator\logs\` | app and `llama-server` logs |
+| `%LOCALAPPDATA%\BookTranslator\logs\` | app and `llama-server` logs; `rejected\` holds string table answers refused for their numbering, with book text, kept 14 days |
 | `Documents\BookTranslator\<project>\` | one folder per book: source, glossary, chunks, trials, output |
 
 Setting the environment variable `BOOKTRANSLATOR_DATA` moves everything under `%LOCALAPPDATA%\BookTranslator`

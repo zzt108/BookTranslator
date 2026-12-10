@@ -2,7 +2,7 @@
 
 Generated from the feature files. Do not edit by hand: run the tests with UPDATE_RULES_OVERVIEW=1 to regenerate.
 
-✅ 81 · ◐ 1 · ❌ 0 · ⛔ 0 · 🐞 0
+✅ 83 · ◐ 1 · ❌ 0 · ⛔ 0 · 🐞 0
 
 ## Chunking
 
@@ -10,6 +10,12 @@ Generated from the feature files. Do not edit by hand: run the tests with UPDATE
 |---|---|---|---|---|---|---|
 | Chunking.ParagraphBoundaries | A chapter is cut into chunks of at most the chosen number of words, on paragraph boundaries. | ✅ | 1 | 3 |  | Chunking.feature |
 | Chunking.LongParagraph | A paragraph longer than the limit is split after sentence ends; a single sentence longer than the limit stays whole and its chunk is marked oversized. | ✅ | 2 | 2 |  | Chunking.feature |
+
+## Diagnostics
+
+| ID | Rule | Status | Scenarios | Cases | Gaps | Feature |
+|---|---|---|---|---|---|---|
+| Diagnostics.RejectedAnswerFile | A rejected answer is saved as one file named after its project, chunk, time and attempt, holding a header, what was asked and the answer as it came; files older than 14 days are deleted at start, and a failed save never stops a run. | ✅ | 6 | 7 |  | Diagnostics.feature |
 
 ## Engine
 
@@ -123,7 +129,8 @@ Generated from the feature files. Do not edit by hand: run the tests with UPDATE
 | StringTable.TranslateOnce | A text that occurs under several ids is sent once, and every one of those ids gets its translation. | ✅ | 2 | 2 |  | StringTable.feature |
 | StringTable.CopyWithoutLetters | A text with no letter outside its tokens is not sent to the model and appears in the output unchanged. | ✅ | 2 | 2 |  | StringTable.feature |
 | StringTable.BatchLimit | Texts go to the model in source order, in batches of at most the chunk size in words and at most 40 texts; a longer text is a batch of its own. | ✅ | 2 | 4 |  | StringTable.feature |
-| StringTable.NumberedLines | A batch is sent as numbered lines and its response must hold exactly the same numbers, once each and in order, with text the file can hold. | ✅ | 2 | 11 |  | StringTable.feature |
+| StringTable.NumberedLines | A batch is sent as numbered lines and its response must hold exactly the same numbers, once each and in order, with text the file can hold. | ✅ | 3 | 16 |  | StringTable.feature |
+| StringTable.RejectedAnswer | Every string table answer refused for its numbering is handed over with its attempt, its reason, what was asked and the answer as it came; an empty, cut-off or token-differing answer is not. | ✅ | 6 | 8 |  | StringTable.feature |
 | StringTable.Request | A batch request carries the string table rules, the format's notes and the glossary in the system message and only the batch's numbered lines in the user message, never a previous batch. | ✅ | 2 | 2 |  | StringTable.feature |
 | StringTable.NoTitle | A string table run never asks the model for a title. | ✅ | 1 | 1 |  | StringTable.feature |
 | StringTable.BatchRetry | A batch whose answer has broken numbering is asked again at once, at most three times in all; a cut-off batch answer is not asked again; strings whose structural tokens differ do not make the batch be asked again. | ✅ | 5 | 5 |  | StringTable.feature |

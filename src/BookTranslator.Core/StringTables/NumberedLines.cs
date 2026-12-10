@@ -28,9 +28,9 @@ public static partial class NumberedLines
             .ToList();
         if (lines.Count == 0) throw new EmptyResponseException();
 
-        var parsed = lines.Select(l => Line().Match(l) is { Success: true } m
+        var parsed = lines.Select((l, i) => Line().Match(l) is { Success: true } m
                 ? (Number: int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture), Text: m.Groups[2].Value.Trim())
-                : throw new NumberedLinesException("unnumbered line"))
+                : throw new NumberedLinesException($"unnumbered line {i + 1} of {lines.Count}: \"{Excerpt(l)}\""))
             .ToList();
 
         var seen = new HashSet<int>();
@@ -49,6 +49,17 @@ public static partial class NumberedLines
             if (!IsXmlText(parsed[i].Text)) throw new NumberedLinesException($"invalid character in {i + 1}");
         }
         return parsed.Select(p => p.Text).ToList();
+    }
+
+    /// <summary>The start of a refused line, on one line, for the log.</summary>
+    private static string Excerpt(string line)
+    {
+        const int max = 60;
+        var clean = string.Create(line.Trim().Length, line.Trim(), static (span, source) =>
+        {
+            for (int i = 0; i < source.Length; i++) span[i] = char.IsControl(source[i]) ? '?' : source[i];
+        });
+        return clean.Length > max ? clean[..max] + "…" : clean;
     }
 
     private static bool IsXmlText(string text)
