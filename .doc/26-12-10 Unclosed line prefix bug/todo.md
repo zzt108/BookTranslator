@@ -63,7 +63,8 @@ Phase 5 (test review): skipped (user, 2026-12-11). F2 and F3 (Nits) are not done
 
 ## Manual check
 
-- [ ] **5. RDR2 run with the new build (user).** Resume the `german-translation` run without a reset for at least 100
+- [x] **5. RDR2 run with the new build (user).** Resume the `german-translation` run without a reset for at least 100
   batches.
   **Verification:** no drift; the log shows `asking 1 string one by one (unclosed prefix in …)` where batches used to
   fall back completely; the time of such a batch is close to a normal one.
+  Done: confirmed by the user on 2026-12-11.

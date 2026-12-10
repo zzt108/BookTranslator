@@ -67,8 +67,8 @@ the time (135 s against 40 s per batch). Single strings do not show it. The caus
 reason, not the line. Diagnostics are built in `.doc/26-12-10 Unnumbered line diagnostics/` (line number and excerpt in
 the message, rejected answers saved to `logs\rejected\`). Cause (batches 1343–1369): the model writes `[n~` or `[n>`
 in place of `[n]`, so the line loses its `]`; the retries repeat the same break, then every string of the batch is
-asked alone. Fix built in `.doc/26-12-10 Unclosed line prefix bug/` (keep the good lines, ask only the broken ones).
-Open: its todo task 5 (RDR2 run with the new build).
+asked alone. Fixed in `.doc/26-12-10 Unclosed line prefix bug/` (keep the good lines, ask only the broken ones),
+PR 18; checked on the RDR2 run on 2026-12-11.
 
 ### `NumberedLines.Parse` throws on a non-ASCII digit in a line prefix (2026-12-10)
 
