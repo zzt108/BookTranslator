@@ -54,8 +54,10 @@ public sealed class TranslationRun(ILlmClient llm, RetryPolicy retry, TimeProvid
 
     /// <param name="yieldAt">Checked only before a chunk that needs the model, so a running request is never cut.</param>
     /// <param name="notes">Told of every retry and of every switch to asking strings one by one.</param>
+    /// <param name="rejected">Given every string table answer refused for its numbering.</param>
     public async Task<RunResult> ExecuteAsync(RunPlan plan, IProgress<RunProgress>? progress, CancellationToken ct,
-                                              CancellationToken yieldAt = default, Action<RetryNote>? notes = null)
+                                              CancellationToken yieldAt = default, Action<RetryNote>? notes = null,
+                                              Action<RejectedAnswer>? rejected = null)
     {
         var source = TranslationSources.Load(plan.Project, plan.Paths);
         if (plan is { FromScratch: true, IsTrial: false })
@@ -95,7 +97,7 @@ public sealed class TranslationRun(ILlmClient llm, RetryPolicy retry, TimeProvid
             {
                 if (completed >= plan.Limit) break;
                 if (yieldAt.IsCancellationRequested) throw new RunYieldedException();
-                var job = Job(plan, glossary, chunk, previous, notes, () => retries++);
+                var job = Job(plan, glossary, chunk, previous, notes, rejected, () => retries++);
                 if (translated == 0 && source.ProposesTitle && string.IsNullOrWhiteSpace(project.TranslatedTitle))
                 {
                     // A placeholder would be translated faithfully ("Untitled"), so it is not sent at all.
@@ -191,7 +193,8 @@ public sealed class TranslationRun(ILlmClient llm, RetryPolicy retry, TimeProvid
     }
 
     /// <summary>Translates one chunk again, with the chunk before it as context.</summary>
-    public async Task RetranslateAsync(RunPlan plan, ChunkId id, CancellationToken ct, Action<RetryNote>? notes = null)
+    public async Task RetranslateAsync(RunPlan plan, ChunkId id, CancellationToken ct, Action<RetryNote>? notes = null,
+                                       Action<RejectedAnswer>? rejected = null)
     {
         var source = TranslationSources.Load(plan.Project, plan.Paths);
         var chunks = source.Chunks;
@@ -202,7 +205,7 @@ public sealed class TranslationRun(ILlmClient llm, RetryPolicy retry, TimeProvid
         var store = new ChunkStore(plan.ChunkFolder);
         var previous = index > 0 && store.Exists(chunks[index - 1].Id) ? store.Read(chunks[index - 1].Id) : null;
         var result = await source.Translator.TranslateAsync(
-            Job(plan, plan.ReadGlossary(), chunks[index], previous, notes, () => { }), ct);
+            Job(plan, plan.ReadGlossary(), chunks[index], previous, notes, rejected, () => { }), ct);
         store.Write(id, result.Text);
 
         if (!plan.IsTrial && RunManifest.Load(plan.Paths) is { } manifest)
@@ -213,14 +216,15 @@ public sealed class TranslationRun(ILlmClient llm, RetryPolicy retry, TimeProvid
     }
 
     private ChunkJob Job(RunPlan plan, string? glossary, SourceChunk chunk, string? previous, Action<RetryNote>? notes,
-                         Action count) =>
+                         Action<RejectedAnswer>? rejected, Action count) =>
         new(chunk, previous, plan.Project.From, plan.Project.To, glossary, plan.Profile, llm, retry,
             (attempt, ex) =>
             {
                 count();
                 notes?.Invoke(new RetryNote(chunk.Id, $"retry {attempt} ({ex.Message})"));
             },
-            text => notes?.Invoke(new RetryNote(chunk.Id, text)));
+            text => notes?.Invoke(new RetryNote(chunk.Id, text)),
+            rejected);
 
     private RunManifest OpenManifest(RunPlan plan, string? glossary, ITranslationSource source)
     {

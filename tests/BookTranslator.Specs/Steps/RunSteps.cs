@@ -96,6 +96,29 @@ public sealed class RunSteps(RunContext context)
     [Then("the notes are {}")]
     public void ThenNotes(ListArg notes) => _notes.Should().Equal(notes.Items);
 
+    private readonly List<RejectedAnswer> _rejected = [];
+    private bool _handOverFails;
+
+    private void Rejected(RejectedAnswer answer)
+    {
+        if (_handOverFails) throw new InvalidOperationException("hand over failed");
+        _rejected.Add(answer);
+    }
+
+    [Given("handing over a rejected answer fails")]
+    public void GivenHandOverFails() => _handOverFails = true;
+
+    [Then("the rejected answers are {}")]
+    public void ThenRejected(ListArg answers) => NotRefused(_rejected)
+        .Select(a => $"{a.Chunk} attempt {a.Attempt} of {a.Attempts}: {a.Reason}").Should().Equal(answers.Items);
+
+    [Then("rejected answer {int} was asked {} and answered {}")]
+    public void ThenRejectedText(int number, LinesArg asked, LinesArg answer)
+    {
+        _rejected[number - 1].Asked.Should().Be(asked.Value);
+        _rejected[number - 1].Answer.Should().Be(answer.Value);
+    }
+
     [When("the book is translated")]
     public async Task WhenTranslated()
     {
@@ -107,7 +130,7 @@ public sealed class RunSteps(RunContext context)
     public Task WhenRetranslated(int number) =>
         new TranslationRun(_llm, new RetryPolicy(new SkippingTimeProvider()), _clock).RetranslateAsync(
             new RunPlan(context.Project, context.Paths, context.Profile), new ChunkId(number, 1), CancellationToken.None,
-            Note);
+            Note, Rejected);
 
     private string? _retranslateRefusal;
 
@@ -119,7 +142,7 @@ public sealed class RunSteps(RunContext context)
         {
             await new TranslationRun(_llm, new RetryPolicy(new SkippingTimeProvider()), _clock).RetranslateAsync(
                 new RunPlan(context.Project, context.Paths, context.Profile), new ChunkId(1, number),
-                CancellationToken.None, Note);
+                CancellationToken.None, Note, Rejected);
         }
         catch (InvalidOperationException ex) { _retranslateRefusal = ex.Message; }
     }
@@ -281,7 +304,7 @@ public sealed class RunSteps(RunContext context)
         {
             _result = await run.ExecuteAsync(
                 new RunPlan(context.Project, context.Paths, context.Profile, limit, fromScratch),
-                new Collect(_progress), CancellationToken.None, notes: Note);
+                new Collect(_progress), CancellationToken.None, notes: Note, rejected: Rejected);
         }
         catch (SettingsDriftException ex) { _drift = ex; }
     }

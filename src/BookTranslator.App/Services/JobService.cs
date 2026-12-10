@@ -56,6 +56,7 @@ public sealed class JobService : BackgroundService
     private readonly SettingsStore _settings;
     private readonly JobGate _gate;
     private readonly TimeProvider _time;
+    private readonly string _rejectedFolder;
     private readonly ILogger<JobService> _logger;
 
     private readonly Lock _lock = new();
@@ -76,6 +77,7 @@ public sealed class JobService : BackgroundService
         (_settings, _gate, _time, _logger) = (settings, gate, time, logger);
         Changes = new ChangeNotifier("jobs", logger);
         _queuePath = paths.QueueJson;
+        _rejectedFolder = paths.RejectedAnswers;
         (_queue, var note) = LoadQueue();
         if (note is not null) _logger.LogWarning("{Note}", note);
     }
@@ -418,6 +420,17 @@ public sealed class JobService : BackgroundService
         void LogNote(RetryNote note) =>
             _logger.LogInformation("{Project} {Chunk}: {Text}", job.Slug, note.Chunk, note.Text);
 
+        void SaveRejected(RejectedAnswer answer)
+        {
+            var file = RejectedAnswerFile.Write(
+                _rejectedFolder, job.Slug, plan.IsTrial, answer, _time.GetLocalNow());
+            if (file is null)
+                _logger.LogWarning("{Project} {Chunk}: rejected answer not saved", job.Slug, answer.Chunk);
+            else
+                _logger.LogInformation("{Project} {Chunk}: rejected answer saved as {File}",
+                    job.Slug, answer.Chunk, file);
+        }
+
         for (int attempt = 1; ; attempt++)
         {
             bool wasReady = false; // only a failure mid-run is worth a restart, not a start that never worked
@@ -438,11 +451,11 @@ public sealed class JobService : BackgroundService
 
                 if (job.Chunk is { } chunk)
                 {
-                    await _run.RetranslateAsync(plan, chunk, ct, LogNote);
+                    await _run.RetranslateAsync(plan, chunk, ct, LogNote, SaveRejected);
                     return ($"Chunk {chunk} translated again.", null);
                 }
                 var result = await _run.ExecuteAsync(plan, new Report(p => Update(s => s with { Progress = p })), ct,
-                    yieldAt, LogNote);
+                    yieldAt, LogNote, SaveRejected);
                 if (result.TitleNote is { } titleNote)
                     _logger.LogWarning("{Project}: {Note}", job.Slug, titleNote);
                 if (result.Output is { NotDeleted.Count: > 0 } output)

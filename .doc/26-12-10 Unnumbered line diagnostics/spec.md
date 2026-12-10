@@ -83,13 +83,16 @@ result.Text))` and rethrows. `Answer` is `result.Text` unchanged (thinking inclu
 text without the header. `EmptyResponseException` and `ResponseCutOffException` are not reported (D2). The
 `structural tokens differ` check runs outside `Request`, so it is never reported.
 
+The call is guarded: an exception thrown by `OnRejected` is ignored and the original `NumberedLinesException` is
+rethrown, so the retries and the fallback behave as without a hook.
+
 `TranslationRun.Job` passes the run's `rejected` action into `ChunkJob` unchanged. The book translator
 (`ChunkedBook`) ignores `OnRejected`.
 
 ### 3.3 File (`RejectedAnswerFile`, static, Core)
 
 - `Name(string slug, bool trial, RejectedAnswer a, DateTimeOffset time)` →
-  `"{slug}{(trial ? "-trial" : "")}-{a.Chunk}-{time:yyyyMMdd-HHmmss}-a{a.Attempt}.txt"` (invariant culture).
+  `"{slug}{(trial ? "-trial" : "")}-{a.Chunk}-{time:yyyyMMdd-HHmmssfff}-a{a.Attempt}.txt"` (invariant culture).
 - `Content(string slug, bool trial, RejectedAnswer a, DateTimeOffset time)`:
 
   ```
@@ -128,12 +131,13 @@ like `OnRetry` / `OnNote`; nothing changes for book projects.
   from 1 on their own. A single-string ask (`AskAloneAsync`) also goes through `Request`; its numbering failures are
   reported too (Q1).
 - **Thread safety**: a chunk is translated by one task at a time; the counter is not shared between chunks.
-- **Name collision**: two rejections of the same chunk and attempt within one second (a retranslate right after) →
-  the second overwrites the first. Accepted (same content most likely).
+- **Name collision**: the time part has milliseconds, so two rejections of one chunk and attempt within the same
+  second (a string asked alone right after another) get their own files.
 - **Disk use**: worst case 3 files per batch of a few KB; 17 failing batches gave 51 files ≈ 0.3 MB. Pruned after 14
   days.
 - **Privacy**: the files hold book text; they stay in `%LOCALAPPDATA%` (not synced), like the logs.
-- **Write failure** (disk full, access denied): `Write` returns `null`, the run goes on; a warning line in the log.
+- **Write failure** (disk full, access denied): `Write` returns `null`, the run goes on; a warning line in the log. Any other
+  failure of the hook is ignored by `BatchTranslator.Request` (§3.2).
 - **Excerpt content**: quotes inside the excerpt are not escaped (the message is for humans); control characters are
   replaced so a log line stays one line. Surrogate pairs at the 60-character cut may be split (half a
   character at the end); accepted for a diagnostic, or cut by text elements instead (Q2).
@@ -149,7 +153,7 @@ Example Mapping: yes (agreed in Phase 1).
 |---|---|---|---|---|
 | `StringTable.NumberedLines` | Changed | `"Here it is:\n[1] A"`, 1 → `unnumbered line 1 of 2: "Here it is:"` · `"[1] A\nB"`, 1 → `unnumbered line 2 of 2: "B"` · `"[1] A\n\n  \nB"`, 1 → `unnumbered line 2 of 2: "B"` · 70 × `x` after `[1] A\n` → excerpt of 60 `x` and `…` · `"[1] A\nx\u0001y"` → `unnumbered line 2 of 2: "x?y"` · existing examples unchanged | Q2 | `StringTable.feature` |
 | `StringTable.RejectedAnswer` | New | texts "Alpha", "Beta", model answers 3× `"[1] x"` → rejected answers `0001_0001 attempt 1 of 3: missing 2`, `… 2 of 3 …`, `… 3 of 3 …`; each asked `"[1] Alpha\n[2] Beta"`, answer `"[1] x"` · 1× `"[1] x"` then good → one rejected answer (attempt 1) · 3× `""` → none · cut off → none · `"[1] hu Alpha\n[2] Beta ~z~"` (token differs) → none · good answer → none | Q1 | `StringTable.feature` |
-| `Diagnostics.RejectedAnswerFile` | New | slug `german-translation`, not trial, chunk 0001_1226, attempt 1, 2026-12-10 17:50:57 → `german-translation-0001_1226-20261210-175057-a1.txt` · trial → `german-translation-trial-0001_1226-…-a1.txt` · content = header lines + `----- asked -----` + asked + `----- answer -----` + answer verbatim · prune on 2026-12-24: file written 2026-12-09 deleted, 2026-12-10 kept, non-`.txt` kept · write into a path that is a file → returns `(null)`, no exception | — | `Diagnostics.feature` |
+| `Diagnostics.RejectedAnswerFile` | New | slug `german-translation`, not trial, chunk 0001_1226, attempt 1, 2026-12-10 17:50:57.123 → `german-translation-0001_1226-20261210-175057123-a1.txt` · trial → `german-translation-trial-0001_1226-…-a1.txt` · content = header lines + `----- asked -----` + asked + `----- answer -----` + answer verbatim · prune on 2026-12-24: file written 2026-12-09 deleted, 2026-12-10 kept, non-`.txt` kept · write into a path that is a file → returns `(null)`, no exception | — | `Diagnostics.feature` |
 
 Rule wording (proposed; the user approves):
 

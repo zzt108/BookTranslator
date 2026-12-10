@@ -9,11 +9,13 @@ public sealed record SourceChunk(ChunkId Id, string Text, int Words, bool IsOver
 
 /// <summary>
 /// What a translator needs for one chunk. <paramref name="Previous"/> is the translated chunk before it.
-/// <paramref name="OnRetry"/> gets each retry, <paramref name="OnNote"/> anything else worth a log line.
+/// <paramref name="OnRetry"/> gets each retry, <paramref name="OnNote"/> anything else worth a log line,
+/// <paramref name="OnRejected"/> each string table answer refused for its numbering.
 /// </summary>
 public sealed record ChunkJob(
     SourceChunk Chunk, string? Previous, string From, string To, string? Glossary, ModelProfile Profile,
-    ILlmClient Llm, RetryPolicy Retry, Action<int, Exception> OnRetry, Action<string> OnNote);
+    ILlmClient Llm, RetryPolicy Retry, Action<int, Exception> OnRetry, Action<string> OnNote,
+    Action<RejectedAnswer>? OnRejected = null);
 
 public sealed record ChunkTranslation(string Text, string? Warning, int CompletionTokens, double? TokensPerSecond,
                                       int Requests);

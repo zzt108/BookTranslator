@@ -156,6 +156,9 @@ public sealed class StringTableSteps(TempFolder temp, RunContext context)
     [Then("the response is refused with {}")]
     public void ThenBadAnswer(TextArg reason) => _badAnswer!.Message.Should().Contain(reason.Value!);
 
+    [Then("the refusal reads {}")]
+    public void ThenRefusalReads(TextArg reason) => _badAnswer!.Message.Should().Be(reason.Value);
+
     private IReadOnlyList<ChatMessage> _messages = [];
 
     [When("the string table request is built for {} with the glossary {}")]

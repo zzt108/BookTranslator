@@ -22,6 +22,7 @@ if (instance is null)
 }
 
 LogCleanup.Prune(paths.Logs, DateTime.Now);
+RejectedAnswerFile.Prune(paths.RejectedAnswers, DateTime.Now);
 
 // After the single-instance check: a second instance must never clear the running one's pending books.
 new FileProjectStore(() => settings.ProjectsRoot, new ShellFolderRecycler()).ClearReceived();

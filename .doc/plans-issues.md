@@ -64,8 +64,17 @@ job from days ago still worth showing, or only one from the current session?
 Seen in the RDR2 check of `.doc/26-12-10 String table retries bug/` (batches 1214–1342, new build): 17 of 129 batches
 got an answer with an unnumbered line three times and then asked 570 strings one by one; those batches took 34 % of
 the time (135 s against 40 s per batch). Single strings do not show it. The cause is unknown: the log names the
-reason, not the line. First step: put the start of the offending line into the `NumberedLinesException` message, then
-run a few hundred batches.
+reason, not the line. Diagnostics are built in `.doc/26-12-10 Unnumbered line diagnostics/` (line number and excerpt in
+the message, rejected answers saved to `logs\rejected\`). Open: its todo task 8 (resume the run, read the saved
+answers, record the kinds of failure here); the cause and its fix come after that.
+
+### `NumberedLines.Parse` throws on a non-ASCII digit in a line prefix (2026-12-10)
+
+Found in the spec review of `.doc/26-12-10 Unclosed line prefix bug/` (S6). The `Line` regex uses `\d`, which in .NET
+matches every Unicode decimal digit (`１`, `١`, …), but `int.Parse(…, CultureInfo.InvariantCulture)` accepts only
+`0`–`9` and throws `FormatException`. That is not a `BadAnswerException`, so a model answer like `[１] x` would fail the
+run instead of being asked again. Unlikely with the current models. Fix: `[0-9]` in `Line` (or `RegexOptions.ECMAScript`)
+and `int.TryParse`; the new `Salvage` of that bug folder already reads numbers this way.
 
 ## Waiting for a manual check
 
