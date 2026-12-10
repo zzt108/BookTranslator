@@ -116,7 +116,7 @@ this PR is merged.
 
 ## Manual check
 
-- [ ] **8. RDR2 run with the new build (user).** Resume the `german-translation` run without a reset for at least 100
+- [x] **8. RDR2 run with the new build (user).** Resume the `german-translation` run without a reset for at least 100
   batches.
   **Verification:** no drift; `%LOCALAPPDATA%\BookTranslator\logs\rejected\` holds files for the failing batches; the
   log names them; `unnumbered line` messages hold line number and excerpt. Read a handful and record the kinds of
@@ -124,3 +124,6 @@ this PR is merged.
   Progress (2026-12-10): batches 1343–1352 with the new build; 2 batches (1343, 1349) failed 3 times each, all six
   files show an unclosed prefix (`[19~…`, `[23~…`); the log names every file. Evidence and fix:
   `.doc/26-12-10 Unclosed line prefix bug/`.
+  Done: closed early by the user's decision (2026-12-10), after batches 1343–1369 instead of 100: the cause is
+  already clear. 5 batches (1343, 1349, 1356, 1365, 1369) were refused, each for an unclosed prefix (`[n~` or `[n>`
+  in place of `[n]`); no other kind of failure was seen. The log names every saved file and has no drift entry.

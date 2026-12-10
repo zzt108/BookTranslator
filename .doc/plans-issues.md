@@ -65,8 +65,9 @@ Seen in the RDR2 check of `.doc/26-12-10 String table retries bug/` (batches 121
 got an answer with an unnumbered line three times and then asked 570 strings one by one; those batches took 34 % of
 the time (135 s against 40 s per batch). Single strings do not show it. The cause is unknown: the log names the
 reason, not the line. Diagnostics are built in `.doc/26-12-10 Unnumbered line diagnostics/` (line number and excerpt in
-the message, rejected answers saved to `logs\rejected\`). Open: its todo task 8 (resume the run, read the saved
-answers, record the kinds of failure here); the cause and its fix come after that.
+the message, rejected answers saved to `logs\rejected\`). Cause (batches 1343–1369): the model writes `[n~` or `[n>`
+in place of `[n]`, so the line loses its `]`; the retries repeat the same break, then every string of the batch is
+asked alone. Fix planned in `.doc/26-12-10 Unclosed line prefix bug/` (keep the good lines, ask only the broken ones).
 
 ### `NumberedLines.Parse` throws on a non-ASCII digit in a line prefix (2026-12-10)
 
