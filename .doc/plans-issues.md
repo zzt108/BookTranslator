@@ -59,6 +59,33 @@ memory only. Not a regression (the same before that feature); out of its scope, 
 Idea: persist the last outcome (a small file next to `queue.json`) and load it at start. Open: is the outcome of a
 job from days ago still worth showing, or only one from the current session?
 
+### String table runs spend about half their time on retries (2026-12-10)
+
+**Actual:** the full job of "RDR2 German Translation" (Qwen3.6 35B A3B Q6_K, temperature 0.3, context 16384, 40-line
+batches) had 811 retries for 1193 chunks; the ETA for the remaining 4396 chunks is about 100 h. In the llama-server
+log of 2026-12-10: 716 fresh batch requests, 429 identical re-asks (cached prompt, 4 tokens), 4295 single-line
+requests. The re-asks generated 661k of the 1.37M batch tokens, so roughly half the generation time went to retries.
+**Expected:** a bad answer costs a fraction of a batch, not a full one, and a runaway answer is stopped early.
+**Causes** (code reading and log counts, nothing changed):
+- Runaway generations: 28 requests (8 fresh, 20 retries) generated 15–16k tokens, a repetition loop that stops only
+  at the context limit (`ResponseCutOffException`); about 9 min each at 30 t/s, about 4 h on that day. No request sets
+  `max_tokens`, and the profile sends no sampling setting but temperature (no top_p / top_k / presence or repeat
+  penalty).
+- Whole-batch re-ask: `StringTableSource.BatchTranslator.AskAsync` treats one structural token mismatch in any of the
+  40 lines as a failed attempt and re-asks the whole batch, up to 3 times, before asking the mismatched lines alone.
+- When all 3 batch attempts fail with a `NumberedLinesException` (missing, merged or duplicated line numbers), every
+  line of the batch is asked alone (40 small requests, each with its own retries).
+- `RetryPolicy` waits 10 s before every retry; meant for a server failure, it is pure waiting on a bad answer (about
+  1.2 h on that day).
+- The retry reason is not logged (`onRetry` ignores the exception), so the split by cause above had to be inferred
+  from token counts.
+Ideas: a `max_tokens` cap derived from the batch size (for example 3× its input); sampling settings in the profile
+as the model card recommends (to check for Qwen3.6); re-ask only the mismatched lines; no delay on a bad answer;
+log the retry reason. Caution: temperature is part of the run fingerprint (`run.json`), so changing it in a running
+project's profile probably makes a different run; to check before.
+(Reported 26-12-10 while the RDR2 German Translation full job was running. Not drafted; branch `bug/string-table-retries`
+to be created when picked up.)
+
 ## Waiting for a manual check
 
 - **Atomic write access denied bug**, `.doc/26-12-09 Atomic write access denied bug/` task 6 (rules
@@ -83,6 +110,21 @@ job from days ago still worth showing, or only one from the current session?
   Qwen Q6_K, 29.3 GB).
 
 ## Ideas
+
+### Sampling settings in model profiles (2026-12-10)
+
+Split off from `.doc/26-12-10 String table retries bug/` (Phase 1, decision 3). `RequestSettings` holds only
+temperature, the thinking switch and the prompt kind; the Qwen3.6 model card recommends for non-thinking mode
+temperature 0.7, top_p 0.8, top_k 20, min_p 0, presence_penalty 1.5 (presence_penalty 0–2 against endless repetition;
+high values may cause language mixing). Needs its own feature folder (Phase 1).
+Open questions:
+- Fingerprint: these settings change the translation, so they belong in `RunFingerprint`; a run file written before
+  them has no values. Changing the built-in Qwen profile makes a running project drift (Restore needs a profile with
+  the old values, for example a clone).
+- presence_penalty and numbered lines: a batch answer repeats `[`, `]`, digits and `~z~` 40 times; a strong penalty may
+  raise the structural token failures instead of lowering them. Measure with a trial (retries and warnings per 50
+  batches) before choosing the built-in values.
+- Profile editor: which fields are shown, and "not sent" (null) as the default for other models.
 
 ### More editable metadata: original title, publisher, date, series (2026-12-07)
 
