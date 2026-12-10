@@ -1,8 +1,14 @@
 # BookTranslator
 
-A Windows tray app that translates EPUB and PDF books with a language model running on your own computer.
-It installs and runs [llama.cpp](https://github.com/ggml-org/llama.cpp)'s `llama-server`, and you use it in the
-browser. The book text is not sent to a translation service.
+A Windows tray app that translates EPUB and PDF books, and game string tables (XML), with a language model
+running on your own computer. It installs and runs [llama.cpp](https://github.com/ggml-org/llama.cpp)'s
+`llama-server`, and you use it in the browser. The book text is not sent to a translation service.
+
+![The browser, the tray app and llama-server all run on your computer; the internet is used only to download the engine and the model](docs/images/architecture.svg)
+
+- Long jobs are safe to interrupt: every finished chunk is saved, and a run continues where it stopped.
+- Several books can be queued and left to run overnight.
+- A short trial on the first chunks lets you judge a model, a language pair or a glossary before the full run.
 
 ## Requirements
 
@@ -49,22 +55,30 @@ A profile is a model with its server and request settings. The built-in one is Q
 (`Qwen3.6-35B-A3B-UD-Q6_K.gguf`). It cannot be edited: `Clone` it and change the copy, for example another file
 of a Hugging Face repository, a local `.gguf` file, or `--n-cpu-moe` (raise it when the GPU runs out of memory).
 
+Each project chooses its profile on the Source tab. When a job needs another profile than the one loaded, the
+app restarts `llama-server` with it; there is no global engine choice.
+
 ## A book, from upload to EPUB
 
-On the `Projects` page drop EPUB or PDF books, or click to choose them (up to 20 at a time). Each file is copied
-into a new project; the original is not changed. A book that is already in a project is recognized by its content,
-and the app asks before it creates another one. Then go through the project's tabs from left to right.
+On the `Projects` page use `Add books`, or drop EPUB, PDF or XML files anywhere on the page (up to 20 at a
+time). Each file is copied into a new project; the original is not changed. A book that is already in a project
+is recognized by its content, and the app asks before it creates another one. The project list can be filtered
+by name and sorted by name or creation date. Then go through the project's tabs from left to right.
+
+![Project tabs: Source, Glossary (optional), Trial, Run, Review (optional), Output](docs/images/project-tabs.svg)
 
 `Delete project…` on a project's page moves its folder to the Recycle Bin.
 
-1. **Source.** Set the languages and `Save`. The translated title is proposed by the first trial or run, and you
-   can edit it. Check the extracted text, especially for a PDF: a PDF has no real
-   paragraphs, so they are guessed. A chunk is the piece of text sent to the model in one request.
+1. **Source.** Set the languages, the profile and the chunk size, and `Save`. The translated title is proposed
+   by the first trial or run; the title and the authors (several separated by `&`, as in Calibre) are saved as
+   soon as you leave the field, and an existing output is rewritten with them. Check the extracted text,
+   especially for a PDF: a PDF has no real paragraphs, so they are guessed. A chunk is the piece of text sent to
+   the model in one request.
 2. **Glossary** (optional). One `Source = Target` pair per line, for names and recurring terms.
 3. **Trial.** Translates the first chunks to judge the quality. `Run trial` continues where it stopped;
    `Re-run from scratch` deletes this profile's trial first, use it after changing the glossary.
-4. **Run.** Translates the whole book, `Start now` or at a clock time. Finished chunks are saved, so a
-   cancelled or interrupted run continues where it was. `Cancel` therefore works as a pause.
+4. **Run.** Translates the whole book: `Add to queue`, or `Schedule` it for a clock time. Finished chunks are
+   saved, so a paused or interrupted run continues where it was.
 5. **Review** (optional). Source and translation side by side, chunk by chunk. Edit and `Save`, or
    `Translate again`. Chunks with a different number of paragraphs are flagged.
 6. **Output.** The EPUB and a Markdown file, written at the end of a run and named after the language and the
@@ -77,17 +91,62 @@ project's `archive` folder.
 Languages: Czech, Danish, Dutch, English, French, German, Hungarian, Italian, Polish, Portuguese, Romanian,
 Slovak, Spanish. Only a few have been tried with the model; judge yours with a trial.
 
-## Overnight runs
+## The queue and overnight runs
 
-Schedule the run on the Run tab and leave the app running. The computer is kept awake while a job waits or
-runs. Closing a laptop lid can still suspend it, depending on the Windows power settings. One job runs at a
-time.
+![The queue runs full runs one after another; a trial or Translate again steps in between two chunks](docs/images/queue.svg)
+
+Full runs go into one queue and run one after another; one job runs at a time. The queue is shown on the
+Dashboard: move books up or down, `Remove`, `Retry` a failed one, `Pause queue`, or `Start now` to drop the
+start time.
+
+- The start time belongs to the queue, not to a book. `Schedule` on the Run tab adds the book and sets it.
+- A book that fails stays in the list as failed and is skipped; the queue goes on.
+- `Pause` stops the running book and pauses the queue. The finished chunks are kept; only the chunk in
+  progress is lost.
+- A trial or `Translate again` is never queued. During a full run it waits for the current chunk, runs, and then
+  the same book continues.
+- The queue is saved and restored at the next start: paused if it was running, still waiting if its start time
+  is ahead.
+
+For an overnight run, schedule it and leave the app running. The computer is kept awake while a job waits or
+runs. Closing a laptop lid can still suspend it, depending on the Windows power settings.
+
+## String tables (XML)
+
+A string table is an XML file of `id` → text pairs that a program looks up its texts in. The supported format is
+the Red Dead Redemption 2 language file used by the *Universal RDR2 String Translator* mod:
+
+```xml
+<StringTable>
+  <String id="0x00056E38">~1~ stow</String>
+</StringTable>
+```
+
+Upload the `.xml` like a book; an unexpected structure is refused at upload with the reason. The project works
+the same way, with these differences:
+
+![String table flow: distinct texts, numbered batches, strict check, output XML with the same structure](docs/images/string-table.svg)
+
+- Each distinct text is translated once; texts without a letter are copied unchanged.
+- The texts go to the model in batches of numbered lines. The answer is checked strictly: complete numbering,
+  not cut off, and the game's control codes (`~1~`, `~z~`, `~sl:0.0:3.5~`, …) kept. A bad answer is asked again
+  only where needed, and a string that keeps failing keeps its source text with a warning; the run never fails
+  on one string. Every retry is logged with its reason.
+- The Source tab has no title, author or PDF fields. Put the game's names and setting into the glossary.
+- The Review tab shows numbered lines and checks them on `Save`.
+- The output is one `.xml` with exactly the source's ids, order and formatting; strings not translated yet keep
+  their source text.
+
+A full RDR2 file (about 257,000 strings) takes days, so the queue's pause and resume matter here.
 
 ## Monitoring
 
-The `Dashboard` shows the engine state, VRAM, GPU and RAM use, the running job with its speed and remaining
-time, the result of the last job, and unfinished runs that can be resumed. `Logs` shows the `llama-server` and
-app logs.
+The `Dashboard` has two columns. The wide one shows the work: the book being translated with its speed and
+remaining time, the queue, and unfinished runs that are not queued. The narrow one shows the system: the engine
+state and loaded profile (with `Stop`), VRAM, GPU and RAM use. `Logs` shows the `llama-server` and app logs.
+
+The version, for example `v1.16 · 2026-12-10 09:30 UTC`, is shown at the right end of the menu bar and in the
+tray tooltip.
 
 ## Where the data is
 
@@ -120,6 +179,7 @@ to another folder.
   output lists the beginning of each chapter.
 - The authors of the output come from the source book's metadata and cannot be edited.
 - Scanned PDFs are not supported (no OCR).
+- Only the RDR2 string table format is supported, with one source language file per project.
 
 Ideas and open issues are collected in [.doc/plans-issues.md](.doc/plans-issues.md).
 
@@ -135,6 +195,8 @@ dotnet test BookTranslator.slnx
 | `src/BookTranslator.App` | host, tray icon, Windows implementations, Blazor pages |
 | `tests/BookTranslator.Specs` | Reqnroll feature files and step definitions |
 | `.doc` | specifications, task lists and reviews, one folder per feature or bug |
+| `docs/images` | the diagrams of this README |
+| `.version` | one empty `pr-<N>` marker per feature; the highest `N` is the version's feature number |
 
 ## Behaviour-driven development
 

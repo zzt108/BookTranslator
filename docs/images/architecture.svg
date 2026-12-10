@@ -1,0 +1,59 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 340" width="880" height="340" font-family="Segoe UI, system-ui, -apple-system, Helvetica, Arial, sans-serif">
+  <title>BookTranslator: everything runs on your own computer</title>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#475569"/>
+    </marker>
+  </defs>
+  <rect width="880" height="340" rx="14" fill="#ffffff"/>
+
+  <!-- machine boundary -->
+  <rect x="16" y="16" width="848" height="308" rx="12" fill="#f8fafc" stroke="#94a3b8" stroke-dasharray="6 5"/>
+  <text x="34" y="42" font-size="14" font-weight="600" fill="#334155">Your Windows computer</text>
+  <text x="846" y="42" font-size="12" fill="#64748b" text-anchor="end">loopback only: no book text leaves the machine</text>
+
+  <!-- browser -->
+  <rect x="40" y="70" width="170" height="110" rx="10" fill="#eff6ff" stroke="#2563eb" stroke-width="1.5"/>
+  <text x="125" y="100" font-size="15" font-weight="600" fill="#1e3a8a" text-anchor="middle">Browser</text>
+  <text x="125" y="124" font-size="12" fill="#334155" text-anchor="middle">Dashboard · Projects</text>
+  <text x="125" y="142" font-size="12" fill="#334155" text-anchor="middle">Setup · Profiles · Logs</text>
+  <text x="125" y="166" font-size="11" fill="#64748b" text-anchor="middle">127.0.0.1:5170</text>
+
+  <!-- app -->
+  <rect x="300" y="60" width="280" height="160" rx="10" fill="#ecfdf5" stroke="#059669" stroke-width="1.5"/>
+  <text x="440" y="88" font-size="15" font-weight="600" fill="#064e3b" text-anchor="middle">BookTranslator (tray app)</text>
+  <rect x="318" y="102" width="244" height="40" rx="6" fill="#ffffff" stroke="#a7f3d0"/>
+  <text x="440" y="127" font-size="12" fill="#334155" text-anchor="middle">App: Blazor Server UI, tray icon, Windows</text>
+  <rect x="318" y="152" width="244" height="54" rx="6" fill="#ffffff" stroke="#a7f3d0"/>
+  <text x="440" y="173" font-size="12" fill="#334155" text-anchor="middle">Core: reading, chunking, queue,</text>
+  <text x="440" y="191" font-size="12" fill="#334155" text-anchor="middle">prompts, checks, EPUB / XML output</text>
+
+  <!-- engine -->
+  <rect x="670" y="70" width="170" height="110" rx="10" fill="#fff7ed" stroke="#ea580c" stroke-width="1.5"/>
+  <text x="755" y="100" font-size="15" font-weight="600" fill="#7c2d12" text-anchor="middle">llama-server</text>
+  <text x="755" y="124" font-size="12" fill="#334155" text-anchor="middle">llama.cpp, CUDA or CPU</text>
+  <text x="755" y="142" font-size="12" fill="#334155" text-anchor="middle">loads the .gguf model</text>
+  <text x="755" y="166" font-size="11" fill="#64748b" text-anchor="middle">127.0.0.1:8080</text>
+
+  <!-- arrows browser <-> app -->
+  <line x1="212" y1="125" x2="298" y2="125" stroke="#475569" stroke-width="1.5" marker-start="url(#arrow)" marker-end="url(#arrow)"/>
+  <text x="255" y="116" font-size="11" fill="#475569" text-anchor="middle">pages</text>
+  <!-- app <-> engine -->
+  <line x1="582" y1="125" x2="668" y2="125" stroke="#475569" stroke-width="1.5" marker-start="url(#arrow)" marker-end="url(#arrow)"/>
+  <text x="625" y="116" font-size="11" fill="#475569" text-anchor="middle">chunks</text>
+  <text x="625" y="142" font-size="11" fill="#475569" text-anchor="middle">translations</text>
+
+  <!-- storage -->
+  <rect x="160" y="250" width="290" height="56" rx="8" fill="#ffffff" stroke="#cbd5e1"/>
+  <text x="305" y="272" font-size="12" font-weight="600" fill="#334155" text-anchor="middle">Documents\BookTranslator\&lt;project&gt;\</text>
+  <text x="305" y="292" font-size="11" fill="#64748b" text-anchor="middle">source, glossary, chunks, trials, output</text>
+  <rect x="480" y="250" width="290" height="56" rx="8" fill="#ffffff" stroke="#cbd5e1"/>
+  <text x="625" y="272" font-size="12" font-weight="600" fill="#334155" text-anchor="middle">%LOCALAPPDATA%\BookTranslator\</text>
+  <text x="625" y="292" font-size="11" fill="#64748b" text-anchor="middle">settings, engine builds, models, profiles, logs</text>
+  <line x1="400" y1="222" x2="330" y2="248" stroke="#94a3b8" stroke-width="1.2" marker-end="url(#arrow)"/>
+  <line x1="480" y1="222" x2="590" y2="248" stroke="#94a3b8" stroke-width="1.2" marker-end="url(#arrow)"/>
+
+  <!-- internet: only for downloads -->
+  <text x="735" y="214" font-size="11" fill="#64748b" text-anchor="middle">Internet is used only to download</text>
+  <text x="735" y="230" font-size="11" fill="#64748b" text-anchor="middle">llama.cpp (GitHub) and models (Hugging Face)</text>
+</svg>

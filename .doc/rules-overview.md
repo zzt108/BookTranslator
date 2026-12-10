@@ -2,7 +2,7 @@
 
 Generated from the feature files. Do not edit by hand: run the tests with UPDATE_RULES_OVERVIEW=1 to regenerate.
 
-✅ 78 · ◐ 1 · ❌ 0 · ⛔ 0 · 🐞 0
+✅ 81 · ◐ 1 · ❌ 0 · ⛔ 0 · 🐞 0
 
 ## Chunking
 
@@ -108,6 +108,7 @@ Generated from the feature files. Do not edit by hand: run the tests with UPDATE
 | Run.Resume | A run translates only the chunks that are not there yet; half-written files are removed; the output is written even when nothing was left to translate. | ✅ | 3 | 3 |  | Run.feature |
 | Run.TrialLimit | A trial translates the first chunks of the book into a folder of its own, per profile. | ✅ | 5 | 5 |  | Run.feature |
 | Run.ScheduledStart | A run set for a time of day starts at the next occurrence of that time; the current minute starts now. | ✅ | 1 | 4 |  | Run.feature |
+| Run.RetryLog | Every retry and every switch to asking strings one by one is reported with the chunk and the reason; the run's retry count counts only the retries. | ✅ | 6 | 6 |  | Run.feature |
 
 ## StringTable
 
@@ -125,7 +126,8 @@ Generated from the feature files. Do not edit by hand: run the tests with UPDATE
 | StringTable.NumberedLines | A batch is sent as numbered lines and its response must hold exactly the same numbers, once each and in order, with text the file can hold. | ✅ | 2 | 11 |  | StringTable.feature |
 | StringTable.Request | A batch request carries the string table rules, the format's notes and the glossary in the system message and only the batch's numbered lines in the user message, never a previous batch. | ✅ | 2 | 2 |  | StringTable.feature |
 | StringTable.NoTitle | A string table run never asks the model for a title. | ✅ | 1 | 1 |  | StringTable.feature |
-| StringTable.Fallback | A batch whose response stays unusable is asked again string by string; a string that still fails keeps its source text, gets a warning, and the run goes on. Only a failure to reach the model stops the run. | ✅ | 6 | 7 |  | StringTable.feature |
+| StringTable.BatchRetry | A batch whose answer has broken numbering is asked again at once, at most three times in all; a cut-off batch answer is not asked again; strings whose structural tokens differ do not make the batch be asked again. | ✅ | 5 | 5 |  | StringTable.feature |
+| StringTable.Fallback | The strings a batch could not give are asked one by one, each at most three times in all; a string that still fails keeps its source text, gets a warning, and the run goes on. Only a failure to reach the model stops the run. | ✅ | 5 | 5 |  | StringTable.feature |
 | StringTable.SameIdsAndOrder | The output holds every id of the source exactly once, in the source's order. | ✅ | 1 | 1 |  | StringTable.feature |
 | StringTable.EdgeWhitespace | A translation gets the leading and trailing whitespace of its source text, whatever the model put around it. | ✅ | 1 | 2 |  | StringTable.feature |
 | StringTable.Untranslated | Strings whose batch is not translated yet, or whose stored batch is unreadable, keep their source text, so the output is always complete. | ✅ | 2 | 2 |  | StringTable.feature |
@@ -140,7 +142,8 @@ Generated from the feature files. Do not edit by hand: run the tests with UPDATE
 | Translation.ResponseCleanup | Thinking blocks and surrounding space are removed from a response and it is split into paragraphs on blank lines; an empty response is an error. A response cut off at the length limit is an error too. | ✅ | 3 | 6 |  | Translation.feature |
 | Translation.ParagraphCountCheck | A chunk whose translation has a different number of paragraphs than its source gets a warning; it is not translated again. | ✅ | 1 | 3 |  | Translation.feature |
 | Translation.PromptStrategy | For any target language a chat model gets a system and a user message; the system message carries the glossary and, for a Hungarian target only, also the Hungarian dialogue rules. | ✅ | 2 | 3 |  | Translation.feature |
-| Translation.Retry | A failed request is tried three times, 10 seconds apart; the last error fails the job. A cancelled job is not retried. | ✅ | 3 | 3 |  | Translation.feature |
+| Translation.Retry | A failed request is tried up to three times in all; only a failure of the model server waits 10 seconds before the next try, a bad answer is asked again at once. The last error fails the job. A cancelled job is not retried. | ✅ | 5 | 5 |  | Translation.feature |
+| Translation.OutputLimit | A request allows the model at most one and a half times as many tokens as the text to translate has characters, but at least 256; with thinking on it sends no limit. | ✅ | 7 | 10 |  | Translation.feature |
 | Translation.PreviousContext | Each request carries the last two paragraphs of the previous chunk's translation as context, also when that chunk was translated earlier. | ✅ | 3 | 3 |  | Translation.feature |
 | Translation.TitleLanguage | A translated title belongs to the project's language pair: changing the source or target language, by hand or by restoring a run's settings, clears it. | ✅ | 2 | 4 |  | Translation.feature |
 | Translation.Title | A run that translates at least one chunk, a trial or the full run, first translates the book's title when the project has none yet; an answer that is not a single line, or is much longer than the original, is dropped. A book whose title is still a placeholder (see `Reading.SourceTitle`) gets no title request; the run's title note says to type the title by hand. Re-translations and runs that translate nothing leave the title alone. Retries of the title request are counted with the chunks' retries. | ✅ | 16 | 24 |  | Translation.feature |

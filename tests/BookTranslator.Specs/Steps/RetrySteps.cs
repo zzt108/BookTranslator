@@ -19,6 +19,9 @@ public sealed class RetrySteps : IDisposable
     public void GivenFails(TextArg message) =>
         _llm.Behaviours.Enqueue(() => throw new HttpRequestException(message.Value));
 
+    [Given("the model's answer is cut off")]
+    public void GivenCutOff() => _llm.Behaviours.Enqueue(() => throw new ResponseCutOffException());
+
     [Given("the model answers {}")]
     public void GivenAnswers(TextArg text) => _llm.Behaviours.Enqueue(() => new LlmResult(text.Value!, 1, null));
 
@@ -36,7 +39,7 @@ public sealed class RetrySteps : IDisposable
         try
         {
             var result = await new RetryPolicy(_time).ExecuteAsync(
-                ct => _llm.ChatAsync([], settings, ct), (_, _) => _retries++, _cancel.Token);
+                ct => _llm.ChatAsync([], settings, null, ct), (_, _) => _retries++, _cancel.Token);
             _result = result.Text;
         }
         catch (Exception ex) { _error = ex; }

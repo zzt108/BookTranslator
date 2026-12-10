@@ -59,7 +59,7 @@ Feature: Translation
       And the system message contains "Hogwarts = Roxfort"
 
   Rule: Translation.Retry
-    A failed request is tried three times, 10 seconds apart; the last error fails the job. A cancelled job is not retried.
+    A failed request is tried up to three times in all; only a failure of the model server waits 10 seconds before the next try, a bad answer is asked again at once. The last error fails the job. A cancelled job is not retried.
 
     Scenario: Two failures and a success
       Given the model fails with "first"
@@ -80,6 +80,69 @@ Feature: Translation
       Given the job is cancelled during the call
       When the chunk is requested with retries
       Then the request is cancelled after 1 call
+
+    Scenario: A bad answer is asked again at once
+      Given the model's answer is cut off
+      And the model's answer is cut off
+      And the model answers "Szia."
+      When the chunk is requested with retries
+      Then the result is "Szia." after 2 retries and 0 seconds of waiting
+
+    Scenario: Only the server failure is followed by a wait
+      Given the model fails with "first"
+      And the model's answer is cut off
+      And the model answers "Szia."
+      When the chunk is requested with retries
+      Then the result is "Szia." after 2 retries and 10 seconds of waiting
+
+  Rule: Translation.OutputLimit
+    A request allows the model at most one and a half times as many tokens as the text to translate has characters, but at least 256; with thinking on it sends no limit.
+
+    Scenario Outline: The limit follows the length of the text
+      Then the output limit for a text of <characters> characters is <limit>
+
+      Examples:
+        | characters | limit |
+        | 6          | 256   |
+        | 171        | 256   |
+        | 175        | 262   |
+        | 2000       | 3000  |
+
+    Scenario: With thinking on there is no limit
+      Given the profile has thinking on
+      Then there is no output limit for a text of 2000 characters
+
+    Scenario: The limit is sent to the model server
+      Given the model server sends a response that ends with "stop"
+      When the chunk is requested from the model server with a limit of 300
+      Then the request to the model server allows at most 300 tokens
+
+    Scenario: Without a limit none is sent
+      Given the model server sends a response that ends with "stop"
+      When the chunk is requested from the model server
+      Then the request body does not hold "max_tokens"
+
+    # Chunk 2 is 499 characters long; the previous passage in the same request does not count.
+    Scenario: A book request is limited by its chunk, not by the context sent with it
+      Given a book with chunks of "10", "100" words
+      And chunk 1 was translated as "Previous passage."
+      When the book is translated
+      Then request 1 allows at most 748 tokens
+
+    Scenario: The title request is sent with a limit
+      Given a book of 1 chunks
+      And the project has no translated title
+      And the model translates the title as "A hobbit"
+      When the book is translated
+      Then request 1 allows at most 256 tokens
+
+    # The batch is sent as 307 characters of numbered lines, then its first string alone as 153.
+    Scenario: A string table request is limited by its numbered lines
+      Given a string table project with texts of "50", "50" words
+      And the next 1 response is cut off
+      When the book is translated
+      Then request 1 allows at most 460 tokens
+      And request 2 allows at most 256 tokens
 
   Rule: Translation.PreviousContext
     Each request carries the last two paragraphs of the previous chunk's translation as context, also when that chunk was translated earlier.

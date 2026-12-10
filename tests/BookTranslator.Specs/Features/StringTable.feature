@@ -212,21 +212,58 @@ Feature: StringTable
       When the book is translated
       Then the model was asked 2 times
 
-  Rule: StringTable.Fallback
-    A batch whose response stays unusable is asked again string by string; a string that still fails keeps its source text, gets a warning, and the run goes on. Only a failure to reach the model stops the run.
+  Rule: StringTable.BatchRetry
+    A batch whose answer has broken numbering is asked again at once, at most three times in all; a cut-off batch answer is not asked again; strings whose structural tokens differ do not make the batch be asked again.
 
-    Scenario Outline: A batch that stays unusable is asked string by string
+    Scenario: Numbering broken to the end sends the strings one by one
       Given a string table project with the texts "Alpha", "Beta"
-      And <failure>
+      And the model then answers 3 times with the lines "[1] x"
       When the book is translated
       Then the model was asked 5 times
       And batch 1 is stored as "[1] hu Alpha\n[2] hu Beta"
       And batch 1 has the warning (null)
 
-      Examples:
-        | failure                                               |
-        | the model then answers 3 times with the lines "[1] x" |
-        | the next 3 responses are cut off                      |
+    Scenario: Numbering broken once is asked again as a batch
+      Given a string table project with the texts "Alpha", "Beta"
+      And the model then answers 1 time with the lines "[1] x"
+      When the book is translated
+      Then the model was asked 2 times
+      And batch 1 is stored as "[1] hu Alpha\n[2] hu Beta"
+      And batch 1 has the warning (null)
+
+    Scenario: Empty answers to the end send the strings one by one
+      Given a string table project with the texts "Alpha", "Beta"
+      And the model then answers 3 times with the lines ""
+      When the book is translated
+      Then the model was asked 5 times
+      And batch 1 is stored as "[1] hu Alpha\n[2] hu Beta"
+      And batch 1 has the warning (null)
+
+    Scenario: A cut-off batch is not asked again
+      Given a string table project with the texts "Alpha", "Beta"
+      And the next 1 response is cut off
+      When the book is translated
+      Then the model was asked 3 times
+      And batch 1 is stored as "[1] hu Alpha\n[2] hu Beta"
+      And batch 1 has the warning (null)
+
+    Scenario: Only the string that lost a structural token is asked again
+      Given a string table project with the texts "~1~ Alpha", "Beta"
+      And the model then answers 1 time with the lines "[1] x\n[2] y"
+      When the book is translated
+      Then the model was asked 2 times
+      And batch 1 is stored as "[1] hu ~1~ Alpha\n[2] y"
+
+  Rule: StringTable.Fallback
+    The strings a batch could not give are asked one by one, each at most three times in all; a string that still fails keeps its source text, gets a warning, and the run goes on. Only a failure to reach the model stops the run.
+
+    Scenario: A string asked alone is asked again after a cut-off
+      Given a string table project with the texts "Alpha", "Beta"
+      And the next 2 responses are cut off
+      When the book is translated
+      Then the model was asked 4 times
+      And batch 1 is stored as "[1] hu Alpha\n[2] hu Beta"
+      And batch 1 has the warning (null)
 
     Scenario: A string that still fails keeps its source text
       Given a string table project with the texts "Alpha", "Beta"
@@ -243,13 +280,6 @@ Feature: StringTable
       Then the model was asked 3 times
       And batch 1 is stored as "[1] Alpha"
       And batch 1 has the warning "line 1: source text kept (unnumbered line)"
-
-    Scenario: Only the string that lost a structural token is asked again
-      Given a string table project with the texts "~1~ Alpha", "Beta"
-      And the model then answers 3 times with the lines "[1] x\n[2] y"
-      When the book is translated
-      Then the model was asked 4 times
-      And batch 1 is stored as "[1] hu ~1~ Alpha\n[2] y"
 
     Scenario: A model that cannot be reached stops the run
       Given a string table project with the texts "Alpha", "Beta"

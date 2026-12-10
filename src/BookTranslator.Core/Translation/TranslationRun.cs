@@ -30,6 +30,9 @@ public sealed record RunResult(bool IsTrial, int Completed, int Total, int Trans
     public string Summary => IsTrial ? $"trial {Completed}/{Total}" : $"{Completed}/{Total} chunks";
 }
 
+/// <summary>A retry, or another turn of a chunk's translation worth a log line.</summary>
+public sealed record RetryNote(ChunkId Chunk, string Text);
+
 public sealed class SettingsDriftException(IReadOnlyList<string> changed)
     : Exception($"Settings changed since the run started: {string.Join(", ", changed)}")
 {
@@ -50,8 +53,9 @@ public sealed class TranslationRun(ILlmClient llm, RetryPolicy retry, TimeProvid
     }
 
     /// <param name="yieldAt">Checked only before a chunk that needs the model, so a running request is never cut.</param>
+    /// <param name="notes">Told of every retry and of every switch to asking strings one by one.</param>
     public async Task<RunResult> ExecuteAsync(RunPlan plan, IProgress<RunProgress>? progress, CancellationToken ct,
-                                              CancellationToken yieldAt = default)
+                                              CancellationToken yieldAt = default, Action<RetryNote>? notes = null)
     {
         var source = TranslationSources.Load(plan.Project, plan.Paths);
         if (plan is { FromScratch: true, IsTrial: false })
@@ -91,6 +95,7 @@ public sealed class TranslationRun(ILlmClient llm, RetryPolicy retry, TimeProvid
             {
                 if (completed >= plan.Limit) break;
                 if (yieldAt.IsCancellationRequested) throw new RunYieldedException();
+                var job = Job(plan, glossary, chunk, previous, notes, () => retries++);
                 if (translated == 0 && source.ProposesTitle && string.IsNullOrWhiteSpace(project.TranslatedTitle))
                 {
                     // A placeholder would be translated faithfully ("Untitled"), so it is not sent at all.
@@ -98,10 +103,9 @@ public sealed class TranslationRun(ILlmClient llm, RetryPolicy retry, TimeProvid
                         titleNote = NoUsableTitle(source.Title);
                     else
                         (project, titleNote) = await ProposeTitleAsync(
-                            plan, project, source.Title, PromptStrategies.For(plan.Profile.Request.Prompt), glossary, () => retries++, ct);
+                            plan, project, source.Title, PromptStrategies.For(plan.Profile.Request.Prompt), glossary, job.OnRetry, ct);
                 }
-                var result = await source.Translator.TranslateAsync(
-                    Job(plan, glossary, chunk, previous, () => retries++), ct);
+                var result = await source.Translator.TranslateAsync(job, ct);
                 text = result.Text;
                 SetWarning(warnings, chunk.Id, result.Warning);
                 store.Write(chunk.Id, text);
@@ -163,15 +167,16 @@ public sealed class TranslationRun(ILlmClient llm, RetryPolicy retry, TimeProvid
     /// </summary>
     private async Task<(TranslationProject Project, string? Note)> ProposeTitleAsync(
         RunPlan plan, TranslationProject project, string originalTitle, IPromptStrategy strategy, string? glossary,
-        Action onRetry, CancellationToken ct)
+        Action<int, Exception> onRetry, CancellationToken ct)
     {
         var messages = strategy.Build(new TranslationRequest(originalTitle, null, project.From, project.To, glossary));
+        var limit = OutputLimit.For(originalTitle, plan.Profile.Request);
         string? answer;
         try
         {
             var paragraphs = await retry.ExecuteAsync(async token =>
-                ResponseCleaner.Clean((await llm.ChatAsync(messages, plan.Profile.Request, token)).Text),
-                (_, _) => onRetry(), ct);
+                ResponseCleaner.Clean((await llm.ChatAsync(messages, plan.Profile.Request, limit, token)).Text),
+                onRetry, ct);
             answer = TitleAnswer.Accept(paragraphs, originalTitle, out var rejection);
             if (answer is null) return (project, $"The translated title was dropped: {rejection}");
         }
@@ -186,7 +191,7 @@ public sealed class TranslationRun(ILlmClient llm, RetryPolicy retry, TimeProvid
     }
 
     /// <summary>Translates one chunk again, with the chunk before it as context.</summary>
-    public async Task RetranslateAsync(RunPlan plan, ChunkId id, CancellationToken ct)
+    public async Task RetranslateAsync(RunPlan plan, ChunkId id, CancellationToken ct, Action<RetryNote>? notes = null)
     {
         var source = TranslationSources.Load(plan.Project, plan.Paths);
         var chunks = source.Chunks;
@@ -197,7 +202,7 @@ public sealed class TranslationRun(ILlmClient llm, RetryPolicy retry, TimeProvid
         var store = new ChunkStore(plan.ChunkFolder);
         var previous = index > 0 && store.Exists(chunks[index - 1].Id) ? store.Read(chunks[index - 1].Id) : null;
         var result = await source.Translator.TranslateAsync(
-            Job(plan, plan.ReadGlossary(), chunks[index], previous, () => { }), ct);
+            Job(plan, plan.ReadGlossary(), chunks[index], previous, notes, () => { }), ct);
         store.Write(id, result.Text);
 
         if (!plan.IsTrial && RunManifest.Load(plan.Paths) is { } manifest)
@@ -207,8 +212,15 @@ public sealed class TranslationRun(ILlmClient llm, RetryPolicy retry, TimeProvid
         }
     }
 
-    private ChunkJob Job(RunPlan plan, string? glossary, SourceChunk chunk, string? previous, Action onRetry) =>
-        new(chunk, previous, plan.Project.From, plan.Project.To, glossary, plan.Profile, llm, retry, onRetry);
+    private ChunkJob Job(RunPlan plan, string? glossary, SourceChunk chunk, string? previous, Action<RetryNote>? notes,
+                         Action count) =>
+        new(chunk, previous, plan.Project.From, plan.Project.To, glossary, plan.Profile, llm, retry,
+            (attempt, ex) =>
+            {
+                count();
+                notes?.Invoke(new RetryNote(chunk.Id, $"retry {attempt} ({ex.Message})"));
+            },
+            text => notes?.Invoke(new RetryNote(chunk.Id, text)));
 
     private RunManifest OpenManifest(RunPlan plan, string? glossary, ITranslationSource source)
     {

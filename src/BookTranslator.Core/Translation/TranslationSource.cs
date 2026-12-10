@@ -7,10 +7,13 @@ namespace BookTranslator.Core.Translation;
 /// <summary>One request's worth of source text. Oversized: a single piece longer than the chunk size, kept whole.</summary>
 public sealed record SourceChunk(ChunkId Id, string Text, int Words, bool IsOversized);
 
-/// <summary>What a translator needs for one chunk. <paramref name="Previous"/> is the translated chunk before it.</summary>
+/// <summary>
+/// What a translator needs for one chunk. <paramref name="Previous"/> is the translated chunk before it.
+/// <paramref name="OnRetry"/> gets each retry, <paramref name="OnNote"/> anything else worth a log line.
+/// </summary>
 public sealed record ChunkJob(
     SourceChunk Chunk, string? Previous, string From, string To, string? Glossary, ModelProfile Profile,
-    ILlmClient Llm, RetryPolicy Retry, Action OnRetry);
+    ILlmClient Llm, RetryPolicy Retry, Action<int, Exception> OnRetry, Action<string> OnNote);
 
 public sealed record ChunkTranslation(string Text, string? Warning, int CompletionTokens, double? TokensPerSecond,
                                       int Requests);

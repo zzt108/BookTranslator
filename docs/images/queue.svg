@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 300" width="880" height="300" font-family="Segoe UI, system-ui, -apple-system, Helvetica, Arial, sans-serif">
+  <title>The translation queue</title>
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0,0 L10,5 L0,10 z" fill="#475569"/>
+    </marker>
+  </defs>
+  <rect width="880" height="300" rx="14" fill="#ffffff"/>
+  <text x="440" y="34" font-size="14" font-weight="600" fill="#334155" text-anchor="middle">The queue runs full runs one after another; a trial steps in between two chunks</text>
+
+  <!-- start time -->
+  <rect x="20" y="70" width="120" height="64" rx="8" fill="#f1f5f9" stroke="#94a3b8"/>
+  <text x="80" y="96" font-size="13" font-weight="600" fill="#334155" text-anchor="middle">Start time</text>
+  <text x="80" y="116" font-size="11" fill="#64748b" text-anchor="middle">now, or 23:00</text>
+  <line x1="142" y1="102" x2="168" y2="102" stroke="#475569" stroke-width="1.5" marker-end="url(#a)"/>
+
+  <!-- queue items -->
+  <rect x="170" y="70" width="150" height="64" rx="8" fill="#ecfdf5" stroke="#059669" stroke-width="1.5"/>
+  <text x="245" y="96" font-size="13" font-weight="600" fill="#064e3b" text-anchor="middle">Book A</text>
+  <text x="245" y="116" font-size="11" fill="#059669" text-anchor="middle">running</text>
+
+  <rect x="340" y="70" width="150" height="64" rx="8" fill="#ffffff" stroke="#94a3b8"/>
+  <text x="415" y="96" font-size="13" font-weight="600" fill="#334155" text-anchor="middle">Book B</text>
+  <text x="415" y="116" font-size="11" fill="#64748b" text-anchor="middle">waiting</text>
+
+  <rect x="510" y="70" width="150" height="64" rx="8" fill="#fef2f2" stroke="#dc2626"/>
+  <text x="585" y="96" font-size="13" font-weight="600" fill="#7f1d1d" text-anchor="middle">Book C</text>
+  <text x="585" y="116" font-size="11" fill="#dc2626" text-anchor="middle">failed: skipped, Retry</text>
+
+  <rect x="680" y="70" width="150" height="64" rx="8" fill="#ffffff" stroke="#94a3b8"/>
+  <text x="755" y="96" font-size="13" font-weight="600" fill="#334155" text-anchor="middle">Book D</text>
+  <text x="755" y="116" font-size="11" fill="#64748b" text-anchor="middle">waiting</text>
+
+  <g stroke="#475569" stroke-width="1.5">
+    <line x1="320" y1="102" x2="338" y2="102" marker-end="url(#a)"/>
+    <line x1="490" y1="102" x2="508" y2="102" marker-end="url(#a)"/>
+    <line x1="660" y1="102" x2="678" y2="102" marker-end="url(#a)"/>
+  </g>
+
+  <!-- yield -->
+  <rect x="170" y="196" width="150" height="64" rx="8" fill="#eff6ff" stroke="#2563eb" stroke-width="1.5"/>
+  <text x="245" y="222" font-size="13" font-weight="600" fill="#1e3a8a" text-anchor="middle">Trial or</text>
+  <text x="245" y="240" font-size="13" font-weight="600" fill="#1e3a8a" text-anchor="middle">Translate again</text>
+  <path d="M220,136 L220,194" stroke="#2563eb" stroke-width="1.4" fill="none" marker-end="url(#a)"/>
+  <path d="M270,194 L270,136" stroke="#2563eb" stroke-width="1.4" fill="none" marker-end="url(#a)"/>
+  <text x="340" y="212" font-size="11" fill="#475569">never queued: the full run finishes its chunk and steps aside,</text>
+  <text x="340" y="228" font-size="11" fill="#475569">the short job runs, then Book A continues where it was.</text>
+  <text x="340" y="252" font-size="11" fill="#64748b">Pause keeps the finished chunks; the queue is saved in queue.json</text>
+  <text x="340" y="268" font-size="11" fill="#64748b">and comes back paused after a restart.</text>
+</svg>

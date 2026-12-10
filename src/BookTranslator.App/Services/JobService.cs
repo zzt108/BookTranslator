@@ -415,6 +415,9 @@ public sealed class JobService : BackgroundService
         bool needsModel = job.Kind == JobKind.Retranslate || TranslationRun.NeedsModel(plan);
         bool usesEngine = needsModel && !_settings.Current.FakeModel;
 
+        void LogNote(RetryNote note) =>
+            _logger.LogInformation("{Project} {Chunk}: {Text}", job.Slug, note.Chunk, note.Text);
+
         for (int attempt = 1; ; attempt++)
         {
             bool wasReady = false; // only a failure mid-run is worth a restart, not a start that never worked
@@ -435,11 +438,11 @@ public sealed class JobService : BackgroundService
 
                 if (job.Chunk is { } chunk)
                 {
-                    await _run.RetranslateAsync(plan, chunk, ct);
+                    await _run.RetranslateAsync(plan, chunk, ct, LogNote);
                     return ($"Chunk {chunk} translated again.", null);
                 }
                 var result = await _run.ExecuteAsync(plan, new Report(p => Update(s => s with { Progress = p })), ct,
-                    yieldAt);
+                    yieldAt, LogNote);
                 if (result.TitleNote is { } titleNote)
                     _logger.LogWarning("{Project}: {Note}", job.Slug, titleNote);
                 if (result.Output is { NotDeleted.Count: > 0 } output)

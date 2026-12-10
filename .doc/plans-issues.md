@@ -59,6 +59,14 @@ memory only. Not a regression (the same before that feature); out of its scope, 
 Idea: persist the last outcome (a small file next to `queue.json`) and load it at start. Open: is the outcome of a
 job from days ago still worth showing, or only one from the current session?
 
+### String table batches fail with `unnumbered line` (2026-12-10)
+
+Seen in the RDR2 check of `.doc/26-12-10 String table retries bug/` (batches 1214–1342, new build): 17 of 129 batches
+got an answer with an unnumbered line three times and then asked 570 strings one by one; those batches took 34 % of
+the time (135 s against 40 s per batch). Single strings do not show it. The cause is unknown: the log names the
+reason, not the line. First step: put the start of the offending line into the `NumberedLinesException` message, then
+run a few hundred batches.
+
 ## Waiting for a manual check
 
 - **Atomic write access denied bug**, `.doc/26-12-09 Atomic write access denied bug/` task 6 (rules
@@ -83,6 +91,21 @@ job from days ago still worth showing, or only one from the current session?
   Qwen Q6_K, 29.3 GB).
 
 ## Ideas
+
+### Sampling settings in model profiles (2026-12-10)
+
+Split off from `.doc/26-12-10 String table retries bug/` (Phase 1, decision 3). `RequestSettings` holds only
+temperature, the thinking switch and the prompt kind; the Qwen3.6 model card recommends for non-thinking mode
+temperature 0.7, top_p 0.8, top_k 20, min_p 0, presence_penalty 1.5 (presence_penalty 0–2 against endless repetition;
+high values may cause language mixing). Needs its own feature folder (Phase 1).
+Open questions:
+- Fingerprint: these settings change the translation, so they belong in `RunFingerprint`; a run file written before
+  them has no values. Changing the built-in Qwen profile makes a running project drift (Restore needs a profile with
+  the old values, for example a clone).
+- presence_penalty and numbered lines: a batch answer repeats `[`, `]`, digits and `~z~` 40 times; a strong penalty may
+  raise the structural token failures instead of lowering them. Measure with a trial (retries and warnings per 50
+  batches) before choosing the built-in values.
+- Profile editor: which fields are shown, and "not sent" (null) as the default for other models.
 
 ### More editable metadata: original title, publisher, date, series (2026-12-07)
 
@@ -267,6 +290,9 @@ project), how they are edited (a Settings section or a star in the selector).
 
 Kept as one-liners; the details live in the feature folders.
 
+- **String table runs spend about half their time on retries** (2026-12-10): `.doc/26-12-10 String table retries
+  bug/`, rules `Translation.Retry`, `Translation.OutputLimit`, `StringTable.BatchRetry`, `StringTable.Fallback`,
+  `Run.RetryLog`, branch `bug/string-table-retries` (PR #16). Manual check passed.
 - **Retry of a failed queue book seems to do nothing, and re-adding it moves it to the end** (2026-12-09):
   `.doc/26-12-09 Queue retry bug/`, rule `Queue.Failure`; Retry keeps the slot and runs the same checks as Add,
   merged (PR #14). Manual check passed.

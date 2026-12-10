@@ -144,8 +144,9 @@ public sealed class StringTableSource : ITranslationSource
     }
 
     /// <summary>
-    /// A bad answer is asked again; a batch that stays bad is asked string by string; a string that still fails keeps
-    /// its source text. Only a failure to reach the model leaves this class.
+    /// A batch with broken numbering is asked again; the strings a batch could not give (broken to the end, cut off, or
+    /// with differing structural tokens) are asked one by one; a string that still fails keeps its source text. Only a
+    /// failure to reach the model leaves this class.
     /// </summary>
     private sealed class BatchTranslator(IStringTableFormat format, IReadOnlyList<StringBatch> batches) : IChunkTranslator
     {
@@ -158,33 +159,16 @@ public sealed class StringTableSource : ITranslationSource
             var failures = new string?[texts.Count];
             var usage = new Usage();
 
-            var alone = Enumerable.Range(0, texts.Count).ToList();
-            try
-            {
-                var (lines, mismatched) = await AskAsync(job, texts, usage, ct);
-                foreach (var i in alone.Except(mismatched)) translated[i] = lines[i];
-                alone = mismatched;
-                if (texts.Count == 1 && alone.Count > 0) failures[0] = StructuralFailure;
-            }
-            catch (Exception ex) when (IsBadAnswer(ex))
-            {
-                if (texts.Count == 1) failures[0] = ex.Message;
-            }
-
+            // A batch of one has nothing to take apart: it is asked as a single string right away.
+            List<int> alone = [0];
             if (texts.Count > 1)
-                foreach (var i in alone)
-                {
-                    try
-                    {
-                        var (lines, mismatched) = await AskAsync(job, [texts[i]], usage, ct);
-                        if (mismatched.Count == 0) translated[i] = lines[0];
-                        else failures[i] = StructuralFailure;
-                    }
-                    catch (Exception ex) when (IsBadAnswer(ex))
-                    {
-                        failures[i] = ex.Message;
-                    }
-                }
+            {
+                (alone, var reason) = await AskBatchAsync(job, texts, translated, usage, ct);
+                if (alone.Count > 0)
+                    job.OnNote($"asking {alone.Count} {(alone.Count == 1 ? "string" : "strings")} one by one ({reason})");
+            }
+            foreach (var i in alone)
+                (translated[i], failures[i]) = await AskAloneAsync(job, texts[i], usage, ct);
 
             var warnings = new List<string>();
             for (int i = 0; i < texts.Count; i++)
@@ -201,34 +185,67 @@ public sealed class StringTableSource : ITranslationSource
                 usage.Tokens, usage.Speed, usage.Requests);
         }
 
-        private static bool IsBadAnswer(Exception ex) =>
-            ex is NumberedLinesException or EmptyResponseException or ResponseCutOffException;
-
         /// <summary>
-        /// One series of attempts. A structural mismatch is a failed attempt too; after the last one the answer is
-        /// returned with the indices of the lines that still differ.
+        /// Puts the good lines into <paramref name="translated"/> and returns the indices still to ask one by one, with
+        /// the reason. A cut-off answer is not asked again: the same batch would most likely be cut off again.
         /// </summary>
-        private async Task<(IReadOnlyList<string> Lines, List<int> Mismatched)> AskAsync(
-            ChunkJob job, IReadOnlyList<string> texts, Usage usage, CancellationToken ct)
+        private async Task<(List<int> Alone, string Reason)> AskBatchAsync(
+            ChunkJob job, IReadOnlyList<string> texts, string?[] translated, Usage usage, CancellationToken ct)
         {
-            var messages = StringTablePrompt.Build(job.From, job.To, format.PromptNotes, job.Glossary,
-                NumberedLines.Format(texts));
-            int attempt = 0;
-            return await job.Retry.ExecuteAsync(async token =>
+            var all = Enumerable.Range(0, texts.Count).ToList();
+            var ask = Request(job, texts, usage);
+            try
             {
-                attempt++;
-                usage.Requests++;
-                var result = await job.Llm.ChatAsync(messages, job.Profile.Request, token);
-                usage.Add(result);
-                var lines = NumberedLines.Parse(result.Text, texts.Count);
-                var mismatched = Enumerable.Range(0, texts.Count)
-                    .Where(i => TokenCheck.Check(format.Tokens, texts[i], lines[i]).Failure is not null)
-                    .ToList();
-                if (mismatched.Count > 0 && attempt < RetryPolicy.Attempts)
-                    throw new NumberedLinesException(StructuralFailure);
-                return (lines, mismatched);
-            }, (_, _) => job.OnRetry(), ct);
+                var (lines, cutOff) = await job.Retry.ExecuteAsync<(IReadOnlyList<string>? Lines, string? CutOff)>(
+                    async token =>
+                    {
+                        try { return (await ask(token), null); }
+                        catch (ResponseCutOffException ex) { return (null, ex.Message); }
+                    }, job.OnRetry, ct);
+                if (lines is null) return (all, cutOff!);
+
+                var mismatched = all.Where(i => TokensDiffer(texts[i], lines[i])).ToList();
+                foreach (var i in all.Except(mismatched)) translated[i] = lines[i];
+                return (mismatched, StructuralFailure);
+            }
+            catch (BadAnswerException ex) { return (all, ex.Message); }
         }
+
+        /// <summary>One string: its translation, or why every attempt failed.</summary>
+        private async Task<(string? Line, string? Failure)> AskAloneAsync(
+            ChunkJob job, string text, Usage usage, CancellationToken ct)
+        {
+            var ask = Request(job, [text], usage);
+            try
+            {
+                var line = await job.Retry.ExecuteAsync(async token =>
+                {
+                    var answer = (await ask(token))[0];
+                    return TokensDiffer(text, answer) ? throw new NumberedLinesException(StructuralFailure) : answer;
+                }, job.OnRetry, ct);
+                return (line, null);
+            }
+            catch (BadAnswerException ex) { return (null, ex.Message); }
+        }
+
+        /// <summary>One attempt at translating <paramref name="texts"/>, as often as it is called.</summary>
+        private Func<CancellationToken, Task<IReadOnlyList<string>>> Request(
+            ChunkJob job, IReadOnlyList<string> texts, Usage usage)
+        {
+            var numbered = NumberedLines.Format(texts);
+            var messages = StringTablePrompt.Build(job.From, job.To, format.PromptNotes, job.Glossary, numbered);
+            var limit = OutputLimit.For(numbered, job.Profile.Request);
+            return async token =>
+            {
+                usage.Requests++;
+                var result = await job.Llm.ChatAsync(messages, job.Profile.Request, limit, token);
+                usage.Add(result);
+                return NumberedLines.Parse(result.Text, texts.Count);
+            };
+        }
+
+        private bool TokensDiffer(string source, string translation) =>
+            TokenCheck.Check(format.Tokens, source, translation).Failure is not null;
 
         private sealed class Usage
         {

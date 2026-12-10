@@ -89,6 +89,13 @@ public sealed class RunSteps(RunContext context)
     [Given("the model translates the title as {}")]
     public void GivenFirstAnswer(LinesArg text) => _llm.Behaviours.Enqueue(() => new LlmResult(text.Value, 10, 5));
 
+    private readonly List<string> _notes = [];
+
+    private void Note(RetryNote note) => _notes.Add($"{note.Chunk}: {note.Text}");
+
+    [Then("the notes are {}")]
+    public void ThenNotes(ListArg notes) => _notes.Should().Equal(notes.Items);
+
     [When("the book is translated")]
     public async Task WhenTranslated()
     {
@@ -99,7 +106,8 @@ public sealed class RunSteps(RunContext context)
     [When("chunk {int} is translated again")]
     public Task WhenRetranslated(int number) =>
         new TranslationRun(_llm, new RetryPolicy(new SkippingTimeProvider()), _clock).RetranslateAsync(
-            new RunPlan(context.Project, context.Paths, context.Profile), new ChunkId(number, 1), CancellationToken.None);
+            new RunPlan(context.Project, context.Paths, context.Profile), new ChunkId(number, 1), CancellationToken.None,
+            Note);
 
     private string? _retranslateRefusal;
 
@@ -111,7 +119,7 @@ public sealed class RunSteps(RunContext context)
         {
             await new TranslationRun(_llm, new RetryPolicy(new SkippingTimeProvider()), _clock).RetranslateAsync(
                 new RunPlan(context.Project, context.Paths, context.Profile), new ChunkId(1, number),
-                CancellationToken.None);
+                CancellationToken.None, Note);
         }
         catch (InvalidOperationException ex) { _retranslateRefusal = ex.Message; }
     }
@@ -147,6 +155,9 @@ public sealed class RunSteps(RunContext context)
     [Then("request {int} does not hold {}")]
     public void ThenRequestLacks(int request, TextArg text) =>
         Calls[request - 1].Should().NotContain(m => m.Content.Contains(text.Value!));
+
+    [Then("request {int} allows at most {int} tokens")]
+    public void ThenRequestLimit(int request, int tokens) => context.Llm.Limits[request - 1].Should().Be(tokens);
 
     [Then("batch {int} is stored as {}")]
     public void ThenBatchStoredAs(int number, LinesArg text) =>
@@ -270,7 +281,7 @@ public sealed class RunSteps(RunContext context)
         {
             _result = await run.ExecuteAsync(
                 new RunPlan(context.Project, context.Paths, context.Profile, limit, fromScratch),
-                new Collect(_progress), CancellationToken.None);
+                new Collect(_progress), CancellationToken.None, notes: Note);
         }
         catch (SettingsDriftException ex) { _drift = ex; }
     }

@@ -57,13 +57,14 @@ public sealed class BookSource : ITranslationSource
         {
             var messages = PromptStrategies.For(job.Profile.Request.Prompt).Build(new TranslationRequest(
                 job.Chunk.Text, job.Previous is null ? null : Tail(job.Previous), job.From, job.To, job.Glossary));
+            var limit = OutputLimit.For(job.Chunk.Text, job.Profile.Request);
             int requests = 0;
             var (paragraphs, result) = await job.Retry.ExecuteAsync(async token =>
             {
                 requests++;
-                var answer = await job.Llm.ChatAsync(messages, job.Profile.Request, token);
+                var answer = await job.Llm.ChatAsync(messages, job.Profile.Request, limit, token);
                 return (ResponseCleaner.Clean(answer.Text), answer);
-            }, (_, _) => job.OnRetry(), ct);
+            }, job.OnRetry, ct);
             return new ChunkTranslation(string.Join("\n\n", paragraphs),
                 ParagraphCountCheck.Check(paragraphCounts[job.Chunk.Id], paragraphs.Count),
                 result.CompletionTokens, result.TokensPerSecond, requests);
