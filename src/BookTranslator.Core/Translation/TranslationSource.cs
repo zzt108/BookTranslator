@@ -10,7 +10,7 @@ public sealed record SourceChunk(ChunkId Id, string Text, int Words, bool IsOver
 /// <summary>
 /// What a translator needs for one chunk. <paramref name="Previous"/> is the translated chunk before it.
 /// <paramref name="OnRetry"/> gets each retry, <paramref name="OnNote"/> anything else worth a log line,
-/// <paramref name="OnRejected"/> each string table answer refused for its numbering.
+/// <paramref name="OnRejected"/> each string table answer refused or salvaged for its numbering.
 /// </summary>
 public sealed record ChunkJob(
     SourceChunk Chunk, string? Previous, string From, string To, string? Glossary, ModelProfile Profile,

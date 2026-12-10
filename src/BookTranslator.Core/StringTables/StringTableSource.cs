@@ -144,13 +144,16 @@ public sealed class StringTableSource : ITranslationSource
     }
 
     /// <summary>
-    /// A batch with broken numbering is asked again; the strings a batch could not give (broken to the end, cut off, or
-    /// with differing structural tokens) are asked one by one; a string that still fails keeps its source text. Only a
+    /// A batch with broken numbering is salvaged line by line where it can be, and asked again where it cannot; the
+    /// strings a batch could not give (broken, cut off, or with differing structural tokens) are asked one by one; a string that still fails keeps its source text. Only a
     /// failure to reach the model leaves this class.
     /// </summary>
     private sealed class BatchTranslator(IStringTableFormat format, IReadOnlyList<StringBatch> batches) : IChunkTranslator
     {
         private const string StructuralFailure = "structural tokens differ";
+
+        /// <summary>One batch answer: null lines are to be asked alone, for the reason in Salvaged.</summary>
+        private sealed record Answer(IReadOnlyList<string?> Lines, string? Salvaged);
 
         public async Task<ChunkTranslation> TranslateAsync(ChunkJob job, CancellationToken ct)
         {
@@ -193,20 +196,24 @@ public sealed class StringTableSource : ITranslationSource
             ChunkJob job, IReadOnlyList<string> texts, string?[] translated, Usage usage, CancellationToken ct)
         {
             var all = Enumerable.Range(0, texts.Count).ToList();
-            var ask = Request(job, texts, usage);
+            var ask = Request(job, texts, usage, salvage: true);
             try
             {
-                var (lines, cutOff) = await job.Retry.ExecuteAsync<(IReadOnlyList<string>? Lines, string? CutOff)>(
+                var (answer, cutOff) = await job.Retry.ExecuteAsync<(Answer? Answer, string? CutOff)>(
                     async token =>
                     {
                         try { return (await ask(token), null); }
                         catch (ResponseCutOffException ex) { return (null, ex.Message); }
                     }, job.OnRetry, ct);
-                if (lines is null) return (all, cutOff!);
+                if (answer is null) return (all, cutOff!);
 
-                var mismatched = all.Where(i => TokensDiffer(texts[i], lines[i])).ToList();
-                foreach (var i in all.Except(mismatched)) translated[i] = lines[i];
-                return (mismatched, StructuralFailure);
+                var mismatched = all
+                    .Where(i => answer.Lines[i] is { } line && TokensDiffer(texts[i], line))
+                    .ToList();
+                var again = all.Where(i => answer.Lines[i] is null || mismatched.Contains(i)).ToList();
+                foreach (var i in all.Except(again)) translated[i] = answer.Lines[i];
+                var reasons = new[] { answer.Salvaged, mismatched.Count > 0 ? StructuralFailure : null };
+                return (again, string.Join("; ", reasons.OfType<string>()));
             }
             catch (BadAnswerException ex) { return (all, ex.Message); }
         }
@@ -215,12 +222,13 @@ public sealed class StringTableSource : ITranslationSource
         private async Task<(string? Line, string? Failure)> AskAloneAsync(
             ChunkJob job, string text, Usage usage, CancellationToken ct)
         {
-            var ask = Request(job, [text], usage);
+            var ask = Request(job, [text], usage, salvage: false);
             try
             {
                 var line = await job.Retry.ExecuteAsync(async token =>
                 {
-                    var answer = (await ask(token))[0];
+                    // never null without salvage
+                    var answer = (await ask(token)).Lines[0]!;
                     return TokensDiffer(text, answer) ? throw new NumberedLinesException(StructuralFailure) : answer;
                 }, job.OnRetry, ct);
                 return (line, null);
@@ -229,8 +237,8 @@ public sealed class StringTableSource : ITranslationSource
         }
 
         /// <summary>One attempt at translating <paramref name="texts"/>, as often as it is called.</summary>
-        private Func<CancellationToken, Task<IReadOnlyList<string>>> Request(
-            ChunkJob job, IReadOnlyList<string> texts, Usage usage)
+        private Func<CancellationToken, Task<Answer>> Request(
+            ChunkJob job, IReadOnlyList<string> texts, Usage usage, bool salvage)
         {
             var numbered = NumberedLines.Format(texts);
             var messages = StringTablePrompt.Build(job.From, job.To, format.PromptNotes, job.Glossary, numbered);
@@ -242,12 +250,14 @@ public sealed class StringTableSource : ITranslationSource
                 usage.Requests++;
                 var result = await job.Llm.ChatAsync(messages, job.Profile.Request, limit, token);
                 usage.Add(result);
-                try { return NumberedLines.Parse(result.Text, texts.Count); }
+                try { return new Answer(NumberedLines.Parse(result.Text, texts.Count), null); }
                 catch (NumberedLinesException ex)
                 {
+                    var salvaged = salvage ? NumberedLines.Salvage(result.Text, texts.Count) : null;
                     HandOver(job, new RejectedAnswer(
-                        job.Chunk.Id, attempt, RetryPolicy.Attempts, ex.Message, numbered, result.Text));
-                    throw;
+                        job.Chunk.Id, attempt, RetryPolicy.Attempts, salvaged?.Reason ?? ex.Message, numbered, result.Text));
+                    if (salvaged is null) throw;
+                    return new Answer(salvaged.Texts, salvaged.Reason);
                 }
             };
         }

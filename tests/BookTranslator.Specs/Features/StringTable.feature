@@ -198,9 +198,67 @@ Feature: StringTable
         | "[1] A\n\n  \nB" | "unnumbered line 2 of 2: "B"" |
         | "[1] A\nxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" | "unnumbered line 2 of 2: "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…"" |
         | "[1] A\nx\u0001y" | "unnumbered line 2 of 2: "x?y"" |
+        | "[1] A\n[2~B" | "unnumbered line 2 of 2: "[2~B"" |
+
+  Rule: StringTable.Salvage
+    A batch answer of two or more strings that fails the numbering but has as many lines as were asked, each starting with its own number, keeps its good lines; a line whose prefix lost its `]`, or whose text is empty or cannot be written, is asked alone, and the batch is not asked again. A string asked alone is never salvaged.
+
+    Scenario Outline: The good lines of an answer are kept
+      When the response <response> is salvaged as 3 numbered lines
+      Then the kept lines are <kept>
+      And the salvage reason is <reason>
+
+      Examples:
+        | response                 | kept           | reason                                       |
+        | "[1] a\n[2~b\n[3] c"      | "1: a", "3: c" | "unclosed prefix in 2"                       |
+        | "[1] a\n[2]\n[3] c"       | "1: a", "3: c" | "empty text for 2"                           |
+        | "[1] a\n[2] b\u0001\n[3] c" | "1: a", "3: c" | "invalid character in 2"                  |
+        | "[1] a\n[2~b\n[3~c"       | "1: a"         | "unclosed prefix in 2; unclosed prefix in 3" |
+        | "[1] a\n[2 b\n[3] c"      | "1: a", "3: c" | "unclosed prefix in 2"                       |
+        | "[1] a\n[2> b\n[3] c"     | "1: a", "3: c" | "unclosed prefix in 2"                       |
+        | "[1] a\n[2\n[3] c"        | "1: a", "3: c" | "unclosed prefix in 2"                       |
+
+    Scenario Outline: An answer that is not proven line by line is not salvaged
+      When the response <response> is salvaged as 3 numbered lines
+      Then the kept lines are (none)
+      And the salvage reason is (null)
+
+      Examples:
+        | response             |
+        | "[1] a\n[23 b\n[3] c" |
+        | "[1] a\nb\n[3] c"     |
+        | "[1] a\n[2~b"         |
+        | "[1] a\n[2] b\n[3] c"  |
+
+    Scenario: Only the line that lost its bracket is asked alone
+      Given a string table project with the texts "Alpha", "Beta", "Gamma"
+      And the model then answers 1 time with the lines "[1] x\n[2~y\n[3] z"
+      When the book is translated
+      Then the model was asked 2 times
+      And batch 1 is stored as "[1] x\n[2] hu Beta\n[3] z"
+      And batch 1 has the warning (null)
+      And the notes are "0001_0001: asking 1 string one by one (unclosed prefix in 2)"
+      And the run counts 0 retries
+
+    Scenario: A salvaged answer still asks a line with differing tokens
+      Given a string table project with the texts "~1~ Alpha", "Beta", "Gamma"
+      And the model then answers 1 time with the lines "[1] x\n[2~y\n[3] z"
+      When the book is translated
+      Then the model was asked 3 times
+      And batch 1 is stored as "[1] hu ~1~ Alpha\n[2] hu Beta\n[3] z"
+      And the notes are "0001_0001: asking 2 strings one by one (unclosed prefix in 2; structural tokens differ)"
+
+    Scenario: A string asked alone is not salvaged
+      Given a string table project with the texts "Alpha", "Beta"
+      And the model then answers 1 time with the lines "[1] x\n[2~y"
+      And the model then answers 3 times with the lines "[1~y"
+      When the book is translated
+      Then the model was asked 4 times
+      And batch 1 is stored as "[1] x\n[2] Beta"
+      And batch 1 has the warning "line 2: source text kept (unnumbered line 1 of 1: "[1~y")"
 
   Rule: StringTable.RejectedAnswer
-    Every string table answer refused for its numbering is handed over with its attempt, its reason, what was asked and the answer as it came; an empty, cut-off or token-differing answer is not.
+    Every string table answer refused or salvaged for its numbering is handed over with its attempt, its reason, what was asked and the answer as it came; an empty, cut-off or token-differing answer is not.
 
     Scenario: Every refused attempt of a batch is handed over
       Given a string table project with the texts "Alpha", "Beta"
@@ -209,6 +267,13 @@ Feature: StringTable
       Then the rejected answers are "0001_0001 attempt 1 of 3: missing 2", "0001_0001 attempt 2 of 3: missing 2", "0001_0001 attempt 3 of 3: missing 2"
       And rejected answer 1 was asked "[1] Alpha\n[2] Beta" and answered "[1] x"
       And rejected answer 3 was asked "[1] Alpha\n[2] Beta" and answered "[1] x"
+
+    Scenario: A salvaged answer is handed over with the reason of its broken lines
+      Given a string table project with the texts "Alpha", "Beta"
+      And the model then answers 1 time with the lines "[1] x\n[2~y"
+      When the book is translated
+      Then the rejected answers are "0001_0001 attempt 1 of 3: unclosed prefix in 2"
+      And rejected answer 1 was asked "[1] Alpha\n[2] Beta" and answered "[1] x\n[2~y"
 
     Scenario: Only the refused attempt is handed over
       Given a string table project with the texts "Alpha", "Beta"
@@ -273,7 +338,7 @@ Feature: StringTable
       Then the model was asked 2 times
 
   Rule: StringTable.BatchRetry
-    A batch whose answer has broken numbering is asked again at once, at most three times in all; a cut-off batch answer is not asked again; strings whose structural tokens differ do not make the batch be asked again.
+    A batch whose answer has broken numbering and cannot be salvaged is asked again at once, at most three times in all; a cut-off batch answer is not asked again; strings whose structural tokens differ do not make the batch be asked again.
 
     Scenario: Numbering broken to the end sends the strings one by one
       Given a string table project with the texts "Alpha", "Beta"
@@ -290,6 +355,23 @@ Feature: StringTable
       Then the model was asked 2 times
       And batch 1 is stored as "[1] hu Alpha\n[2] hu Beta"
       And batch 1 has the warning (null)
+
+    Scenario: A salvaged answer is not asked again as a batch
+      Given a string table project with the texts "Alpha", "Beta"
+      And the model then answers 1 time with the lines "[1] x\n[2~y"
+      When the book is translated
+      Then the model was asked 2 times
+      And batch 1 is stored as "[1] x\n[2] hu Beta"
+
+    Scenario: An answer salvaged on the second attempt ends the retries
+      Given a string table project with the texts "Alpha", "Beta"
+      And the model then answers 1 time with the lines "[1] x"
+      And the model then answers 1 time with the lines "[1] x\n[2~y"
+      When the book is translated
+      Then the model was asked 3 times
+      And the notes are "0001_0001: retry 1 (missing 2)", "0001_0001: asking 1 string one by one (unclosed prefix in 2)"
+      And the run counts 1 retry
+      And the rejected answers are "0001_0001 attempt 1 of 3: missing 2", "0001_0001 attempt 2 of 3: unclosed prefix in 2"
 
     Scenario: Empty answers to the end send the strings one by one
       Given a string table project with the texts "Alpha", "Beta"
@@ -340,6 +422,14 @@ Feature: StringTable
       Then the model was asked 3 times
       And batch 1 is stored as "[1] Alpha"
       And batch 1 has the warning "line 1: source text kept (unnumbered line 1 of 1: "no idea")"
+
+    Scenario: A string asked alone with an unclosed prefix keeps its source text
+      Given a string table project with the texts "Alpha"
+      And the model then answers 3 times with the lines "[1~x"
+      When the book is translated
+      Then the model was asked 3 times
+      And batch 1 is stored as "[1] Alpha"
+      And batch 1 has the warning "line 1: source text kept (unnumbered line 1 of 1: "[1~x")"
 
     Scenario: A model that cannot be reached stops the run
       Given a string table project with the texts "Alpha", "Beta"
@@ -443,6 +533,13 @@ Feature: StringTable
       And batch 1 is edited to "[1] ~sl:0.2~x"
       Then the edit is refused with "missing 2"
       And batch 1 is stored as "[1] hu ~sl:0.2~Alpha\n[2] hu Beta"
+
+    Scenario: An edit that loses the bracket of a prefix is refused
+      Given a string table project with the texts "Alpha", "Beta"
+      When the book is translated
+      And batch 1 is edited to "[1] x\n[2~y"
+      Then the edit is refused with "unnumbered line 2 of 2"
+      And batch 1 is stored as "[1] hu Alpha\n[2] hu Beta"
 
     Scenario: An edit that loses a structural token is saved with a warning
       Given a string table project with the texts "~sl:0.2~Alpha", "Beta"

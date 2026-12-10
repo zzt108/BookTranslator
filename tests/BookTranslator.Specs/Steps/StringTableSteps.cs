@@ -146,6 +146,18 @@ public sealed class StringTableSteps(TempFolder temp, RunContext context)
         catch (Exception ex) when (ex is NumberedLinesException or EmptyResponseException) { _badAnswer = ex; }
     }
 
+    private SalvagedLines? _salvaged;
+
+    [When(@"the response ([\s\S]*) is salvaged as (\d+) numbered lines")]
+    public void WhenSalvaged(LinesArg response, int count) => _salvaged = NumberedLines.Salvage(response.Value, count);
+
+    [Then("the kept lines are {}")]
+    public void ThenKept(ListArg lines) => (_salvaged?.Texts ?? [])
+        .Select((text, i) => text is null ? null : $"{i + 1}: {text}").OfType<string>().Should().Equal(lines.Items);
+
+    [Then("the salvage reason is {}")]
+    public void ThenSalvageReason(TextArg reason) => (_salvaged?.Reason).Should().Be(reason.Value);
+
     [Then("the numbered texts are {}")]
     public void ThenNumbered(ListArg texts)
     {

@@ -3,7 +3,7 @@ using System.Globalization;
 namespace BookTranslator.Core.Translation;
 
 /// <summary>
-/// A string table answer refused for its numbering. <paramref name="Asked"/> is the numbered lines that were sent,
+/// A string table answer refused or salvaged for its numbering. <paramref name="Asked"/> is the numbered lines that were sent,
 /// <paramref name="Answer"/> the model's answer as it came.
 /// </summary>
 public sealed record RejectedAnswer(ChunkId Chunk, int Attempt, int Attempts, string Reason, string Asked, string Answer);
