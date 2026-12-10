@@ -178,6 +178,10 @@ public sealed class StringTableSteps(TempFolder temp, RunContext context)
     public void GivenProject(ListArg texts) =>
         GivenEntries(new ListArg(texts.Items.Select((text, i) => $"0x{i + 1}={text}").ToList()));
 
+    [Given("a string table project with texts of {} words")]
+    public void GivenProjectOfWords(ListArg words) => GivenProject(new ListArg(words.Items
+        .Select((n, i) => Words(int.Parse(n, CultureInfo.InvariantCulture), $"w{i}")).ToList()));
+
     [Given("a string table project with the entries {}")]
     public void GivenEntries(ListArg entries)
     {
@@ -242,13 +246,15 @@ public sealed class StringTableSteps(TempFolder temp, RunContext context)
     [Given("a chunk holds at most {int} word(s)")]
     public void GivenChunkWords(int words) => context.Project = context.Project with { ChunkWords = words };
 
-    [Given("the model then answers {int} times with the lines {}")]
+    [Given("the model then answers {int} time(s) with the lines {}")]
     public void GivenAnswers(int times, LinesArg answer) => Enqueue(times, () => new LlmResult(answer.Value, 10, 5));
 
-    [Given("the next {int} responses are cut off")]
+    [Given("the next {int} response(s) are cut off")]
+    [Given("the next {int} response is cut off")]
     public void GivenCutOff(int times) => Enqueue(times, () => throw new ResponseCutOffException());
 
-    [Given("the next {int} requests fail with the HTTP error {}")]
+    [Given("the next {int} request(s) fail with the HTTP error {}")]
+    [Given("the next {int} request fails with the HTTP error {}")]
     public void GivenHttpError(int times, TextArg message) =>
         Enqueue(times, () => throw new HttpRequestException(message.Value));
 

@@ -2,7 +2,7 @@ using System.Text.RegularExpressions;
 
 namespace BookTranslator.Core.Translation;
 
-public sealed class EmptyResponseException() : Exception("The model returned an empty response.");
+public sealed class EmptyResponseException() : BadAnswerException("The model returned an empty response.");
 
 /// <summary>Turns a model response into paragraphs.</summary>
 public static partial class ResponseCleaner

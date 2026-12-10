@@ -6,7 +6,7 @@ using BookTranslator.Core.Translation;
 namespace BookTranslator.Core.StringTables;
 
 /// <summary>The numbered lines of a batch are not what was asked for; the message says what is wrong.</summary>
-public sealed class NumberedLinesException(string message) : Exception(message);
+public sealed class NumberedLinesException(string message) : BadAnswerException(message);
 
 /// <summary>A batch as the model sees it: one <c>[n] text</c> line per string.</summary>
 public static partial class NumberedLines

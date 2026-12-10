@@ -10,7 +10,8 @@ public sealed class DebugLlmClient : ILlmClient
 {
     public Task<bool> IsReadyAsync(CancellationToken ct) => Task.FromResult(true);
 
-    public async Task<LlmResult> ChatAsync(IReadOnlyList<ChatMessage> messages, RequestSettings settings, CancellationToken ct)
+    public async Task<LlmResult> ChatAsync(IReadOnlyList<ChatMessage> messages, RequestSettings settings, int? maxTokens,
+                                           CancellationToken ct)
     {
         await Task.Delay(500, ct);
         var content = messages[^1].Content.Replace("\r", "");
@@ -38,6 +39,7 @@ public sealed class SwitchingLlmClient(ILlmClient real, ILlmClient fake, Setting
 
     public Task<bool> IsReadyAsync(CancellationToken ct) => Current.IsReadyAsync(ct);
 
-    public Task<LlmResult> ChatAsync(IReadOnlyList<ChatMessage> messages, RequestSettings request, CancellationToken ct) =>
-        Current.ChatAsync(messages, request, ct);
+    public Task<LlmResult> ChatAsync(IReadOnlyList<ChatMessage> messages, RequestSettings request, int? maxTokens,
+                                     CancellationToken ct) =>
+        Current.ChatAsync(messages, request, maxTokens, ct);
 }

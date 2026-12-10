@@ -4,9 +4,9 @@ using BookTranslator.Core.Engine;
 
 namespace BookTranslator.Core.Translation;
 
-/// <summary>The answer hit the length limit; the same request would be cut off again.</summary>
+/// <summary>The answer hit the length limit (`max_tokens` or the context size).</summary>
 public sealed class ResponseCutOffException()
-    : Exception("The model's answer was cut off at the length limit (context size).");
+    : BadAnswerException("The model's answer was cut off at the length limit.");
 
 /// <summary>Talks to any OpenAI-compatible server (llama-server, LM Studio, Ollama /v1 ...).</summary>
 public sealed class LlmClient(IHttpClientFactory httpFactory, Func<Uri> baseAddress) : ILlmClient
@@ -25,7 +25,8 @@ public sealed class LlmClient(IHttpClientFactory httpFactory, Func<Uri> baseAddr
         catch (OperationCanceledException) when (!ct.IsCancellationRequested) { return false; } // timeout
     }
 
-    public async Task<LlmResult> ChatAsync(IReadOnlyList<ChatMessage> messages, RequestSettings settings, CancellationToken ct)
+    public async Task<LlmResult> ChatAsync(IReadOnlyList<ChatMessage> messages, RequestSettings settings, int? maxTokens,
+                                           CancellationToken ct)
     {
         var body = new JsonObject
         {
@@ -39,6 +40,7 @@ public sealed class LlmClient(IHttpClientFactory httpFactory, Func<Uri> baseAddr
         // Qwen3.x: "thinking" is useless for translation and costs lots of time. Others ignore the switch.
         if (settings.DisableThinking)
             body["chat_template_kwargs"] = new JsonObject { ["enable_thinking"] = false };
+        if (maxTokens is int limit) body["max_tokens"] = limit;
 
         using var http = CreateClient();
         using var content = new StringContent(body.ToJsonString(), Encoding.UTF8, "application/json");

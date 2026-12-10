@@ -187,3 +187,51 @@ Feature: Run
         | "23:00" | "2026-12-05 23:30" | "2026-12-06 23:00 +01:00" |
         | "23:00" | "2026-12-05 23:00" | "2026-12-05 23:00 +01:00" |
         | "23:00" | "2027-03-27 23:30" | "2027-03-28 23:00 +02:00" |
+
+  Rule: Run.RetryLog
+    Every retry and every switch to asking strings one by one is reported with the chunk and the reason; the run's retry count counts only the retries.
+
+    Scenario: A retry is reported with its chunk and reason
+      Given a book of 1 chunks
+      And the next 1 request fails with the HTTP error "first"
+      When the book is translated
+      Then the notes are "0001_0001: retry 1 (first)"
+      And the run counts 1 retry
+
+    Scenario: A retry of the title request is reported with the chunk it comes before
+      Given a book of 1 chunks
+      And the project has no translated title
+      And the title request fails once with "connection lost"
+      And the model translates the title as "A hobbit"
+      When the book is translated
+      Then the notes are "0001_0001: retry 1 (connection lost)"
+      And the run counts 1 retry
+
+    Scenario: Broken numbering is reported for each try and for the switch
+      Given a string table project with the texts "Alpha", "Beta"
+      And the model then answers 3 times with the lines "[1] x"
+      When the book is translated
+      Then the notes are "0001_0001: retry 1 (missing 2)", "0001_0001: retry 2 (missing 2)", "0001_0001: asking 2 strings one by one (missing 2)"
+      And the model was asked 5 times
+      And the run counts 2 retries
+
+    Scenario: A cut-off batch is reported but counts no retry
+      Given a string table project with the texts "Alpha", "Beta"
+      And the next 1 response is cut off
+      When the book is translated
+      Then the notes are "0001_0001: asking 2 strings one by one (The model's answer was cut off at the length limit.)"
+      And the run counts 0 retries
+
+    Scenario: A string with differing tokens is reported but counts no retry
+      Given a string table project with the texts "~1~ Alpha", "Beta"
+      And the model then answers 1 time with the lines "[1] x\n[2] y"
+      When the book is translated
+      Then the notes are "0001_0001: asking 1 string one by one (structural tokens differ)"
+      And the run counts 0 retries
+
+    Scenario: Translating a batch again reports its retries too
+      Given a string table project with the texts "Alpha", "Beta"
+      And the model then answers 3 times with the lines "[1] x"
+      When batch 1 is translated again
+      Then the notes are "0001_0001: retry 1 (missing 2)", "0001_0001: retry 2 (missing 2)", "0001_0001: asking 2 strings one by one (missing 2)"
+

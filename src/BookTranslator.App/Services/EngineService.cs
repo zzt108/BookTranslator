@@ -128,9 +128,10 @@ public sealed class EngineService : IDisposable
     {
         var profile = Status is { State: EngineState.Ready, ProfileId: { } id } ? _profiles.Get(id) : null;
         if (profile is null) throw new InvalidOperationException("Start the engine first.");
-        var messages = PromptStrategies.For(profile.Request.Prompt).Build(new TranslationRequest(
-            "The weather was fine, so we walked to the old harbour.", null, "English", to, null));
-        var result = await _llm.ChatAsync(messages, profile.Request, ct);
+        const string sentence = "The weather was fine, so we walked to the old harbour.";
+        var messages = PromptStrategies.For(profile.Request.Prompt)
+            .Build(new TranslationRequest(sentence, null, "English", to, null));
+        var result = await _llm.ChatAsync(messages, profile.Request, OutputLimit.For(sentence, profile.Request), ct);
         return string.Join(" ", ResponseCleaner.Clean(result.Text));
     }
 

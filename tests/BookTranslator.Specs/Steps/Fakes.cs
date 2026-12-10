@@ -26,6 +26,8 @@ public sealed class SkippingTimeProvider : FakeTimeProvider
 public sealed class FakeLlmClient : ILlmClient
 {
     public List<IReadOnlyList<ChatMessage>> Calls { get; } = [];
+    /// <summary>The <c>maxTokens</c> of each call, in the order of <see cref="Calls"/>.</summary>
+    public List<int?> Limits { get; } = [];
     public Queue<Func<LlmResult>> Behaviours { get; } = new();
     public Action? OnEveryCall { get; set; }
 
@@ -38,9 +40,11 @@ public sealed class FakeLlmClient : ILlmClient
     public static LlmResult Numbered(IReadOnlyList<ChatMessage> messages) => new(string.Join('\n',
         messages[^1].Content.Split('\n').Skip(1).Select(line => line.Insert(line.IndexOf(' ') + 1, "hu "))), 10, 5);
 
-    public Task<LlmResult> ChatAsync(IReadOnlyList<ChatMessage> messages, RequestSettings settings, CancellationToken ct)
+    public Task<LlmResult> ChatAsync(IReadOnlyList<ChatMessage> messages, RequestSettings settings, int? maxTokens,
+                                     CancellationToken ct)
     {
         Calls.Add(messages);
+        Limits.Add(maxTokens);
         OnEveryCall?.Invoke();
         ct.ThrowIfCancellationRequested();
         return Task.FromResult(Behaviours.Count > 0

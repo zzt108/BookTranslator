@@ -1,6 +1,9 @@
 namespace BookTranslator.Core.Translation;
 
-/// <summary>Tries an action a few times with a pause in between; a cancellation by the caller is never retried.</summary>
+/// <summary>
+/// Tries an action a few times; only a failure of the server is followed by a pause, a <see cref="BadAnswerException"/>
+/// is asked again at once. A cancellation by the caller is never retried.
+/// </summary>
 public sealed class RetryPolicy(TimeProvider time)
 {
     public const int Attempts = 3;
@@ -19,7 +22,7 @@ public sealed class RetryPolicy(TimeProvider time)
             catch (Exception ex) when (attempt < Attempts && !ct.IsCancellationRequested)
             {
                 onRetry?.Invoke(attempt, ex);
-                await Task.Delay(Delay, time, ct).ConfigureAwait(false);
+                if (ex is not BadAnswerException) await Task.Delay(Delay, time, ct).ConfigureAwait(false);
             }
         }
     }
