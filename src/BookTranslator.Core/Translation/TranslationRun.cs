@@ -54,7 +54,7 @@ public sealed class TranslationRun(ILlmClient llm, RetryPolicy retry, TimeProvid
 
     /// <param name="yieldAt">Checked only before a chunk that needs the model, so a running request is never cut.</param>
     /// <param name="notes">Told of every retry and of every switch to asking strings one by one.</param>
-    /// <param name="rejected">Given every string table answer refused for its numbering.</param>
+    /// <param name="rejected">Given every string table answer refused or salvaged for its numbering.</param>
     public async Task<RunResult> ExecuteAsync(RunPlan plan, IProgress<RunProgress>? progress, CancellationToken ct,
                                               CancellationToken yieldAt = default, Action<RetryNote>? notes = null,
                                               Action<RejectedAnswer>? rejected = null)

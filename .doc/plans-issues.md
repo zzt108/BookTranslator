@@ -67,7 +67,8 @@ the time (135 s against 40 s per batch). Single strings do not show it. The caus
 reason, not the line. Diagnostics are built in `.doc/26-12-10 Unnumbered line diagnostics/` (line number and excerpt in
 the message, rejected answers saved to `logs\rejected\`). Cause (batches 1343–1369): the model writes `[n~` or `[n>`
 in place of `[n]`, so the line loses its `]`; the retries repeat the same break, then every string of the batch is
-asked alone. Fix planned in `.doc/26-12-10 Unclosed line prefix bug/` (keep the good lines, ask only the broken ones).
+asked alone. Fixed in `.doc/26-12-10 Unclosed line prefix bug/` (keep the good lines, ask only the broken ones),
+PR 18; checked on the RDR2 run on 2026-12-11.
 
 ### `NumberedLines.Parse` throws on a non-ASCII digit in a line prefix (2026-12-10)
 
@@ -76,6 +77,26 @@ matches every Unicode decimal digit (`１`, `١`, …), but `int.Parse(…, Cult
 `0`–`9` and throws `FormatException`. That is not a `BadAnswerException`, so a model answer like `[１] x` would fail the
 run instead of being asked again. Unlikely with the current models. Fix: `[0-9]` in `Line` (or `RegexOptions.ECMAScript`)
 and `int.TryParse`; the new `Salvage` of that bug folder already reads numbers this way.
+
+### A batch answer refused for its structural tokens is not saved (2026-12-10)
+
+Seen in the RDR2 run of `.doc/26-12-10 Unclosed line prefix bug/` task 5: batch 0001_1383 passed the numbering check,
+but the structural tokens of all 40 lines differed, so all 40 strings were asked alone (about a minute). 8 of the 40
+source strings have no structural token, so the answer added tokens to them.
+Cause, from replaying the batch 8 times against the engine: the model echoes the source. In 4 runs each line holds the
+source followed by the translation (`[2] <German> <Hungarian>`): numbering passes, all 40 lines differ in tokens. In
+the other 4 the source and the translation are two lines with the same number: refused as `duplicate 1`. Idea: detect
+the echo (a line that starts with its own source) and keep the translated part, or tell the model not to repeat the
+source. Not saved today: rejected answers are saved only for numbering failures (rule `StringTable.RejectedAnswer`).
+Needs its own feature folder (Phase 1).
+
+### String table batches are saved with untranslated or repeated lines, without a warning (2026-12-10)
+
+Measured on the 1407 stored chunks of the RDR2 `german-translation` run. 569 of 36009 dialogue lines (4 words or more)
+are identical to the German source; 511 of them sit in 27 batches with at least 10 such lines. In batch 0001_1093, 22
+lines hold the same German sentence (`Ich hab' dich nicht gefragt.`) in place of different sources. Numbering and
+structural tokens match, so nothing is asked again and no warning is written. 58 more lines repeat the source in front
+of the translation (`<German> -> <Hungarian>`). Specified in `.doc/26-12-10 Translation check/` (Phase 1).
 
 ## Waiting for a manual check
 
@@ -101,6 +122,13 @@ and `int.TryParse`; the new `Salvage` of that bug folder already reads numbers t
   Qwen Q6_K, 29.3 GB).
 
 ## Ideas
+
+### Analyze a book translation run for defects (2026-12-10)
+
+User request. After the RDR2 German run is finished, the user translates a book, and the run is analyzed for defects
+the same way as the string table run: the app log (retries, warnings, time per chunk), the stored chunks against the
+source (untranslated, repeated or missing sentences and paragraphs, lost sentence ends), and single chunks replayed
+against the engine instead of repeating long runs.
 
 ### Sampling settings in model profiles (2026-12-10)
 

@@ -9,6 +9,8 @@ running on your own computer. It installs and runs [llama.cpp](https://github.co
 - Long jobs are safe to interrupt: every finished chunk is saved, and a run continues where it stopped.
 - Several books can be queued and left to run overnight.
 - A short trial on the first chunks lets you judge a model, a language pair or a glossary before the full run.
+- An answer cut off at the length limit is never saved as if it were complete, so a sentence cannot silently lose
+  its end that way. The app does not detect words the model itself leaves out.
 
 ## Requirements
 
@@ -130,7 +132,8 @@ the same way, with these differences:
 - Each distinct text is translated once; texts without a letter are copied unchanged.
 - The texts go to the model in batches of numbered lines. The answer is checked strictly: complete numbering,
   not cut off, and the game's control codes (`~1~`, `~z~`, `~sl:0.0:3.5~`, …) kept. A bad answer is asked again
-  only where needed, and a string that keeps failing keeps its source text with a warning; the run never fails
+  only where needed (when only some lines lost their number, those are asked alone and the rest of the batch is
+  kept), and a string that keeps failing keeps its source text with a warning; the run never fails
   on one string. Every retry is logged with its reason.
 - The Source tab has no title, author or PDF fields. Put the game's names and setting into the glossary.
 - The Review tab shows numbered lines and checks them on `Save`.

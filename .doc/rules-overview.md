@@ -2,7 +2,7 @@
 
 Generated from the feature files. Do not edit by hand: run the tests with UPDATE_RULES_OVERVIEW=1 to regenerate.
 
-✅ 83 · ◐ 1 · ❌ 0 · ⛔ 0 · 🐞 0
+✅ 84 · ◐ 1 · ❌ 0 · ⛔ 0 · 🐞 0
 
 ## Chunking
 
@@ -129,18 +129,19 @@ Generated from the feature files. Do not edit by hand: run the tests with UPDATE
 | StringTable.TranslateOnce | A text that occurs under several ids is sent once, and every one of those ids gets its translation. | ✅ | 2 | 2 |  | StringTable.feature |
 | StringTable.CopyWithoutLetters | A text with no letter outside its tokens is not sent to the model and appears in the output unchanged. | ✅ | 2 | 2 |  | StringTable.feature |
 | StringTable.BatchLimit | Texts go to the model in source order, in batches of at most the chunk size in words and at most 40 texts; a longer text is a batch of its own. | ✅ | 2 | 4 |  | StringTable.feature |
-| StringTable.NumberedLines | A batch is sent as numbered lines and its response must hold exactly the same numbers, once each and in order, with text the file can hold. | ✅ | 3 | 16 |  | StringTable.feature |
-| StringTable.RejectedAnswer | Every string table answer refused for its numbering is handed over with its attempt, its reason, what was asked and the answer as it came; an empty, cut-off or token-differing answer is not. | ✅ | 6 | 8 |  | StringTable.feature |
+| StringTable.NumberedLines | A batch is sent as numbered lines and its response must hold exactly the same numbers, once each and in order, with text the file can hold. | ✅ | 3 | 17 |  | StringTable.feature |
+| StringTable.Salvage | A batch answer of two or more strings that fails the numbering but has as many lines as were asked, each starting with its own number, keeps its good lines; a line whose prefix lost its `]`, or whose text is empty or cannot be written, is asked alone, and the batch is not asked again. A string asked alone is never salvaged. | ✅ | 5 | 14 |  | StringTable.feature |
+| StringTable.RejectedAnswer | Every string table answer refused or salvaged for its numbering is handed over with its attempt, its reason, what was asked and the answer as it came; an empty, cut-off or token-differing answer is not. | ✅ | 7 | 9 |  | StringTable.feature |
 | StringTable.Request | A batch request carries the string table rules, the format's notes and the glossary in the system message and only the batch's numbered lines in the user message, never a previous batch. | ✅ | 2 | 2 |  | StringTable.feature |
 | StringTable.NoTitle | A string table run never asks the model for a title. | ✅ | 1 | 1 |  | StringTable.feature |
-| StringTable.BatchRetry | A batch whose answer has broken numbering is asked again at once, at most three times in all; a cut-off batch answer is not asked again; strings whose structural tokens differ do not make the batch be asked again. | ✅ | 5 | 5 |  | StringTable.feature |
-| StringTable.Fallback | The strings a batch could not give are asked one by one, each at most three times in all; a string that still fails keeps its source text, gets a warning, and the run goes on. Only a failure to reach the model stops the run. | ✅ | 5 | 5 |  | StringTable.feature |
+| StringTable.BatchRetry | A batch whose answer has broken numbering and cannot be salvaged is asked again at once, at most three times in all; a cut-off batch answer is not asked again; strings whose structural tokens differ do not make the batch be asked again. | ✅ | 7 | 7 |  | StringTable.feature |
+| StringTable.Fallback | The strings a batch could not give are asked one by one, each at most three times in all; a string that still fails keeps its source text, gets a warning, and the run goes on. Only a failure to reach the model stops the run. | ✅ | 6 | 6 |  | StringTable.feature |
 | StringTable.SameIdsAndOrder | The output holds every id of the source exactly once, in the source's order. | ✅ | 1 | 1 |  | StringTable.feature |
 | StringTable.EdgeWhitespace | A translation gets the leading and trailing whitespace of its source text, whatever the model put around it. | ✅ | 1 | 2 |  | StringTable.feature |
 | StringTable.Untranslated | Strings whose batch is not translated yet, or whose stored batch is unreadable, keep their source text, so the output is always complete. | ✅ | 2 | 2 |  | StringTable.feature |
 | StringTable.OutputName | The output is named after the source file with the From language's name replaced by the To language's name; without it, `<language code> - <name>.xml`. The name is never shortened. | ✅ | 2 | 7 |  | StringTable.feature |
 | StringTable.OutputCleanup | After the output is written, other `.xml` files of the output folder are deleted; other files are left alone, and one that cannot be deleted is reported. | ✅ | 2 | 2 |  | StringTable.feature |
-| StringTable.ReviewSave | An edited batch is saved only if its numbered lines are intact; a token difference is saved with a warning. | ✅ | 3 | 3 |  | StringTable.feature |
+| StringTable.ReviewSave | An edited batch is saved only if its numbered lines are intact; a token difference is saved with a warning. | ✅ | 4 | 4 |  | StringTable.feature |
 
 ## Translation
 
