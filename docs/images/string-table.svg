@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 320" width="900" height="320" font-family="Segoe UI, system-ui, -apple-system, Helvetica, Arial, sans-serif">
+  <title>How a string table is translated</title>
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0,0 L10,5 L0,10 z" fill="#475569"/>
+    </marker>
+  </defs>
+  <rect width="900" height="320" rx="14" fill="#ffffff"/>
+  <text x="450" y="32" font-size="14" font-weight="600" fill="#334155" text-anchor="middle">String table (RDR2 XML): same ids, same order, only the texts change</text>
+
+  <!-- source xml -->
+  <rect x="16" y="56" width="200" height="96" rx="8" fill="#f1f5f9" stroke="#94a3b8"/>
+  <text x="116" y="80" font-size="13" font-weight="600" fill="#334155" text-anchor="middle">Source .xml</text>
+  <text x="28" y="104" font-size="11" fill="#475569" font-family="Consolas, Menlo, monospace">&lt;String id="0x00056E38"&gt;</text>
+  <text x="40" y="120" font-size="11" fill="#475569" font-family="Consolas, Menlo, monospace">~1~ stow</text>
+  <text x="28" y="136" font-size="11" fill="#475569" font-family="Consolas, Menlo, monospace">&lt;/String&gt;</text>
+  <line x1="218" y1="104" x2="244" y2="104" stroke="#475569" stroke-width="1.5" marker-end="url(#a)"/>
+
+  <!-- distinct -->
+  <rect x="246" y="56" width="170" height="96" rx="8" fill="#eff6ff" stroke="#2563eb" stroke-width="1.5"/>
+  <text x="331" y="82" font-size="13" font-weight="600" fill="#1e3a8a" text-anchor="middle">Distinct texts</text>
+  <text x="331" y="104" font-size="11" fill="#475569" text-anchor="middle">each translated once</text>
+  <text x="331" y="122" font-size="11" fill="#475569" text-anchor="middle">no letter in it:</text>
+  <text x="331" y="138" font-size="11" fill="#475569" text-anchor="middle">copied unchanged</text>
+  <line x1="418" y1="104" x2="444" y2="104" stroke="#475569" stroke-width="1.5" marker-end="url(#a)"/>
+
+  <!-- batch -->
+  <rect x="446" y="56" width="190" height="96" rx="8" fill="#eff6ff" stroke="#2563eb" stroke-width="1.5"/>
+  <text x="541" y="82" font-size="13" font-weight="600" fill="#1e3a8a" text-anchor="middle">Batch → model</text>
+  <text x="460" y="106" font-size="11" fill="#475569" font-family="Consolas, Menlo, monospace">[1] ~1~ stow</text>
+  <text x="460" y="122" font-size="11" fill="#475569" font-family="Consolas, Menlo, monospace">[2] ~z~Arthur…</text>
+  <text x="541" y="142" font-size="11" fill="#64748b" text-anchor="middle">numbered lines, capped length</text>
+  <line x1="638" y1="104" x2="664" y2="104" stroke="#475569" stroke-width="1.5" marker-end="url(#a)"/>
+
+  <!-- check -->
+  <rect x="666" y="56" width="218" height="96" rx="8" fill="#fff7ed" stroke="#ea580c" stroke-width="1.5"/>
+  <text x="775" y="82" font-size="13" font-weight="600" fill="#7c2d12" text-anchor="middle">Strict check</text>
+  <text x="775" y="104" font-size="11" fill="#475569" text-anchor="middle">numbering complete?</text>
+  <text x="775" y="122" font-size="11" fill="#475569" text-anchor="middle">game tokens (~1~, ~z~) kept?</text>
+  <text x="775" y="140" font-size="11" fill="#475569" text-anchor="middle">answer not cut off?</text>
+
+  <!-- outcomes -->
+  <rect x="246" y="206" width="200" height="88" rx="8" fill="#ecfdf5" stroke="#059669" stroke-width="1.5"/>
+  <text x="346" y="232" font-size="13" font-weight="600" fill="#064e3b" text-anchor="middle">Output .xml</text>
+  <text x="346" y="254" font-size="11" fill="#475569" text-anchor="middle">same structure as the source;</text>
+  <text x="346" y="272" font-size="11" fill="#475569" text-anchor="middle">untranslated strings keep</text>
+  <text x="346" y="288" font-size="11" fill="#475569" text-anchor="middle">their source text</text>
+
+  <rect x="560" y="206" width="324" height="88" rx="8" fill="#ffffff" stroke="#94a3b8"/>
+  <text x="722" y="230" font-size="12" font-weight="600" fill="#334155" text-anchor="middle">A bad answer costs only part of a batch</text>
+  <text x="574" y="252" font-size="11" fill="#475569">numbering broken → batch again, then one by one</text>
+  <text x="574" y="268" font-size="11" fill="#475569">cut off or token differs → those strings one by one</text>
+  <text x="574" y="284" font-size="11" fill="#475569">still failing → source text kept, with a warning</text>
+
+  <path d="M720,154 L720,204" stroke="#475569" stroke-width="1.4" fill="none" marker-end="url(#a)"/>
+  <text x="728" y="184" font-size="11" fill="#64748b">bad</text>
+  <path d="M700,154 C700,182 470,170 448,232" stroke="#059669" stroke-width="1.4" fill="none" marker-end="url(#a)"/>
+  <text x="560" y="180" font-size="11" fill="#059669">good</text>
+  <path d="M558,250 L448,250" stroke="#475569" stroke-width="1.4" fill="none" marker-end="url(#a)"/>
+</svg>
