@@ -432,6 +432,7 @@ public sealed class StringTableSource : ITranslationSource, ILineRepairer
             ChunkJob job, string text, string primary, Usage usage, CancellationToken ct)
         {
             var ask = Request(job, [text], usage, salvage: false);
+            var rules = TextRules.For(job.From);
             try
             {
                 var line = await job.Retry.ExecuteAsync(async token =>
@@ -439,7 +440,6 @@ public sealed class StringTableSource : ITranslationSource, ILineRepairer
                     // never null without salvage
                     var answer = (await ask(token)).Lines[0]!;
                     if (TokensDiffer(primary, answer)) throw new NumberedLinesException(StructuralFailure);
-                    var rules = TextRules.For(job.From);
                     return SuspectLines.Check(format.Tokens, [text], [answer], rules)[0] is { } suspect
                         ? throw new NumberedLinesException(suspect)
                         : answer;

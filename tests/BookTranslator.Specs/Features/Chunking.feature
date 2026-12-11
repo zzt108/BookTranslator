@@ -58,3 +58,10 @@ Feature: Chunking
         | "上善若水。水善利万物。"           | "上善若水。", "水善利万物。"         | (none)    |
         | "曰：「道可道。」又曰：「名可名。」" | "曰：「道可道。」", "又曰：「名可名。」" | (none)    |
         | "天地玄黄宇宙洪荒"                 | "天地玄黄宇宙洪荒"                   | "1"       |
+
+    Scenario: A Chinese book is chunked by its characters
+      Given a book with the paragraph "上善若水。水善利万物。道可道。"
+      And the project is translated from "Chinese"
+      And a chunk holds at most 5 words
+      When the book is translated
+      Then the model was asked 3 times

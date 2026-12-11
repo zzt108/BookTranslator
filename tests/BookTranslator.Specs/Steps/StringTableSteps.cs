@@ -412,11 +412,23 @@ public sealed class StringTableSteps(TempFolder temp, RunContext context)
         AnswerByText();
     }
 
+    /// <summary>The line is answered as its source text; the queued answers would be taken by earlier requests.</summary>
+    [Given("the model leaves {} untranslated")]
+    public void GivenUntranslated(TextArg text)
+    {
+        _untranslated.Add(text.Value!);
+        AnswerByText();
+    }
+
+    private readonly List<string> _untranslated = [];
+
     private void AnswerByText() => context.Llm.Default = messages =>
     {
         var asked = messages[^1].Content;
         if (_lost.Any(asked.Contains)) throw new HttpRequestException("HTTP 500");
-        return _cannot.Any(asked.Contains) ? new LlmResult("no idea", 10, 5) : FakeLlmClient.Numbered(messages);
+        if (_cannot.Any(asked.Contains)) return new LlmResult("no idea", 10, 5);
+        var answer = FakeLlmClient.Numbered(messages);
+        return answer with { Text = _untranslated.Aggregate(answer.Text, (all, text) => all.Replace($"hu {text}", text)) };
     };
 
     private void Enqueue(int times, Func<LlmResult> answer)

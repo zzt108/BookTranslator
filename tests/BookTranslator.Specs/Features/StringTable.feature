@@ -164,6 +164,13 @@ Feature: StringTable
       When the batches of "Chinese" texts are planned with 10 words
       Then the batch sizes are "2", "1"
 
+    Scenario: A Chinese project batches its texts by their characters
+      Given a string table project with the texts "上善若水。", "水善利万物。", "道可道。"
+      And the project is translated from "Chinese"
+      And a chunk holds at most 10 words
+      When the book is translated
+      Then the model was asked 2 times
+
   Rule: StringTable.NumberedLines
     A batch is sent as numbered lines and its response must hold exactly the same numbers, once each and in order, with text the file can hold. A number is written with the digits `0` to `9`.
 
@@ -923,6 +930,18 @@ Feature: StringTable
       When the open lines are translated again
       Then batch 1 is stored as "[1] hu This is a test.\n[2] my Beta"
       And batch 1 has the warning "line 1: translated via English "English Translation.xml" (unnumbered line 1 of 1: "no idea")"
+
+    Scenario: An answer to a Chinese supporting source is checked as Chinese
+      Given a string table project with the texts "Das ist ein Test.", "Beta"
+      When the book is translated
+      And batch 1 is edited to "[1] Das ist ein Test.\n[2] my Beta"
+      Given the supporting source "zh.xml" in "Chinese" with the texts "这是一个很长的句子。", "贝塔"
+      And the model cannot translate "Das ist ein Test."
+      And the model leaves "这是一个很长的句子。" untranslated
+      When the open lines are translated again
+      Then batch 1 is stored as "[1] Das ist ein Test.\n[2] my Beta"
+      And batch 1 has the warning "line 1: source text kept (unnumbered line 1 of 1: "no idea")"
+      And the model was asked for "这是一个很长的句子。" 3 times
 
     Scenario: A batch deleted during the repair is left out
       Given a string table project with the texts "Das ist ein Test.", "Das ist auch ein Test."

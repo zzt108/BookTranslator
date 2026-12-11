@@ -41,7 +41,8 @@ Only a few language pairs have been tried with the model, so judge yours with a 
 ### Translating from Chinese
 
 - Choose `Chinese` as `From` on the Source tab before the first run.
-- Each Chinese character counts as one word, so the chunk size and the word count are in characters.
+- Each Chinese character counts as one word, a Latin word or a number as one, punctuation as none. The chunk size and
+  the word count are therefore roughly in characters.
 - Prefer an EPUB. In a Chinese PDF the paragraphs are often not found and merge into page-sized blocks.
 - A very long passage without `。！？…` cannot be cut and goes to the model whole.
 - A glossary helps with names and recurring terms.
