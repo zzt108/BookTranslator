@@ -51,11 +51,11 @@ Only a few language pairs have been tried with the model, so judge yours with a 
 ## Word, Markdown and plain text books
 
 - **Chapters:** in a Word or Markdown file the highest heading level it uses starts a chapter. Word headings are the
-  built-in `Heading 1`…`9` styles (or a style with an outline level). A plain text file is one chapter.
+  built-in `Heading 1`…`9` styles (or a style with an outline level, also inherited from the style it is based on). A plain text file is one chapter.
 - **Paragraphs:** in a plain text file a blank line separates paragraphs; a file without any has one per line.
 - **Title and author:** from the Word document properties or the Markdown front matter (`title`, `author`); otherwise
-  the file name. Word often writes your account name as the author: correct it on the Source tab.
-- **Encoding:** `.md` and `.txt` files must be UTF-8 (or UTF-16 with its byte order mark). Otherwise save the file as
+  the file name. A Markdown file counts as having front matter only when its leading `---` block holds YAML lines. Word often writes your account name as the author: correct it on the Source tab.
+- **Encoding:** `.md` and `.txt` files must be UTF-8 (or UTF-16 with its byte order mark). A file holding NUL characters (UTF-16 without a byte order mark) is refused too. Otherwise save the file as
   UTF-8 and drop it again.
 
 ## Footnotes and table of contents
@@ -66,7 +66,7 @@ Only a few language pairs have been tried with the model, so judge yours with a 
 - The output EPUB has the table of contents of the source. Entries that differ from the heading they point to are
   translated in an extra last chunk, which is not part of the text.
 
-**Updating the app:** finish or `Reset run` a book run started with an earlier version before you continue it. Books
+**Updating the app:** finish or `Reset run` a book run started with an earlier version before you continue it. If the app says the chunks changed, `Restore previous settings` also works when a setting caused it. Books
 are now read differently, and an old run cannot tell that its chunks have moved.
 
 ## Get another model
