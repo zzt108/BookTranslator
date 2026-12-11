@@ -87,3 +87,34 @@ regenerates the overview:
     a plain `[n>`.
 
   **Verification:** the user confirms each point; the result is noted here.
+
+## Follow-ups from the test review
+
+From `test-quality.md` (T1–T3; T3 is also `review.md` L2). Scenarios only, under `StringTable.BentPrefix` in
+`Features/StringTable.feature`: no production code, no new step, no change to the rule wording. They do not wait for
+task 8. The code is already right, so each new scenario passes at once; it is proven by a short temporary mistake in the
+code that makes it fail, reverted afterwards (`git diff -- src` is empty at the end).
+
+Not tasked: `review.md` L1 (accepted as is), N1, N2, I1 and `test-quality.md` T4–T6 (optional or no change needed).
+
+- [x] **9. Indented bent prefix (T1).** Rule `StringTable.BentPrefix`: one row in the outline "A bent bracket is closed
+  only when it is proven": `"[1] a\n  [2> b"`, 2 lines → `"[1] a\n  [2] b"`, closed `1`.
+  **Verification:** with the position computed as `1 + digits.Length` the new row fails and the nine old rows pass; the
+  mistake is reverted; full suite green; overview regenerated.
+
+  Done: 619 tests green. With the mistake only the new row failed (`]2> b`), the nine old rows passed.
+
+- [x] **10. No note for a refused answer (T2).** Rule `StringTable.BentPrefix`, one scenario: texts "Alpha", the model
+  answers 3 times `"[1> "` → asked 3 times, batch 1 stored as `"[1] Alpha"`, and the exact list of notes holds no
+  `closed` note (the exact notes and warning are taken from the run).
+  **Verification:** with the note written before `Parse` the scenario fails; the mistake is reverted; full suite green;
+  overview regenerated.
+
+  Done: 620 tests green. The notes are the two `retry n (empty text for 1)` lines. With the mistake the scenario failed on three extra `closed 1 broken prefix` notes.
+
+- [x] **11. A stored batch is never repaired (T3).** Rule `StringTable.BentPrefix`, one scenario: a stored batch holding
+  `[2~y` is not repaired, so it is skipped as edited outside the app and its strings keep their source text.
+  **Verification:** with `CloseBentPrefixes` also applied to the stored text before `Parse` the scenario fails; the
+  mistake is reverted; full suite green; overview regenerated.
+
+  Done: 621 tests green. With the mistake the output held `x`, `y` instead of the source texts. `src` has no diff.

@@ -278,6 +278,7 @@ Feature: StringTable
         | "[1] a\n[2) b"     | "[1] a\n[2) b"     | 0      |
         | "[1] a\n[2 b"      | "[1] a\n[2 b"      | 0      |
         | "[1> a"            | "[1> a"            | 0      |
+        | "[1] a\n  [2> b"   | "[1] a\n  [2] b"   | 1      |
 
     Scenario: A closed prefix keeps the line
       Given a string table project with the texts "Alpha", "Beta"
@@ -318,6 +319,23 @@ Feature: StringTable
       Then batch 1 is stored as "[1] x\n[2] hu Beta"
       And the rejected answers are "0001_0001 attempt 1 of 3: unclosed prefix in 2"
       And rejected answer 1 was asked "[1] Alpha\n[2] Beta" and answered "[1> x\n[2 y"
+
+    Scenario: A stored batch is never repaired
+      Given a string table project with the texts "Alpha", "Beta"
+      And batch 1 is stored as "[1] x\n[2~y"
+      When the book is translated
+      Then the model was asked 0 times
+      And batch 1 is stored as "[1] x\n[2~y"
+      And the output table holds "0x1=Alpha", "0x2=Beta"
+
+    Scenario: A refused answer writes no note about its closed prefix
+      Given a string table project with the texts "Alpha"
+      And the model then answers 3 times with the lines "[1> "
+      When the book is translated
+      Then the model was asked 3 times
+      And batch 1 is stored as "[1] Alpha"
+      And batch 1 has the warning "line 1: source text kept (empty text for 1)"
+      And the notes are "0001_0001: retry 1 (empty text for 1)", "0001_0001: retry 2 (empty text for 1)"
 
   Rule: StringTable.RejectedAnswer
     Every string table answer refused or salvaged for its numbering is handed over with its attempt, its reason, what was asked and the answer as it came; an empty, cut-off or token-differing answer is not.
