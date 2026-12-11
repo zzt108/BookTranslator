@@ -221,7 +221,7 @@ more than a second or two before `Starting the engine…`).
 
 ## Manual check (last)
 
-- [ ] **11. Manual check** on `german-translation`, after all the other tasks, with the app restarted from the new build
+- [x] **11. Manual check** on `german-translation`, after all the other tasks, with the app restarted from the new build
   (the user runs it, Claude watches the log):
   - before a fix, `Check translation` lists about 86 `unchanged` and 8 `source echoed` lines among the others, among
     them `0001_0260` line 30 (D10);
@@ -239,3 +239,23 @@ more than a second or two before `Starting the engine…`).
   - a refused action shows its error on the tab, and `Accept` works while a job runs (`review.md` F1).
 
   **Verification:** the user confirms each point; the result is noted here.
+
+  Result so far (2026-12-11, from `app-20261211.log`, the project files and one read-only `Check translation` after the
+  restart at 07:50; 1725 chunks stored):
+
+  - Seen: the check lists `32 suspect lines in 32 chunks (0 open, 26 translation failed, 6 accepted)` and
+    `Translate open lines again` is disabled.
+  - Seen: `0001_0009` line 34 `Wheeler, Rawson & Co.` is still `accepted` after a restart; `0001_0260` line 30 is
+    translated.
+  - Seen: the run of 03:36–06:33 logs `(unchanged)`, `(source echoed)` and one `(repeated)` note; no warning or error
+    line in the log.
+  - Seen, with builds from before tasks 22–29: two repairs, `Fixed 82 chunks: 739 lines asked again, 21 kept their
+    source text` (00:51–01:13) and `Fixed 21 chunks: 50 lines asked again, 0 kept their source text` (01:58–01:59).
+  - F4: from the start of the repair job to `Engine Starting` it took 11 s and 2 s (the check at the button comes on
+    top and is not logged).
+  - Confirmed by the user: progress and `Stop` during a repair, `Undo`, a row edit (D12), the button texts and the
+    chunk button (D13, D14).
+  - Not tried by the user, checked by Claude on an isolated copy of the app (fake model, a 200-line test table):
+    `Accept` during a full run of the same book marks the row and writes `accepted.json`; with a broken
+    `accepted.json` the tab shows `accepted.json cannot be read; repair or delete it.` and the file stays as it is.
+  - Not checked: the counts before a first fix (D10), which cannot be seen any more.
