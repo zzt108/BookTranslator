@@ -123,10 +123,11 @@ needs a testable place, so the merge lives in Core (task 5) and `ProjectService.
   **Verification:** the entries are there; full suite green, `Meta` scenarios included.
 
   Done: README (Setup languages, a new `Supporting sources` section, the limitation line) and the backlog updated; 695 tests green, `Meta` scenarios included.
-- [ ] **16. Manual check (the user).** `dotnet build BookTranslator.slnx`, then on the German RDR2 project: set the
+- [x] **16. Manual check (the user).** `dotnet build BookTranslator.slnx`, then on the German RDR2 project: set the
   profile, add `English Translation.xml`, check the Review tab lists the given-up lines (42 at the time of the spec),
   run Repair with the engine, look at a few `translated via` lines.
   **Verification:** the user confirms.
+  Done: the user confirmed on 2026-12-11 that the manual tests passed.
 
 ## Review follow-ups (`review.md`)
 
