@@ -100,6 +100,10 @@ public sealed class TranslationSteps(RunContext context)
     [When("a source of {int} paragraphs gets a response of {int} paragraphs")]
     public void WhenCounted(int source, int response) => _warning = ParagraphCountCheck.Check(source, response);
 
+    [When("the footnote marks of {} are compared with {}")]
+    public void WhenMarksCompared(LinesArg source, LinesArg translation) =>
+        _warning = FootnoteMarkCheck.Check(source.Value, translation.Value);
+
     [Then("the chunk warning is {}")]
     public void ThenWarningIs(TextArg expected) => _warning.Should().Be(expected.Value);
 

@@ -29,8 +29,8 @@ public static class RunRestore
         if (profile is null)
             unrestored.Add(string.Create(CultureInfo.InvariantCulture,
                 $"No profile uses {was.ModelFile} with temperature {was.Temperature} any more."));
-        if (layoutOf(restored) != was.SourceLayout)
-            unrestored.Add("The batches of the string table changed (new app version); reset the run.");
+        if (was.SourceLayout is { } layout && layoutOf(restored) is { } now && now != layout)
+            unrestored.Add("The chunks of the source changed (new app version); reset the run.");
         return new RestoredSettings(
             profile is null ? restored : restored with { ProfileId = profile.Id },
             run.Glossary ?? "",

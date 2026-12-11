@@ -4,4 +4,6 @@ namespace BookTranslator.Core.Books;
 public sealed record Chapter(List<string> Paragraphs);
 
 /// <summary><paramref name="Authors"/> are the authors the source book names; empty when it names none.</summary>
-public sealed record Book(string Title, List<Chapter> Chapters, IReadOnlyList<string> Authors);
+/// <summary><paramref name="Toc"/> is the table of contents of the source; null or empty when it has none.</summary>
+public sealed record Book(string Title, List<Chapter> Chapters, IReadOnlyList<string> Authors,
+                          IReadOnlyList<TocEntry>? Toc = null);

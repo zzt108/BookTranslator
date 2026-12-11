@@ -65,3 +65,47 @@ Feature: Chunking
       And a chunk holds at most 5 words
       When the book is translated
       Then the model was asked 3 times
+
+  Rule: Chunking.TocLabels
+    The table of contents labels that differ from their target paragraph (footnote marks ignored; a label cut with an ellipsis matches the paragraph it begins) form an extra chapter after the last one, one label per paragraph, chunked like any chapter. When every label matches, there is no extra chapter. The extra chapter is never written into the body.
+
+    Scenario: Labels that match their paragraph need no extra chapter
+      Given an EPUB source with the pages:
+        | file       | body |
+        | "c1.xhtml" | "<h1>Chapter  1</h1><p>x</p>" |
+      And the EPUB nav list "<li><a href='c1.xhtml'>Chapter 1</a></li>"
+      When the book is cut into chunks
+      Then the label chunks are (none)
+
+    Scenario: Differing labels form one more chapter
+      Given an EPUB source with the pages:
+        | file       | body |
+        | "c1.xhtml" | "<h1>I.</h1><p>x</p>" |
+      And the EPUB nav list "<li><a href='c1.xhtml'>Chapter One</a></li><li><a href='c1.xhtml'>Notes</a></li>"
+      When the book is cut into chunks
+      Then the label chunks are "Chapter One\n\nNotes"
+
+    Scenario: Many labels are cut into chunks like a chapter
+      Given an EPUB source with the pages:
+        | file       | body |
+        | "c1.xhtml" | "<p>I.</p>" |
+      And the EPUB nav list "<li><a href='c1.xhtml'>Chapter One</a></li><li><a href='c1.xhtml'>Notes now</a></li>"
+      And a chunk holds at most 2 words
+      When the book is cut into chunks
+      Then the label chunks are "Chapter One", "Notes now"
+
+    Scenario: A cut label matches the paragraph it begins
+      Given an EPUB source with the pages:
+        | file       | body |
+        | "c1.xhtml" | "<p>Word word word word</p>" |
+      And the EPUB nav list "<li><a href='c1.xhtml'>Word word…</a></li>"
+      When the book is cut into chunks
+      Then the label chunks are (none)
+
+    Scenario: A footnote mark in the paragraph does not count
+      Given an EPUB source with the pages:
+        | file       | body |
+        | "c1.xhtml" | "<h1>Introduction<a epub:type='noteref' href='#n1'>1</a></h1><aside epub:type='footnote' id='n1'><p>N</p></aside>" |
+      And the EPUB nav list "<li><a href='c1.xhtml'>Introduction</a></li>"
+      When the book is cut into chunks
+      Then the label chunks are (none)

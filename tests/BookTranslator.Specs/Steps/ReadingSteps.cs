@@ -14,8 +14,21 @@ public sealed class ReadingSteps(TempFolder temp, RunContext context)
     private IReadOnlyList<string> _paragraphs = [];
     private Book? _book;
 
+    /// <summary>Both readings of a page: the block reader EPUBs go through, and the fallback it must agree with.</summary>
     [When("the XHTML {} is split into paragraphs")]
-    public void WhenXhtmlIsSplit(TextArg html) => _paragraphs = BookReader.HtmlToParagraphs(html.Value!);
+    public void WhenXhtmlIsSplit(TextArg html)
+    {
+        _paragraphs = XhtmlBlocks.Paragraphs($"<html><body>{html.Value}</body></html>")
+                      ?? throw new InvalidOperationException("The XHTML of the example is not XML.");
+        BookReader.HtmlToParagraphs(html.Value!).Should().Equal(_paragraphs);
+    }
+
+    [When("the non-XML page {} is split into paragraphs")]
+    public void WhenBrokenXhtmlIsSplit(TextArg html)
+    {
+        XhtmlBlocks.Paragraphs(html.Value!).Should().BeNull();
+        _paragraphs = BookReader.HtmlToParagraphs(html.Value!);
+    }
 
     [Given("a PDF page with the lines:")]
     public void GivenPageLines(DataTable table) =>
@@ -52,8 +65,18 @@ public sealed class ReadingSteps(TempFolder temp, RunContext context)
     }
 
     [When("the source book is read")]
-    public void WhenSourceBookIsRead() =>
+    public void WhenSourceBookIsRead()
+    {
         _book = BookReader.Read(context.Paths.Source(context.Project.SourceFile), pdfPagesPerChapter: 15);
+        _paragraphs = _book.Chapters.SelectMany(c => c.Paragraphs).ToList();
+    }
+
+    [Then("the book authors are {}")]
+    public void ThenBookAuthorsAre(ListArg expected) => _book!.Authors.Should().Equal(expected.Items);
+
+    [When("the source book is read with {int} page(s) per chapter")]
+    public void WhenSourceBookIsReadInPages(int pages) =>
+        _book = BookReader.Read(context.Paths.Source(context.Project.SourceFile), pages);
 
     [Then("the book title is {}")]
     public void ThenBookTitleIs(TextArg expected) => _book!.Title.Should().Be(expected.Value);
@@ -61,6 +84,16 @@ public sealed class ReadingSteps(TempFolder temp, RunContext context)
     [Then("the chapters are {}")]
     public void ThenChaptersAre(ListArg expected) =>
         _book!.Chapters.Select(c => string.Join("\n", c.Paragraphs)).Should().Equal(expected.Items);
+
+    [Then("the table of contents is:")]
+    public void ThenTableOfContentsIs(DataTable table) =>
+        _book!.Toc.Should().NotBeNull().And.Subject
+            .Select(e => $"{e.Label} | {e.Level} | {e.Chapter + 1} | {e.Paragraph + 1}")
+            .Should().Equal(table.Rows.Select(r =>
+                $"{Cell(r, "label")} | {r["level"]} | {r["chapter"]} | {r["paragraph"]}"));
+
+    [Then("the table of contents is empty")]
+    public void ThenTableOfContentsIsEmpty() => (_book!.Toc ?? []).Should().BeEmpty();
 
     private static string Cell(DataTableRow row, string column) => new ArgumentTransformations().ToText(row[column]).Value!;
 

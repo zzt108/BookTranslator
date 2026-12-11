@@ -24,6 +24,20 @@ public sealed class DriftSteps(RunContext context)
     private RunFingerprint Fingerprint() => RunFingerprint.Create(context.Project, context.Profile, context.Glossary,
         TranslationSources.LayoutHashOf(context.Project, context.Paths));
 
+    /// <summary>As a run of an app version that read or cut the source differently left it.</summary>
+    [Given("the run was started with another source layout")]
+    public void GivenOtherLayout() => new RunManifest
+    {
+        Fingerprint = Fingerprint() with { SourceLayout = "another layout" },
+        Glossary = context.Glossary,
+    }.Save(context.Paths);
+
+    [Then("saving an edit of chunk {int} is refused with {}")]
+    public void ThenEditRefused(int chunk, TextArg reason) =>
+        FluentActions.Invoking(() => TranslationSources.SaveEdit(
+                TranslationSources.Load(context.Project, context.Paths), context.Paths, new ChunkId(chunk, 1), "x"))
+            .Should().Throw<InvalidOperationException>().WithMessage($"*{reason.Value}*");
+
     /// <summary>A run.json written before the field existed has no such property at all.</summary>
     [Given("the run file was written before the source layout was recorded")]
     public void GivenOldRunFile()

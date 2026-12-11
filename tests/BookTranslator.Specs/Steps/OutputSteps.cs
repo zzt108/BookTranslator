@@ -54,6 +54,31 @@ public sealed class OutputSteps(TempFolder temp, RunContext context)
     [Given("a chapter with the paragraph {}")]
     public void GivenChapter(TextArg paragraph) => _chapters.Add(new Chapter([paragraph.Value!]));
 
+    [Given("a chapter with the paragraphs {}")]
+    public void GivenChapterOf(ListArg paragraphs) => _chapters.Add(new Chapter([.. paragraphs.Items]));
+
+    private string _markdown = "";
+
+    [When("the Markdown is rendered")]
+    public void WhenMarkdownRendered() => _markdown = MarkdownWriter.ToMarkdown("Title", _chapters);
+
+    [Then("the Markdown contains {}")]
+    public void ThenMarkdownContains(TextArg expected) => _markdown.Should().Contain(expected.Value);
+
+    [Then("chapter {int} is XML with unique ids")]
+    public void ThenUniqueIds(int number) =>
+        XDocument.Parse(Entry($"OEBPS/ch{number:D3}.xhtml")).Descendants().Attributes("id").Select(a => a.Value)
+            .Should().OnlyHaveUniqueItems();
+
+    /// <summary>The level is the depth of the entry in the nested list.</summary>
+    [Then("the EPUB table of contents is:")]
+    public void ThenEpubToc(DataTable table) =>
+        XDocument.Parse(Entry("OEBPS/nav.xhtml")).Descendants().Where(e => e.Name.LocalName == "a")
+            .Select(a => $"{a.Value} | {a.Ancestors().Count(e => e.Name.LocalName == "li")} | {a.Attribute("href")!.Value}")
+            .Should().Equal(table.Rows.Select(r => $"{Cell(r["label"])} | {r["level"]} | {Cell(r["link"])}"));
+
+    private static string Cell(string raw) => new ArgumentTransformations().ToText(raw).Value!;
+
     [When("the EPUB is written")]
     public void WhenEpubIsWritten()
     {

@@ -1,48 +1,110 @@
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.RegularExpressions;
 using BookTranslator.Core.Books;
 using BookTranslator.Core.Projects;
 
 namespace BookTranslator.Core.Translation;
 
-/// <summary>A project's book, cut into chunks in reading order.</summary>
-public sealed class BookSource : ITranslationSource
+/// <summary>
+/// A project's book, cut into chunks in reading order. The table of contents labels that are not their target
+/// paragraph form one more chapter after the last, translated like any other and never written into the body.
+/// </summary>
+public sealed partial class BookSource : ITranslationSource
 {
-    private BookSource(Book book, IReadOnlyList<SourceChunk> chunks, Dictionary<ChunkId, int> paragraphCounts)
+    private readonly ProjectPaths _paths;
+
+    private BookSource(Book book, ProjectPaths paths, IReadOnlyList<SourceChunk> chunks,
+        Dictionary<ChunkId, IReadOnlyList<int?>> paragraphSources, IReadOnlyList<TocEntry> labelled)
     {
+        _paths = paths;
         Book = book;
         Chunks = chunks;
-        Translator = new BookTranslator(paragraphCounts);
+        ParagraphSources = paragraphSources;
+        LabelEntries = labelled;
+        LayoutHash = Hash(chunks);
+        Translator = new BookTranslator(paragraphSources);
     }
 
     public Book Book { get; }
     public string Title => Book.Title;
     public bool ProposesTitle => true;
     public IReadOnlyList<SourceChunk> Chunks { get; }
-    public string? LayoutHash => null;
+    public string? LayoutHash { get; }
     public IChunkTranslator Translator { get; }
+
+    /// <summary>Per chunk: the source paragraph index of each of its paragraphs (see <see cref="Chunk.Sources"/>).</summary>
+    internal IReadOnlyDictionary<ChunkId, IReadOnlyList<int?>> ParagraphSources { get; }
+
+    /// <summary>The number of the extra chapter of labels; no chunk has it when every label matches.</summary>
+    internal int LabelChapter => Book.Chapters.Count + 1;
+
+    /// <summary>The entries whose labels are translated on their own, in the order of the label chapter.</summary>
+    internal IReadOnlyList<TocEntry> LabelEntries { get; }
 
     public static BookSource Load(TranslationProject project, ProjectPaths paths)
     {
         var book = BookReader.Read(paths.Source(project.SourceFile), project.PdfPagesPerChapter);
         var rules = TextRules.For(project.From);
         var chunks = new List<SourceChunk>();
-        var paragraphCounts = new Dictionary<ChunkId, int>();
-        foreach (var (chapter, c) in book.Chapters.Select((chapter, c) => (chapter, c)))
-        foreach (var (chunk, i) in Chunker.Split(chapter.Paragraphs, project.ChunkWords, rules).Select((chunk, i) => (chunk, i)))
+        var paragraphSources = new Dictionary<ChunkId, IReadOnlyList<int?>>();
+
+        var labelled = (book.Toc ?? [])
+            .Where(e => !IsTargetText(e.Label, book.Chapters[e.Chapter].Paragraphs[e.Paragraph]))
+            .ToList();
+        var chapters = book.Chapters.Select(c => (IReadOnlyList<string>)c.Paragraphs).ToList();
+        if (labelled.Count > 0) chapters.Add(labelled.Select(e => e.Label).ToList());
+
+        foreach (var (paragraphs, c) in chapters.Select((paragraphs, c) => (paragraphs, c)))
+        foreach (var (chunk, i) in Chunker.Split(paragraphs, project.ChunkWords, rules).Select((chunk, i) => (chunk, i)))
         {
             var id = new ChunkId(c + 1, i + 1);
             var text = string.Join("\n\n", chunk.Paragraphs);
             chunks.Add(new SourceChunk(id, text, rules.CountWords(text), chunk.IsOversized));
-            paragraphCounts[id] = chunk.Paragraphs.Count;
+            paragraphSources[id] = chunk.Sources;
         }
-        return new BookSource(book, chunks, paragraphCounts);
+        return new BookSource(book, paths, chunks, paragraphSources, labelled);
     }
+
+    /// <summary>
+    /// Whether a label says what its target paragraph says, so the paragraph's translation can serve as the label.
+    /// Footnote marks and white space do not count; a label cut with an ellipsis matches the paragraph it begins.
+    /// </summary>
+    internal static bool IsTargetText(string label, string paragraph)
+    {
+        var wanted = Plain(label);
+        var text = Plain(paragraph);
+        if (wanted == text) return true;
+        var rest = CutEnd().Replace(wanted, "").TrimEnd();
+        return rest.Length > 0 && rest != wanted && text.StartsWith(rest, StringComparison.Ordinal);
+    }
+
+    private static string Plain(string text) => Whitespace().Replace(FootnoteMarks.Remove(text), " ").Trim();
+
+    /// <summary>Every chunk's id and text: a reader or chunker that moves text changes it.</summary>
+    private static string Hash(IReadOnlyList<SourceChunk> chunks)
+    {
+        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        foreach (var chunk in chunks)
+            hash.AppendData(Encoding.UTF8.GetBytes($"{chunk.Id}\0{chunk.Text}\0"));
+        return Convert.ToHexStringLower(hash.GetHashAndReset());
+    }
+
+    [GeneratedRegex(@"(…|\.\.\.)\z")]
+    private static partial Regex CutEnd();
+
+    [GeneratedRegex(@"\s+")]
+    private static partial Regex Whitespace();
 
     public ChunkCheck CheckEdit(SourceChunk chunk, string text)
     {
+        TranslationSources.EnsureSameLayout(this, _paths);
         var paragraphs = ResponseCleaner.SplitParagraphs(text);
         if (paragraphs.Count == 0) throw new InvalidOperationException("The translation is empty.");
-        return new ChunkCheck(string.Join("\n\n", paragraphs),
-            ParagraphCountCheck.Check(ResponseCleaner.SplitParagraphs(chunk.Text).Count, paragraphs.Count));
+        var edited = string.Join("\n\n", paragraphs);
+        return new ChunkCheck(edited, FootnoteMarkCheck.Join(
+            ParagraphCountCheck.Check(ResponseCleaner.SplitParagraphs(chunk.Text).Count, paragraphs.Count),
+            FootnoteMarkCheck.Check(chunk.Text, edited)));
     }
 
     public bool HasOutput(ProjectPaths paths) => OutputBuilder.HasOutput(paths);
@@ -50,7 +112,7 @@ public sealed class BookSource : ITranslationSource
     public OutputFiles? WriteOutput(TranslationProject project, ProjectPaths paths, ChunkStore store) =>
         OutputBuilder.Write(this, project, paths, store);
 
-    private sealed class BookTranslator(Dictionary<ChunkId, int> paragraphCounts) : IChunkTranslator
+    private sealed class BookTranslator(IReadOnlyDictionary<ChunkId, IReadOnlyList<int?>> paragraphs) : IChunkTranslator
     {
         private const int ContextParagraphs = 2;
 
@@ -60,14 +122,17 @@ public sealed class BookSource : ITranslationSource
                 job.Chunk.Text, job.Previous is null ? null : Tail(job.Previous), job.From, job.To, job.Glossary));
             var limit = OutputLimit.For(job.Chunk.Text, job.Profile.Request);
             int requests = 0;
-            var (paragraphs, result) = await job.Retry.ExecuteAsync(async token =>
+            var (answered, result) = await job.Retry.ExecuteAsync(async token =>
             {
                 requests++;
                 var answer = await job.Llm.ChatAsync(messages, job.Profile.Request, limit, token);
                 return (ResponseCleaner.Clean(answer.Text), answer);
             }, job.OnRetry, ct);
-            return new ChunkTranslation(string.Join("\n\n", paragraphs),
-                ParagraphCountCheck.Check(paragraphCounts[job.Chunk.Id], paragraphs.Count),
+            var translated = string.Join("\n\n", answered);
+            var warning = FootnoteMarkCheck.Join(
+                ParagraphCountCheck.Check(paragraphs[job.Chunk.Id].Count, answered.Count),
+                FootnoteMarkCheck.Check(job.Chunk.Text, translated));
+            return new ChunkTranslation(translated, warning,
                 result.CompletionTokens, result.TokensPerSecond, requests);
         }
 
@@ -81,8 +146,9 @@ internal static class OutputBuilder
     /// <summary>Writes EPUB and Markdown from the chunks present; null when there is none.</summary>
     public static OutputFiles? Write(BookSource book, TranslationProject project, ProjectPaths paths, ChunkStore store)
     {
+        TranslationSources.EnsureSameLayout(book, paths);
         var chapters = book.Chunks
-            .Where(c => store.Exists(c.Id))
+            .Where(c => c.Id.Chapter < book.LabelChapter && store.Exists(c.Id))
             .GroupBy(c => c.Id.Chapter)
             .Select(g => new Chapter(g.SelectMany(c => ResponseCleaner.SplitParagraphs(store.Read(c.Id))).ToList()))
             .ToList();
@@ -97,7 +163,7 @@ internal static class OutputBuilder
         Directory.CreateDirectory(paths.Output);
         AtomicFile.WriteAllText(markdown, MarkdownWriter.ToMarkdown(title, chapters));
         var authors = project.Authors ?? SourceAuthors.Usable(book.Book.Authors);
-        EpubWriter.Write(epub, title, code, authors, chapters);
+        EpubWriter.Write(epub, title, code, authors, chapters, OutputToc.Resolve(book, store));
         return new OutputFiles([epub, markdown], DeleteOthers(paths.Output, [epub, markdown]), PathNoteFor(markdown));
     }
 

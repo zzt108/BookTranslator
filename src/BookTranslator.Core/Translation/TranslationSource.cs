@@ -43,7 +43,7 @@ public interface ITranslationSource
 
     IReadOnlyList<SourceChunk> Chunks { get; }
 
-    /// <summary>Null for a book; the hash of the batch plan for a string table.</summary>
+    /// <summary>The hash of the chunk layout of a book, or of the batch plan of a string table.</summary>
     string? LayoutHash { get; }
 
     IChunkTranslator Translator { get; }
@@ -73,13 +73,14 @@ public static class TranslationSources
         Path.GetExtension(sourceFile).Equals(".xml", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
-    /// Stored chunks of a started run are mapped back by recomputing the batch plan, so they are only touched while
-    /// the plan is still the one the run started with. A book has no plan, so it always passes.
+    /// Stored chunks of a started run are mapped back by cutting the source again, so they are only touched while the
+    /// cut is still the one the run started with. A run that recorded no layout always passes.
     /// </summary>
     public static void EnsureSameLayout(ITranslationSource source, ProjectPaths paths)
     {
-        if (source.LayoutHash is { } hash && RunManifest.Load(paths) is { } run && run.Fingerprint.SourceLayout != hash)
-            throw new InvalidOperationException("The batches changed since the run started; reset the run.");
+        if (source.LayoutHash is { } hash && RunManifest.Load(paths)?.Fingerprint.SourceLayout is { } was && was != hash)
+            throw new InvalidOperationException(
+                "The chunks of the source changed since the run started; reset the run.");
     }
 
     /// <summary>Checks an edited translation of a chunk of the full run, stores it and updates its warning.</summary>
@@ -110,7 +111,15 @@ public static class TranslationSources
         run.Save(paths);
     }
 
-    /// <summary>The source's <see cref="ITranslationSource.LayoutHash"/>; a book has none, so it is not read.</summary>
-    public static string? LayoutHashOf(TranslationProject project, ProjectPaths paths) =>
-        IsStringTable(project.SourceFile) ? Load(project, paths).LayoutHash : null;
+    /// <summary>
+    /// The <see cref="ITranslationSource.LayoutHash"/> to compare with the stored run's. A book is read only when the
+    /// run recorded a layout; null when there is nothing to compare, a missing book file included.
+    /// </summary>
+    public static string? LayoutHashOf(TranslationProject project, ProjectPaths paths)
+    {
+        if (!IsStringTable(project.SourceFile)
+            && (RunManifest.Load(paths)?.Fingerprint.SourceLayout is null || !File.Exists(paths.Source(project.SourceFile))))
+            return null;
+        return Load(project, paths).LayoutHash;
+    }
 }

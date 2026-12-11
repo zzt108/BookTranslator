@@ -12,8 +12,14 @@ public static class MarkdownWriter
         foreach (var chapter in chapters)
         {
             sb.Append($"\n---\n\n<!-- part {++i} -->\n\n");
-            foreach (var paragraph in chapter.Paragraphs) sb.Append(paragraph).Append("\n\n");
+            foreach (var paragraph in chapter.Paragraphs) sb.Append(Rendered(paragraph)).Append("\n\n");
         }
         return sb.ToString();
     }
+
+    /// <summary>A note paragraph in the Markdown footnote syntax: <c>[^n]: text</c>.</summary>
+    private static string Rendered(string paragraph) =>
+        FootnoteMarks.NoteNumber(paragraph) is { } number
+            ? $"{FootnoteMarks.Mark(number)}:{paragraph[FootnoteMarks.Mark(number).Length..]}"
+            : paragraph;
 }

@@ -33,7 +33,7 @@ public sealed class FileProjectStore(Func<string> projectsRoot, IFolderRecycler 
 {
     private readonly TimeProvider _time = time ?? TimeProvider.System;
 
-    private static readonly string[] Extensions = [".epub", ".pdf", ".xml"];
+    private static readonly string[] Extensions = [".epub", ".pdf", ".docx", ".md", ".txt", ".xml"];
     private const int StringTableChunkWords = 300;
     private const string IncomingFolder = ".incoming";
 
@@ -389,7 +389,7 @@ public sealed class FileProjectStore(Func<string> projectsRoot, IFolderRecycler 
         name = string.Concat(name.Split(Path.GetInvalidFileNameChars())).Trim().TrimStart('.');
         var extension = Path.GetExtension(name).ToLowerInvariant();
         if (!Extensions.Contains(extension))
-            throw new NotSupportedException("Unsupported format (only .epub, .pdf and .xml).");
+            throw new NotSupportedException("Unsupported format (only .epub, .pdf, .docx, .md, .txt and .xml).");
         var stem = Path.GetFileNameWithoutExtension(name);
         if (stem.Length > 100) stem = stem[..100];
         return (stem.Length == 0 ? "book" : stem) + extension;

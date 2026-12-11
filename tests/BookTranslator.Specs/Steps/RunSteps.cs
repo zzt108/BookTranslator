@@ -83,6 +83,10 @@ public sealed class RunSteps(RunContext context)
     public void GivenTranslatedAs(int number, LinesArg text) =>
         new ChunkStore(context.Paths.Chunks).Write(new ChunkId(number, 1), text.Value);
 
+    [Given("chunk {int} part {int} was translated as {}")]
+    public void GivenPartTranslatedAs(int number, int part, LinesArg text) =>
+        new ChunkStore(context.Paths.Chunks).Write(new ChunkId(number, part), text.Value);
+
     [Given("a half-written file for chunk {int}")]
     public void GivenTemp(int number)
     {

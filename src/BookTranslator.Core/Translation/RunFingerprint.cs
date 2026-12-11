@@ -34,7 +34,9 @@ public sealed record RunFingerprint(
         if (ChunkWords != other.ChunkWords) changed.Add(nameof(ChunkWords));
         if (PdfPagesPerChapter != other.PdfPagesPerChapter) changed.Add(nameof(PdfPagesPerChapter));
         if (GlossarySha256 != other.GlossarySha256) changed.Add(nameof(GlossarySha256));
-        if (SourceLayout != other.SourceLayout) changed.Add(nameof(SourceLayout));
+        // A run written before books recorded a layout has none; that is no change.
+        if (SourceLayout is not null && other.SourceLayout is not null && SourceLayout != other.SourceLayout)
+            changed.Add(nameof(SourceLayout));
         return changed;
     }
 }

@@ -1,7 +1,7 @@
 Feature: Output
 
   Rule: Output.Epub
-    The result is a valid EPUB 3: mimetype first and uncompressed, text escaped, one spine item and one table of contents entry per chapter.
+    The result is a valid EPUB 3: mimetype first and uncompressed, text escaped, one spine item per chapter, and a table of contents as `Output.Toc` gives it.
 
     Scenario: The mimetype entry comes first and is stored
       Given a chapter with the paragraph "a"
@@ -310,3 +310,156 @@ Feature: Output
       And the output folder holds the files "notes.txt"
       When the translated title "A babó" is saved
       Then the output folder holds exactly the files "notes.txt"
+
+  Rule: Output.Toc
+    The EPUB table of contents follows the source's, nested by level. A label equal to its target paragraph's source text (whitespace ignored) is that paragraph's translation; any other label is its translation from the label chunk. Without a source table of contents, every chapter gets one entry, as before.
+
+    Scenario: A label equal to its paragraph takes its translation
+      Given an EPUB source with the pages:
+        | file | body |
+        | "c1.xhtml" | "<h1>Chapter 1</h1><p>x</p>" |
+      And the EPUB nav list "<li><a href='c1.xhtml'>Chapter 1</a></li>"
+      And chunk 1 was translated as "1. fejezet\n\ny"
+      When the output is rebuilt
+      Then the EPUB table of contents is:
+        | label | level | link |
+        | "1. fejezet" | 1 | "ch001.xhtml#p1-1" |
+
+    Scenario: Extra white space in a label does not count
+      Given an EPUB source with the pages:
+        | file | body |
+        | "c1.xhtml" | "<h1>Chapter 1</h1><p>x</p>" |
+      And the EPUB nav list "<li><a href='c1.xhtml'>Chapter  1</a></li>"
+      And chunk 1 was translated as "1. fejezet\n\ny"
+      When the output is rebuilt
+      Then the EPUB table of contents is:
+        | label | level | link |
+        | "1. fejezet" | 1 | "ch001.xhtml#p1-1" |
+
+    Scenario: Another label is translated in the label chunk
+      Given an EPUB source with the pages:
+        | file | body |
+        | "c1.xhtml" | "<p>I.</p>" |
+      And the EPUB nav list "<li><a href='c1.xhtml'>Chapter One</a></li>"
+      And chunk 1 was translated as "I."
+      And chunk 2 was translated as "Első fejezet"
+      When the output is rebuilt
+      Then the EPUB table of contents is:
+        | label | level | link |
+        | "Első fejezet" | 1 | "ch001.xhtml#p1-1" |
+
+    Scenario: A label chunk with another paragraph count gives the source labels
+      Given an EPUB source with the pages:
+        | file | body |
+        | "c1.xhtml" | "<p>I.</p>" |
+      And the EPUB nav list "<li><a href='c1.xhtml'>Chapter One</a></li><li><a href='c1.xhtml'>Notes</a></li>"
+      And chunk 1 was translated as "I."
+      And chunk 2 was translated as "Egy"
+      When the output is rebuilt
+      Then the EPUB table of contents is:
+        | label | level | link |
+        | "Chapter One" | 1 | "ch001.xhtml#p1-1" |
+        | "Notes" | 1 | "ch001.xhtml#p1-1" |
+
+    Scenario: Without a source table of contents every chapter has an entry
+      Given an EPUB source with the pages:
+        | file | body |
+        | "c1.xhtml" | "<p>a</p>" |
+        | "c2.xhtml" | "<p>b</p>" |
+      And chunk 1 was translated as "A"
+      And chunk 2 was translated as "B"
+      When the output is rebuilt
+      Then the EPUB table of contents is:
+        | label | level | link |
+        | "A" | 1 | "ch001.xhtml" |
+        | "B" | 1 | "ch002.xhtml" |
+
+    Scenario: The target counts the chapters that are written
+      Given an EPUB source with the pages:
+        | file | body |
+        | "c1.xhtml" | "<p>a</p>" |
+        | "c2.xhtml" | "<h1>Two</h1>" |
+      And the EPUB nav list "<li><a href='c2.xhtml'>Two</a></li>"
+      And chunk 2 was translated as "Kettő"
+      When the output is rebuilt
+      Then the EPUB table of contents is:
+        | label | level | link |
+        | "Kettő" | 1 | "ch001.xhtml#p1-1" |
+
+    Scenario: A split paragraph does not shift the target
+      Given an EPUB source with the pages:
+        | file | body |
+        | "c1.xhtml" | "<p>One two. Three four.</p><h1 id='t'>Title</h1>" |
+      And the EPUB nav list "<li><a href='c1.xhtml#t'>Title</a></li>"
+      And a chunk holds at most 2 words
+      And chunk 1 was translated as "A."
+      And chunk 1 part 2 was translated as "B."
+      And chunk 1 part 3 was translated as "Cím"
+      When the output is rebuilt
+      Then the EPUB table of contents is:
+        | label | level | link |
+        | "Cím" | 1 | "ch001.xhtml#p1-3" |
+      And chapter 1 contains "<p id="p1-3">Cím</p>"
+
+    Scenario: An entry whose chunk is not translated is left out
+      Given an EPUB source with the pages:
+        | file | body |
+        | "c1.xhtml" | "<h1>One</h1>" |
+        | "c2.xhtml" | "<h1>Two</h1>" |
+      And the EPUB nav list "<li><a href='c1.xhtml'>One</a></li><li><a href='c2.xhtml'>Two</a></li>"
+      And chunk 1 was translated as "Egy"
+      When the output is rebuilt
+      Then the EPUB table of contents is:
+        | label | level | link |
+        | "Egy" | 1 | "ch001.xhtml#p1-1" |
+
+    Scenario: A level jump nests once
+      Given a source Markdown holding "# A\n### C"
+      And chunk 1 was translated as "a\n\nc"
+      When the output is rebuilt
+      Then the EPUB table of contents is:
+        | label | level | link |
+        | "a" | 1 | "ch001.xhtml#p1-1" |
+        | "c" | 2 | "ch001.xhtml#p1-2" |
+
+    Scenario: A cut label is cut in the translation too
+      Given an EPUB source with the pages:
+        | file | body |
+        | "c1.xhtml" | "<p>Word word word word</p>" |
+      And the EPUB nav list "<li><a href='c1.xhtml'>Word word…</a></li>"
+      And chunk 1 was translated as "Szó szó szó szó"
+      When the output is rebuilt
+      Then the EPUB table of contents is:
+        | label | level | link |
+        | "Szó szó s…" | 1 | "ch001.xhtml#p1-1" |
+
+  Rule: Output.Footnotes
+    The EPUB output renders a `[^n]` mark as a link to its note and a `[^n] text` paragraph at a chapter's end as that note, with a link back. A mark without a note, or a note without a mark, stays plain text. The Markdown output writes notes as `[^n]: text`.
+
+    Scenario: A mark and its note are linked both ways
+      Given a chapter with the paragraphs "Jung[^1] írta.", "[^1] Levél."
+      When the EPUB is written
+      Then chapter 1 contains "Jung<a epub:type="noteref" href="#fn1" id="ref1">1</a> írta."
+      And chapter 1 contains "<aside epub:type="footnote" id="fn1"><p><a href="#ref1">1</a> Levél.</p></aside>"
+      And chapter 1 is XML with unique ids
+
+    Scenario: A repeated mark does not repeat its id
+      Given a chapter with the paragraphs "x[^1] y[^1]", "[^1] N"
+      When the EPUB is written
+      Then chapter 1 is XML with unique ids
+
+    Scenario Outline: A mark or a note without its pair stays plain text
+      Given a chapter with the paragraph <paragraph>
+      When the EPUB is written
+      Then chapter 1 contains <html>
+
+      Examples:
+        | paragraph    | html                |
+        | "x[^7]"      | "<p>x[^7]</p>"      |
+        | "[^8] alone" | "<p>[^8] alone</p>" |
+
+    Scenario: The Markdown output writes a note in Markdown footnote syntax
+      Given a chapter with the paragraphs "Jung[^1] írta.", "[^1] Levél."
+      When the Markdown is rendered
+      Then the Markdown contains "[^1]: Levél."
+      And the Markdown contains "Jung[^1] írta."
