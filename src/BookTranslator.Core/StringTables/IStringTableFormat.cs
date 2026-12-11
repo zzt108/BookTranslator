@@ -22,6 +22,9 @@ public interface IStringTableFormat
 
     /// <summary>Appended to the generic system message.</summary>
     string PromptNotes { get; }
+
+    /// <summary>The translation with the tokens the model provably bent put right, and how many.</summary>
+    (string Text, int Repaired) RepairTokens(string source, string translation) => (translation, 0);
 }
 
 /// <summary>

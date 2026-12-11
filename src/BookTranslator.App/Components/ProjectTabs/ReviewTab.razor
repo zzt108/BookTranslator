@@ -39,7 +39,7 @@ else
                     <tbody>
                         @foreach (var suspect in _suspects)
                         {
-                            var editing = _editing == (suspect.Chunk, suspect.Line);
+                            var editing = _editing == (false, suspect.Chunk, suspect.Line);
                             <tr @key="(suspect.Chunk, suspect.Line)">
                                 <td><button class="small" title="Show this chunk" @onclick="() => Show(suspect.Chunk)">@suspect.Chunk</button></td>
                                 <td>@suspect.Line</td>
@@ -60,17 +60,64 @@ else
                                     @if (editing)
                                     {
                                         <button class="small" title="Saves your text for this line" disabled="@(_doing is not null || Jobs.IsBusyWith(Project.Slug))"
-                                                @onclick="() => Try(() => SaveLineAsync(suspect))">Save</button>
+                                                @onclick="() => Try(() => SaveLineAsync(false, suspect.Chunk, suspect.Line))">Save</button>
                                         <button class="small" title="Leaves the line as it is" disabled="@(_doing is not null)"
                                                 @onclick="() => _editing = null">Cancel</button>
                                     }
                                     else
                                     {
                                         <button class="small" title="Edit this line here; not while a job runs for this book" disabled="@(_doing is not null || Jobs.IsBusyWith(Project.Slug))"
-                                                @onclick="() => Edit(suspect)">Edit</button>
+                                                @onclick="() => Edit(false, suspect.Chunk, suspect.Line, suspect.Translation)">Edit</button>
                                         <button class="small" title="@(suspect.Accepted ? "Takes the acceptance back" : "Keeps this translation: it is not asked again while it stays the same")"
                                                 disabled="@(_doing is not null)"
                                                 @onclick="() => Try(() => SetAccepted(suspect, !suspect.Accepted))">@(suspect.Accepted ? "Undo" : "Accept")</button>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+        @if (_translatedVia is { Count: > 0 })
+        {
+            <h3>Translated via a supporting source (@_translatedVia.Count)</h3>
+            <div class="chunk-list suspects">
+                <table class="list">
+                    <thead>
+                        <tr><th>Chunk</th><th>Line</th><th>Language</th><th>Source</th><th>Translation</th><th></th></tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var via in _translatedVia)
+                        {
+                            var editing = _editing == (true, via.Chunk, via.Line);
+                            <tr @key="(via.Chunk, via.Line)">
+                                <td><button class="small" title="Show this chunk" @onclick="() => Show(via.Chunk)">@via.Chunk</button></td>
+                                <td>@via.Line</td>
+                                <td title="@via.File">@via.Language</td>
+                                <td>@via.Source</td>
+                                <td>
+                                    @if (editing)
+                                    {
+                                        <textarea title="The translation of this line, without its number" rows="4" @bind="_editText"></textarea>
+                                    }
+                                    else
+                                    {
+                                        @via.Translation
+                                    }
+                                </td>
+                                <td>
+                                    @if (editing)
+                                    {
+                                        <button class="small" title="Saves your text for this line" disabled="@(_doing is not null || Jobs.IsBusyWith(Project.Slug))"
+                                                @onclick="() => Try(() => SaveLineAsync(true, via.Chunk, via.Line))">Save</button>
+                                        <button class="small" title="Leaves the line as it is" disabled="@(_doing is not null)"
+                                                @onclick="() => _editing = null">Cancel</button>
+                                    }
+                                    else
+                                    {
+                                        <button class="small" title="Edit this line here; not while a job runs for this book" disabled="@(_doing is not null || Jobs.IsBusyWith(Project.Slug))"
+                                                @onclick="() => Edit(true, via.Chunk, via.Line, via.Translation)">Edit</button>
                                     }
                                 </td>
                             </tr>
@@ -129,11 +176,12 @@ else
     private bool _onlyFlagged;
     private bool _wasBusy;
     private IReadOnlyList<SuspectLine>? _suspects; // null until "Check translation" is pressed
+    private IReadOnlyList<TranslatedViaLine>? _translatedVia; // loaded with the suspects
     private JobOutcome? _seenOutcome;
     private DateTime _checkedAt;
     private string? _doing; // what the tab itself is busy with
     private string? _outcome; // what the last action ended with
-    private (ChunkId Chunk, int Line)? _editing;
+    private (bool Via, ChunkId Chunk, int Line)? _editing; // Via: the row of the translated via table
     private string _editText = "";
     private ElementReference _detail;
     private bool _focusDetail;
@@ -223,41 +271,48 @@ else
         Busy("Checking…");
         try
         {
-            _suspects = await ProjectsService.SuspectsAsync(Project);
+            var lines = await ProjectsService.CheckLinesAsync(Project);
+            _suspects = lines.Suspects;
+            _translatedVia = lines.TranslatedVia;
             _checkedAt = DateTime.Now;
         }
         catch
         {
             _suspects = null; // a refused check must not leave an old list to fix
+            _translatedVia = null;
             throw;
         }
         finally { _doing = null; }
     }
 
-    private void Edit(SuspectLine line)
+    private void Edit(bool via, ChunkId chunk, int line, string translation)
     {
-        _editing = (line.Chunk, line.Line);
-        _editText = line.Translation;
+        _editing = (via, chunk, line);
+        _editText = translation;
     }
 
-    private async Task SaveLineAsync(SuspectLine line)
+    private async Task SaveLineAsync(bool via, ChunkId chunk, int line)
     {
         _outcome = null;
         Busy("Saving…");
         try
         {
-            var saved = await ProjectsService.SaveLineAsync(Project.Slug, line, _editText);
+            var saved = await ProjectsService.SaveLineAsync(Project.Slug, chunk, line, _editText);
             _editing = null;
             _items = _items!
-                .Select(i => i.Id == line.Chunk ? i with { Translation = saved.Text, Warning = saved.Warning } : i)
+                .Select(i => i.Id == chunk ? i with { Translation = saved.Text, Warning = saved.Warning } : i)
                 .ToList();
-            if (_selected?.Id == line.Chunk) Select(_items.First(i => i.Id == line.Chunk));
+            if (_selected?.Id == chunk) Select(_items.First(i => i.Id == chunk));
         }
         finally { _doing = null; }
 
         await CheckAsync();
-        var listed = _suspects!.Any(s => s.Chunk == line.Chunk && s.Line == line.Line);
-        _outcome = $"Saved {line.Chunk} line {line.Line}." + (listed ? " It is still listed: see its reason." : "");
+        var listed = via
+            ? _translatedVia!.Any(t => t.Chunk == chunk && t.Line == line)
+            : _suspects!.Any(s => s.Chunk == chunk && s.Line == line);
+        _outcome = $"Saved {chunk} line {line}." + (listed
+            ? via ? " It is still listed as translated via a supporting source." : " It is still listed: see its reason."
+            : "");
     }
 
     private static string Summary(IReadOnlyList<SuspectLine> suspects)

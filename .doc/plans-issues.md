@@ -67,22 +67,16 @@ the echo (a line that starts with its own source) and keep the translated part, 
 source. Not saved today: rejected answers are saved only for numbering failures (rule `StringTable.RejectedAnswer`).
 Needs its own feature folder (Phase 1).
 
-### The model drops the trailing colon of a subtitle timing code (2026-12-11)
+### The job ETA stands still between chunks and shows no finish time (2026-12-11)
 
-**Actual:** the German RDR2 project keeps 8 lines as `English text kept` after Repair, each with
-`structural tokens differ` for the German and the English text. **Expected:** they are translated.
-Cause, from replaying the 8 English texts once against the engine (Qwen3.6 Q6_K): 4 answers write `~sl:1.0:~` as
-`~sl:1.0~` (once `~sl:~` as `~sl~`), 2 drop a mid-sentence code altogether, 2 pass. Idea: restore a colon the model
-lost when the source has exactly that code, as `StringTable.BentPrefix` does for line prefixes; a code dropped
-altogether stays a failure. Whether German step 1 fails the same way is not measured.
-(Reported 26-12-11 during Supporting sources / task 16.)
-
-### Lines that Repair translates leave the Review list without a trace (2026-12-11)
-
-**Actual:** after Repair a line translated from a supporting source is no longer listed; its
-`translated via <Language>` warning shows only on its chunk, among all other warnings (28 such lines in the German RDR2
-run). **Expected:** the user can see what the last Repair translated. Idea: a list or filter of these lines on the
-Review tab. (Reported 26-12-11 during Supporting sources / task 16.)
+**Actual:** the job line (`54 / 122 chunks (last 0007_0006) · 29,2 token/s · ETA 1 h 1 min · 0 retries`) shows an ETA
+that does not seem to be refreshed or recalculated correctly, and only as a duration. **Expected:** an ETA that follows
+the run, plus the absolute finish time (e.g. `ETA 1 h 1 min (~14:35)`). Likely cause (not verified):
+`TranslationRun` computes `Remaining` only when a chunk is done (`elapsed / translatedWords * remainingWords`;
+string tables: `elapsed / asked * pending`), and `JobPanel` re-renders only on `JobService.Changes`, so the value is
+frozen for the length of a chunk instead of counting down; `elapsed` also starts before the first request, so model
+load and the title proposal inflate the rate. Neighbours: `TrayStatus` (`~… left` in the tray tooltip) uses the same
+`Remaining`. (Reported 26-12-11 during Repair follow-ups / task 5.)
 
 ### Paragraphs of a Chinese PDF merge into page-sized blocks (2026-12-11)
 
@@ -169,23 +163,6 @@ Open questions:
 
 Parked as "next up" in spec §1 of `.doc/26-12-07 Title and author/` (the language field too). Needs its own feature
 folder (Phase 1).
-
-### Word, Markdown and plain text source files (2026-12-06)
-
-Request: accept `.docx`, `.md` and `.txt` files as the source book, next to EPUB and PDF.
-
-Not part of the current spec. Needs its own feature folder (Phase 1).
-
-Current state: `FileProjectStore` accepts `.epub` and `.pdf`; `BookReader` reads the EPUB spine and PDF pages (PDF
-chapters are groups of pages).
-
-Open questions:
-- Chapters: from headings (`.docx` heading styles, `#` in Markdown)? A plain text file has none: one chapter, page
-  groups like PDF, or blank-line / "Chapter N" detection?
-- Paragraphs: blank line in `.md` / `.txt`, or every line break?
-- Title and author: `.docx` core properties, Markdown front matter or first heading, the file name otherwise.
-- Library for `.docx` (for example `DocumentFormat.OpenXml`); text encoding of `.txt` (UTF-8 only, or detect?).
-- Overlaps with "Modest formatting in the output": keep bold / italic from `.docx` and `.md`?
 
 ### Modest formatting in the output: headings, bold, italic (2026-12-06)
 
@@ -323,6 +300,13 @@ asking the model. Out of scope of the supporting sources feature (D7).
 
 Kept as one-liners; the details live in the feature folders.
 
+- **The model drops the trailing colon of a subtitle timing code** (2026-12-11): `.doc/26-12-11 Repair follow-ups/`,
+  rule `StringTable.LostColon`; `~sl:1.0~` is restored to `~sl:1.0:~` when the source proves it (PR #24). Manual check
+  with the real model open (German RDR2, `Translate open lines again`).
+- **Lines that Repair translates leave the Review list without a trace** (2026-12-11): same folder, rule
+  `StringTable.TranslatedViaList`; the Review tab lists them in their own table.
+- **Word, Markdown and plain text source files** (2026-12-06): `.doc/26-12-11 Input formats/`, merged (PR #23);
+  moved here as housekeeping.
 - **Chinese as a language** (2026-12-11): `.doc/26-12-11 Chinese source language/`, rules `Chunking.WordCount` and
   `Chunking.LongParagraph`. Manual check pending (task 8).
 - **Favorite languages** (2026-12-11): `.doc/26-12-11 Supporting sources/`, rule `Languages.SelectorOrder`; the languages of the user's profile head every language selector, branch `feature/supporting-sources` (PR #21).

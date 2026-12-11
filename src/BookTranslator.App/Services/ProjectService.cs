@@ -163,13 +163,15 @@ public sealed class ProjectService(IProjectStore store, IProfileStore profiles, 
             .ToList();
     });
 
-    /// <summary>The suspect lines of the stored translation of a string table.</summary>
-    public Task<IReadOnlyList<SuspectLine>> SuspectsAsync(TranslationProject project) => Task.Run(() =>
+    /// <summary>The suspect lines and the lines translated via a supporting source, from one load of the source.</summary>
+    public Task<CheckedLines> CheckLinesAsync(TranslationProject project) => Task.Run(() =>
     {
         var paths = Paths(project.Slug);
         var source = TranslationSources.Load(project, paths) as ILineRepairer
                      ?? throw new InvalidOperationException("Only a string table can be checked line by line.");
-        return source.FindSuspects(new ChunkStore(paths.Chunks), RunManifest.Load(paths)?.Warnings ?? []);
+        var store = new ChunkStore(paths.Chunks);
+        var warnings = RunManifest.Load(paths)?.Warnings ?? [];
+        return new CheckedLines(source.FindSuspects(store, warnings), source.FindTranslatedVia(store, warnings));
     });
 
     /// <summary>Keeps a suspect line as it is translated. No job writes the file, so this works while one runs.</summary>
@@ -179,15 +181,14 @@ public sealed class ProjectService(IProjectStore store, IProfileStore profiles, 
     public void Undo(string slug, SuspectLine line) => AcceptedLines.Undo(Paths(slug), line.Source);
 
     /// <summary>Saves one listed line as the user edited it; refused while a job runs, as a chunk's Save is.</summary>
-    public Task<ChunkCheck> SaveLineAsync(string slug, SuspectLine line, string text)
+    public Task<ChunkCheck> SaveLineAsync(string slug, ChunkId chunk, int line, string text)
     {
         EnsureIdle(slug);
         return Task.Run(() =>
         {
             var paths = Paths(slug);
             var project = store.Load(slug) ?? throw new InvalidOperationException($"Project not found: {slug}");
-            return TranslationSources.SaveLine(TranslationSources.Load(project, paths), paths, line.Chunk, line.Line,
-                text);
+            return TranslationSources.SaveLine(TranslationSources.Load(project, paths), paths, chunk, line, text);
         });
     }
 
@@ -289,3 +290,6 @@ public sealed class ProjectService(IProjectStore store, IProfileStore profiles, 
         if (jobs.IsBusyWith(slug)) throw new InvalidOperationException("A job is running for this project.");
     }
 }
+
+/// <summary>What the Review tab lists for a string table.</summary>
+public sealed record CheckedLines(IReadOnlyList<SuspectLine> Suspects, IReadOnlyList<TranslatedViaLine> TranslatedVia);

@@ -7,13 +7,13 @@ and `dotnet test BookTranslator.slnx` before it is ticked.
 
 ## Setup
 
-- [ ] **T1. Version marker.** Create the empty file `.version/pr-<N>` with the number of the draft PR (opened at the end of
+- [x] **T1. Version marker.** Create the empty file `.version/pr-<N>` with the number of the draft PR (opened at the end of
   Phase 2; expected 24).
   **Verification:** the file exists, `git status` shows only it as new; build still green.
 
 ## Part A — lost colon
 
-- [ ] **T2. Token repair in the format (unit level).** Add `RepairTokens` as a default interface method to
+- [x] **T2. Token repair in the format (unit level).** Add `RepairTokens` as a default interface method to
   `IStringTableFormat` (returns `(translation, 0)`); override it in `Rdr2StringTableFormat` per spec §3 A (structural
   `~X:~` only, source has no `~X~`, `min(missing, surplus)`, left to right, no restore inside a code, `~foo:~` and `~:~`
   never). First write the `Rule: StringTable.LostColon` block with its 13 unit rows and the new steps `When the tokens of
@@ -22,14 +22,14 @@ and `dotnet test BookTranslator.slnx` before it is ticked.
   **Verification:** Rule `StringTable.LostColon`, the 13 unit rows, in `StringTable.feature`: all green; the rest of the
   suite unchanged. Done note: reason for the two new step phrases.
 
-- [ ] **T3. Apply the repair in `BatchTranslator.Request`.** After `CloseBentPrefixes` and `Parse`/`Salvage`, run
+- [x] **T3. Apply the repair in `BatchTranslator.Request`.** After `CloseBentPrefixes` and `Parse`/`Salvage`, run
   `RepairTokens(texts[i], line)` on every non-null line; sum the counts; when above zero add one note per attempt,
   `restored 1 broken token` / `restored n broken tokens`. The rejected-answer hook still gets the answer as it came;
   `CheckLine` and `CheckEdit` stay untouched.
   **Verification:** Rule `StringTable.LostColon`, scenarios 1 (place in batch + note), 2 (two tokens, plural note),
   3 (a string asked alone), 5 (an edit is not repaired: `line 1: structural tokens differ`), in `StringTable.feature`.
 
-- [ ] **T4. Supporting-source path and pairing guard.** Add scenario 4 to `StringTable.LostColon` (one-text project, the
+- [x] **T4. Supporting-source path and pairing guard.** Add scenario 4 to `StringTable.LostColon` (one-text project, the
   supporting source `"English Translation.xml"` in English, `the model then answers 3 times … "no idea"`, then 1 time
   `"[1] ~sl:1.0~x"`; stored `"[1] ~sl:1.0:~x"` with the `translated via English …` warning) and the guard row
   `"0x1=~sl:1.0:~Hallo"` paired with `"0x1=~sl:1.0~Hello"` → `(null)` in `StringTable.SupportingPairing`.
@@ -38,13 +38,13 @@ and `dotnet test BookTranslator.slnx` before it is ticked.
 
 ## Part B — translated via list
 
-- [ ] **T5. Parse the warning.** Add `LineWarnings.ParseTranslatedVia(string)` (mirror of `TranslatedVia`: language and
+- [x] **T5. Parse the warning.** Add `LineWarnings.ParseTranslatedVia(string)` (mirror of `TranslatedVia`: language and
   file from the front, no quotes inside; `null` for any other entry, including `English text kept from …` and `source
   text kept (…)`).
   **Verification:** covered by T6's examples 1, 4, 5 (no separate rule); `dotnet build` green. If T6 cannot reach a case,
   add a row there rather than a new test class.
 
-- [ ] **T6. Find the lines in Core.** Add record `TranslatedViaLine` and `ILineRepairer.FindTranslatedVia`; implement it in
+- [x] **T6. Find the lines in Core.** Add record `TranslatedViaLine` and `ILineRepairer.FindTranslatedVia`; implement it in
   `StringTableSource` (walk `StoredBatches` like `FindSuspects`, same layout check, a missing or unreadable batch left
   out, line within `1..texts.Count`, batch and line order). Write the `Rule: StringTable.TranslatedViaList` block and the
   steps `When the lines translated via a supporting source are listed` (captures a refusal like `_checkRefusal`) and
@@ -54,12 +54,12 @@ and `dotnet test BookTranslator.slnx` before it is ticked.
   none, `English text kept`, `source text kept`, hand-saved line, deleted batch, ordering over two batches, line 9 of a
   2-line batch, changed layout refusal). Done note: reason for the new step phrases.
 
-- [ ] **T7. `ProjectService`.** Replace `SuspectsAsync` with `CheckLinesAsync` returning `CheckedLines(Suspects,
+- [x] **T7. `ProjectService`.** Replace `SuspectsAsync` with `CheckLinesAsync` returning `CheckedLines(Suspects,
   TranslatedVia)` from one source load; change `SaveLineAsync` to `(slug, ChunkId chunk, int line, string text)`.
   **Verification:** `dotnet build BookTranslator.slnx` green (the compiler finds every caller; `ReviewTab` is the only
   one and is fixed in T8, so T7 and T8 build together); `dotnet test` green. No rule: this is wiring, covered by T6.
 
-- [ ] **T8. Review tab.** In `ReviewTab.razor`: `CheckAsync` loads and, on refusal, clears both lists; the new table
+- [x] **T8. Review tab.** In `ReviewTab.razor`: `CheckAsync` loads and, on refusal, clears both lists; the new table
   "Translated via a supporting source (N)" under the suspect table (Chunk button, Line, Language, Source, Translation,
   Edit / Save / Cancel; hidden when empty; no Accept); edit key `(bool Via, ChunkId Chunk, int Line)`; `Edit` and
   `SaveLineAsync` take `(ChunkId, int)`; the "It is still listed" outcome names the table.
@@ -70,17 +70,17 @@ and `dotnet test BookTranslator.slnx` before it is ticked.
 
 ## Wrap-up
 
-- [ ] **T9. User guide.** `docs/user-guide.md`: the new list on the Review tab; replace the sentence "A line it then
+- [x] **T9. User guide.** `docs/user-guide.md`: the new list on the Review tab; replace the sentence "A line it then
   translates leaves the list, and its chunk gets the warning …" in "Why a line is listed"; a chunk Save drops the
   entries; the restored colon in the run notes.
   **Verification:** read the changed sections against `spec.md` §3–§4; no stale statement left (search for `translated
   via` in `docs/`).
 
-- [ ] **T10. Backlog.** `.doc/plans-issues.md`: both issues to Done; "Word, Markdown and plain text source files" from
+- [x] **T10. Backlog.** `.doc/plans-issues.md`: both issues to Done; "Word, Markdown and plain text source files" from
   Ideas to Done (housekeeping, agreed in spec §2).
   **Verification:** the three entries are under Done, none left under Ideas or Open.
 
-- [ ] **T11. Rules overview and full run.** Regenerate `.doc/rules-overview.md`
+- [x] **T11. Rules overview and full run.** Regenerate `.doc/rules-overview.md`
   (`$env:UPDATE_RULES_OVERVIEW=1; try { dotnet test tests/BookTranslator.Specs } finally { Remove-Item Env:UPDATE_RULES_OVERVIEW }`),
   then `dotnet build BookTranslator.slnx` and `dotnet test BookTranslator.slnx`.
   **Verification:** the overview lists `StringTable.LostColon` and `StringTable.TranslatedViaList` with their scenario
@@ -90,3 +90,14 @@ and `dotnet test BookTranslator.slnx` before it is ticked.
 
 Manual check with the real model, spec §5: "Translate open lines again" on the German RDR2 project; the 8 lines with
 `~sl:…:~` are translated or fewer stay `English text kept`; the new table lists the translated lines.
+
+## Done notes
+
+- T2: new step phrases `the tokens of {} are repaired against {}` / `the repaired answer is {} with {int} repaired`:
+  the unit table has no existing step that calls a format method; modelled on the bent-prefix steps.
+- T6: new step phrases `the lines translated via a supporting source are listed` / `… are {}`: no existing step calls
+  `FindTranslatedVia`; the refusal reuses `the check is refused with`.
+- T4: no production change was needed.
+- T8: built (App compiled into the scratchpad, because the running `BookTranslator.exe` locks the normal output) but
+  **not checked by hand** in the running app; the Review tab wiring has no automated test.
+- `.doc/plans-issues.md` also holds an uncommitted "job ETA" entry that was not written by this feature; left untouched.

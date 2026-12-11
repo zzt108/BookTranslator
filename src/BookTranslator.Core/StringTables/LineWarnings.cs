@@ -43,6 +43,13 @@ public static partial class LineWarnings
         return reason.EndsWith(FormatNote, StringComparison.Ordinal) ? reason[..^FormatNote.Length] : reason;
     }
 
+    /// <summary>The language and file of a "translated via" entry, or null for any other entry.</summary>
+    public static (string Language, string File)? ParseTranslatedVia(string text)
+    {
+        var match = TranslatedViaEntry().Match(text);
+        return match.Success ? (match.Groups[1].Value, match.Groups[2].Value) : null;
+    }
+
     /// <summary>Null when there are none.</summary>
     public static string? Format(IEnumerable<LineWarning> entries)
     {
@@ -66,6 +73,9 @@ public static partial class LineWarnings
 
     [GeneratedRegex(@"^[^""(]+ text kept from """)]
     private static partial Regex SupportingKeptEntry();
+
+    [GeneratedRegex(@"^translated via ([^""]+) ""([^""]+)"" \(")]
+    private static partial Regex TranslatedViaEntry();
 
     [GeneratedRegex(@"; (?=line [0-9]{1,9}: )")]
     private static partial Regex Separator();
