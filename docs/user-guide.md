@@ -30,6 +30,34 @@ Add the file ─► Source ─► Glossary ─► Trial ─► Run ─► Review
 | queue | The runs that wait their turn. One job works at a time. |
 | profile | A model with its settings. |
 
+## Get another model
+
+The built-in profile cannot be changed, so a new model needs a profile of its own. The model must be a `.gguf`
+file, the format `llama-server` reads.
+
+1. **Profiles**: press `Clone` in a profile's row. The copy opens for editing.
+2. Type a `Name`, and the `Hugging Face repository` as `owner/name`, for example `unsloth/Qwen4-35B-A3B-GGUF`.
+3. Press `List files` and pick a `Variant`. The number in the name (Q4, Q6, Q8) is the size of the compression:
+   a higher one is usually more accurate and needs more disk space and memory.
+4. Press `Save`.
+5. Press `Download model` in the new profile's row. It can take hours. `Cancel` keeps the downloaded part, and the
+   next download continues from there.
+6. **Setup**: choose the profile, `Start the engine`, wait for `Ready`, and translate the test sentence.
+7. Choose the profile on a project's **Source** tab, and judge it with a trial before a full run.
+
+Good to know:
+
+- A model split into several files is one entry in the list. The size shown is the total, and all parts are
+  downloaded.
+- Already have the file? Give its path in `Or a local .gguf` instead of the repository; there is nothing to
+  download.
+- A very new model may need a newer engine: **Setup**, `Check the latest build`, `Install` (the engine must be
+  stopped).
+- Some models need extra `llama-server` options, which go to `Extra server arguments`. The model's page on Hugging
+  Face usually lists them. For Qwen4-35B-A3B, Unsloth's guide gives these, so that one large table of the model
+  (the "engram") is read from the disk when needed:
+  `--load-mode mmap --lazy-mode on -ot per_layer_token_embd=CPU`
+
 ## While it runs
 
 - Closing the browser tab stops nothing. `Exit` in the tray menu stops everything.
