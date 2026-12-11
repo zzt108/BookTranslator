@@ -22,7 +22,7 @@ public sealed record RunPlan(TranslationProject Project, ProjectPaths Paths, Mod
 /// <see cref="Chunk"/> is empty in the report sent before the first chunk.
 /// </summary>
 public sealed record RunProgress(int Completed, int Total, string Chunk, double? TokensPerSecond,
-                                 TimeSpan? Remaining, int Retries);
+                                 TimeSpan? Remaining, int Retries, DateTimeOffset? Finish = null);
 
 public sealed record RunResult(bool IsTrial, int Completed, int Total, int Translated, int Retries,
                                double? AverageTokensPerSecond, IReadOnlyDictionary<string, string> Warnings,
@@ -105,6 +105,9 @@ public sealed class TranslationRun(ILlmClient llm, RetryPolicy retry, TimeProvid
         int speedCount = 0;
         string? previous = null;
         var started = time.GetTimestamp();
+        // the estimate goes by the time the model calls took: the model load and the title proposal before the first
+        // chunk would make every word look slower than it is
+        var modelTime = TimeSpan.Zero;
         progress?.Report(new RunProgress(0, planned.Count, "", null, null, 0));
 
         foreach (var chunk in source.Chunks)
@@ -130,7 +133,9 @@ public sealed class TranslationRun(ILlmClient llm, RetryPolicy retry, TimeProvid
                         (project, titleNote) = await ProposeTitleAsync(
                             plan, project, source.Title, PromptStrategies.For(plan.Profile.Request.Prompt), glossary, job.OnRetry, ct);
                 }
+                var modelStarted = time.GetTimestamp();
                 var result = await source.Translator.TranslateAsync(job, ct);
+                modelTime += time.GetElapsedTime(modelStarted);
                 text = result.Text;
                 SetWarning(warnings, chunk.Id, result.Warning);
                 store.Write(chunk.Id, text);
@@ -156,10 +161,10 @@ public sealed class TranslationRun(ILlmClient llm, RetryPolicy retry, TimeProvid
             }
 
             var elapsed = time.GetElapsedTime(started);
+            TimeSpan? remaining = translatedWords > 0 ? modelTime / translatedWords * remainingWords : null;
             progress?.Report(new RunProgress(completed, planned.Count, chunk.Id.ToString(),
                 average ?? (translated > 0 && elapsed.TotalSeconds > 0 ? tokens / elapsed.TotalSeconds : null),
-                translatedWords > 0 ? elapsed / translatedWords * remainingWords : null,
-                retries));
+                remaining, retries, remaining is { } left ? time.GetUtcNow() + left : null));
         }
 
         var output = plan.IsTrial ? null : source.WriteOutput(project, plan.Paths, store);
@@ -254,7 +259,7 @@ public sealed class TranslationRun(ILlmClient llm, RetryPolicy retry, TimeProvid
         var glossary = plan.ReadGlossary();
         int completed = 0, asked = 0, failed = 0, retries = 0;
         int total = chunks.Count, pending = found.Count;
-        var started = time.GetTimestamp();
+        var modelTime = TimeSpan.Zero; // only the repair requests count, not the reading and writing around them
         progress?.Report(new RunProgress(0, chunks.Count, "", null, null, 0));
         foreach (var group in chunks)
         {
@@ -262,10 +267,12 @@ public sealed class TranslationRun(ILlmClient llm, RetryPolicy retry, TimeProvid
             var id = group.Key;
             var chunk = source.Chunks.Single(c => c.Id == id);
             var warning = RunManifest.Load(plan.Paths)?.Warnings.GetValueOrDefault(id.ToString());
+            var modelStarted = time.GetTimestamp();
             var result = store.Exists(id)
                 ? await repairer.RepairAsync(
                     Job(plan, glossary, chunk, null, notes, rejected, () => retries++), store.Read(id), warning, ct)
                 : new ChunkRepair("", warning, 0, 0); // deleted since the check
+            modelTime += time.GetElapsedTime(modelStarted);
             pending -= group.Count();
             if (result.Asked == 0)
                 total--; // nothing to ask any more: accepted, edited, broken or gone since the repair started
@@ -283,8 +290,9 @@ public sealed class TranslationRun(ILlmClient llm, RetryPolicy retry, TimeProvid
                 failed += result.Failed;
             }
             // the lines take about the same time each, the chunks do not hold the same number of them
-            var remaining = asked > 0 ? time.GetElapsedTime(started) / asked * pending : (TimeSpan?)null;
-            progress?.Report(new RunProgress(completed, total, id.ToString(), null, remaining, retries));
+            TimeSpan? remaining = asked > 0 ? modelTime / asked * pending : null;
+            progress?.Report(new RunProgress(completed, total, id.ToString(), null, remaining, retries,
+                remaining is { } left ? time.GetUtcNow() + left : null));
         }
         return new RepairResult(completed, asked, failed);
     }

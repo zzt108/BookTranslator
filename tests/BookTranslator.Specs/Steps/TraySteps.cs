@@ -54,6 +54,10 @@ public sealed class TraySteps
             Remaining = remaining.Value is null ? null : Duration(remaining.Value),
         };
 
+    /// <summary>New input of the rule: the instant the run expects to be done; the tooltip shows it instead of a duration.</summary>
+    [Given("it will be done at {}")]
+    public void GivenFinish(TextArg finish) => _job = _job! with { Finish = At(finish.Value!) };
+
     [Given("the engine state is {}")]
     public void GivenEngine(TrayEngine engine) => _engine = engine;
 

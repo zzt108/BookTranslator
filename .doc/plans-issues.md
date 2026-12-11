@@ -23,12 +23,6 @@ copied (seen on 2026-12-07).
 Open: show the real log folder in the app (Setup page), a log root outside `%LOCALAPPDATA%`, or only a note for
 development. A configurable retention was asked for (minimum 2 days); 14 days is the current fixed value.
 
-### Unsaved changes of the other Source tab fields are not seen by a job (2026-12-07)
-
-Languages, chunk size, PDF pages and profile are saved only by **Save**; a job started without it uses the stored
-values. The translated title and the authors are saved on change since "Title and author".
-Open: warn on unsaved changes when a job is started.
-
 ### A failed queue row does not show when it failed (2026-12-09)
 
 Parked from `.doc/26-12-09 Queue retry bug/` (option B). A book whose Retry fails again at once, for a cause the
@@ -44,17 +38,6 @@ memory only. Not a regression (the same before that feature); out of its scope, 
 Idea: persist the last outcome (a small file next to `queue.json`) and load it at start. Open: is the outcome of a
 job from days ago still worth showing, or only one from the current session?
 
-### String table batches fail with `unnumbered line` (2026-12-10)
-
-Seen in the RDR2 check of `.doc/26-12-10 String table retries bug/` (batches 1214–1342, new build): 17 of 129 batches
-got an answer with an unnumbered line three times and then asked 570 strings one by one; those batches took 34 % of
-the time (135 s against 40 s per batch). Single strings do not show it. The cause is unknown: the log names the
-reason, not the line. Diagnostics are built in `.doc/26-12-10 Unnumbered line diagnostics/` (line number and excerpt in
-the message, rejected answers saved to `logs\rejected\`). Cause (batches 1343–1369): the model writes `[n~` or `[n>`
-in place of `[n]`, so the line loses its `]`; the retries repeat the same break, then every string of the batch is
-asked alone. Fixed in `.doc/26-12-10 Unclosed line prefix bug/` (keep the good lines, ask only the broken ones),
-PR 18; checked on the RDR2 run on 2026-12-11.
-
 ### A batch answer refused for its structural tokens is not saved (2026-12-10)
 
 Seen in the RDR2 run of `.doc/26-12-10 Unclosed line prefix bug/` task 5: batch 0001_1383 passed the numbering check,
@@ -66,17 +49,6 @@ the other 4 the source and the translation are two lines with the same number: r
 the echo (a line that starts with its own source) and keep the translated part, or tell the model not to repeat the
 source. Not saved today: rejected answers are saved only for numbering failures (rule `StringTable.RejectedAnswer`).
 Needs its own feature folder (Phase 1).
-
-### The job ETA stands still between chunks and shows no finish time (2026-12-11)
-
-**Actual:** the job line (`54 / 122 chunks (last 0007_0006) · 29,2 token/s · ETA 1 h 1 min · 0 retries`) shows an ETA
-that does not seem to be refreshed or recalculated correctly, and only as a duration. **Expected:** an ETA that follows
-the run, plus the absolute finish time (e.g. `ETA 1 h 1 min (~14:35)`). Likely cause (not verified):
-`TranslationRun` computes `Remaining` only when a chunk is done (`elapsed / translatedWords * remainingWords`;
-string tables: `elapsed / asked * pending`), and `JobPanel` re-renders only on `JobService.Changes`, so the value is
-frozen for the length of a chunk instead of counting down; `elapsed` also starts before the first request, so model
-load and the title proposal inflate the rate. Neighbours: `TrayStatus` (`~… left` in the tray tooltip) uses the same
-`Remaining`. (Reported 26-12-11 during Repair follow-ups / task 5.)
 
 ### Paragraphs of a Chinese PDF merge into page-sized blocks (2026-12-11)
 
@@ -110,6 +82,16 @@ source language.)
   proposed), title edit and rebuild, the EPUB in Calibre and FBReader.
 - **Output path length**, `.doc/26-12-06 Output path length bug/`: the "Antwort auf Hiob" EPUB opens in Calibre.
   Fits into the task 10 session above.
+- **Small fixes 2**, `.doc/26-12-11 Small fixes 2/` task 9 (rule `Run.RemainingTime`, PR #25): a trial with the real
+  model: the ETA counts down between chunks with a plausible finish time and the tray tooltip shows `done ~HH:mm`; on
+  the Source tab change the chunk size, switch tab → Stay / Discard changes; Save clears the marker.
+- **Repair follow-ups**, `.doc/26-12-11 Repair follow-ups/` (rules `StringTable.LostColon`,
+  `StringTable.TranslatedViaList`; merged, PR #24): `Translate open lines again` with the real model on the German RDR2
+  file; the Review tab lists the lines translated via a supporting source.
+- **Chinese source language**, `.doc/26-12-11 Chinese source language/` task 8 (rules `Chunking.WordCount`,
+  `Chunking.LongParagraph`).
+- **Drag and drop a book**, `.doc/26-12-06 Drag and drop book/` task 12 (pending duplicate rows across drops) and
+  task 18 ("Deleting…" without buttons; no navigation after leaving the page during an upload).
 - **Real end-to-end run**, `.doc/26-12-05 BookTranslator app/` task 27: needs the user's go-ahead first (downloads
   Qwen Q6_K, 29.3 GB).
 
@@ -299,6 +281,19 @@ asking the model. Out of scope of the supporting sources feature (D7).
 ## Done
 
 Kept as one-liners; the details live in the feature folders.
+
+- **The job ETA stands still between chunks and shows no finish time** (2026-12-11): `.doc/26-12-11 Small fixes 2/`,
+  rule `Run.RemainingTime` (PR #25). The estimate counts only the model calls, the job line counts down every second
+  and shows `ETA 1 h 1 min (~14:35)`, the tray tooltip shows `done ~14:35`. Manual check pending (task 9).
+- **Unsaved changes of the other Source tab fields are not seen by a job** (2026-12-07): same folder. The Source tab
+  was dropped on every tab switch, so the changes were lost silently; it now marks "Unsaved changes" and asks
+  Stay / Discard changes when it is left. Leaving the project page by another link is not covered. Manual check pending
+  (task 9).
+
+- **String table batches fail with `unnumbered line`** (2026-12-10): the model wrote `[n~` or `[n>` in place of `[n]`,
+  and every string of the batch was asked alone. Diagnostics in `.doc/26-12-10 Unnumbered line diagnostics/`; fixed in
+  `.doc/26-12-10 Unclosed line prefix bug/` (keep the good lines, ask only the broken ones), PR 18. Checked on the RDR2
+  run on 2026-12-11.
 
 - **The model drops the trailing colon of a subtitle timing code** (2026-12-11): `.doc/26-12-11 Repair follow-ups/`,
   rule `StringTable.LostColon`; `~sl:1.0~` is restored to `~sl:1.0:~` when the source proves it (PR #24). Manual check

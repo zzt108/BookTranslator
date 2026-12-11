@@ -19,6 +19,8 @@ public sealed class RunSteps(RunContext context)
     private RunResult Result => NotRefused(_result)!;
     private List<IReadOnlyList<ChatMessage>> Calls => NotRefused(_llm.Calls);
     private readonly List<RunProgress> _progress = [];
+    private readonly List<DateTimeOffset> _reportedAt = [];
+    private int _runFrom; // where the reports of the last run or repair start in _progress
     private TimeProvider _clock = TimeProvider.System;
 
     /// <summary>One paragraph per chapter, so every chapter is one chunk: <c>0001_0001</c>, <c>0002_0001</c>, ...</summary>
@@ -48,21 +50,45 @@ public sealed class RunSteps(RunContext context)
             [new Chapter([paragraph.Value!])]);
     }
 
+    private int? _titleSeconds;
+    private int _timedCalls;
+
     [Given("every request takes {int} seconds")]
     public void GivenRequestDuration(int seconds)
     {
         var clock = new FakeTimeProvider();
         _clock = clock;
-        _llm.OnEveryCall = () => clock.Advance(TimeSpan.FromSeconds(seconds));
+        // the title is the first request of a run that has none; "the title proposal takes" overrides its duration
+        _llm.OnEveryCall = () => clock.Advance(TimeSpan.FromSeconds(_timedCalls++ == 0 && _titleSeconds is { } title ? title : seconds));
     }
+
+    /// <summary>Needed to show that the title request, made before the first chunk, is not part of the estimate.</summary>
+    [Given("the title proposal takes {int} seconds")]
+    public void GivenTitleDuration(int seconds) => _titleSeconds = seconds;
 
     [Then("the reported progress is {}")]
     public void ThenProgressIs(ListArg expected) =>
         _progress.Select(p => $"{p.Completed}/{p.Total}").Should().Equal(expected.Items);
 
+    /// <summary>The report of the last run or repair that says this many chunks are done.</summary>
+    private int ReportAfter(int chunk) => _progress.FindIndex(_runFrom, p => p.Completed == chunk);
+
     [Then("the remaining time after chunk {int} is {int} seconds")]
     public void ThenRemaining(int chunk, int seconds) =>
-        _progress.Single(p => p.Completed == chunk).Remaining.Should().Be(TimeSpan.FromSeconds(seconds));
+        _progress[ReportAfter(chunk)].Remaining.Should().Be(TimeSpan.FromSeconds(seconds));
+
+    /// <summary>New output of the rule: the instant the run expects to be done, from the clock at the report.</summary>
+    [Then("the finish time after chunk {int} is {int} seconds after the chunk was done")]
+    public void ThenFinish(int chunk, int seconds) =>
+        _progress[ReportAfter(chunk)].Finish.Should().Be(_reportedAt[ReportAfter(chunk)] + TimeSpan.FromSeconds(seconds));
+
+    /// <summary>The same check at any report: chunk 0 is the one sent before the first chunk, a chunk already on disk is another.</summary>
+    [Then("the report after chunk {int} has no remaining time and no finish time")]
+    public void ThenReportEmpty(int chunk)
+    {
+        _progress[ReportAfter(chunk)].Remaining.Should().BeNull();
+        _progress[ReportAfter(chunk)].Finish.Should().BeNull();
+    }
 
     [Given("the chunks {} are already translated")]
     public void GivenTranslated(ListArg numbers) => WriteChunks(context.Paths.Chunks, numbers);
@@ -188,10 +214,13 @@ public sealed class RunSteps(RunContext context)
 
     private RepairResult? _repaired;
 
-    private async Task RepairAsync(int? limit) =>
+    private async Task RepairAsync(int? limit)
+    {
+        _runFrom = _progress.Count;
         _repaired = await new TranslationRun(_llm, new RetryPolicy(new SkippingTimeProvider()), _clock).RepairAsync(
-            context.Plan(limit), new Collect(_progress),
+            context.Plan(limit), new Collect(_progress, _reportedAt, _clock),
             CancellationToken.None, Note, Rejected);
+    }
 
     private async Task TryRepairAsync(int? limit)
     {
@@ -351,12 +380,13 @@ public sealed class RunSteps(RunContext context)
 
     private async Task RunAsync(int? limit, bool fromScratch = false)
     {
+        _runFrom = _progress.Count;
         var run = new TranslationRun(_llm, new RetryPolicy(new SkippingTimeProvider()), _clock);
         try
         {
             _result = await run.ExecuteAsync(
                 context.Plan(limit, fromScratch),
-                new Collect(_progress), CancellationToken.None, notes: Note, rejected: Rejected);
+                new Collect(_progress, _reportedAt, _clock), CancellationToken.None, notes: Note, rejected: Rejected);
         }
         catch (SettingsDriftException ex) { _drift = ex; }
     }
@@ -369,9 +399,14 @@ public sealed class RunSteps(RunContext context)
     }
 
     /// <summary>Unlike <see cref="Progress{T}"/>, reports on the calling thread, so the order is certain.</summary>
-    private sealed class Collect(List<RunProgress> list) : IProgress<RunProgress>
+    private sealed class Collect(List<RunProgress> list, List<DateTimeOffset> times, TimeProvider clock)
+        : IProgress<RunProgress>
     {
-        public void Report(RunProgress value) => list.Add(value);
+        public void Report(RunProgress value)
+        {
+            list.Add(value);
+            times.Add(clock.GetUtcNow());
+        }
     }
 
     private string TempFile(int number) =>

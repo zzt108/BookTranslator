@@ -7,7 +7,7 @@ public enum TrayJobPhase { StartingEngine, Translating, Stopping }
 public enum TrayEngine { Off, Running, Failed }
 
 public sealed record TrayJob(string Title, TrayJobPhase Phase,
-                             int? Completed, int? Total, TimeSpan? Remaining);
+                             int? Completed, int? Total, TimeSpan? Remaining, DateTimeOffset? Finish = null);
 
 public sealed record TrayOutcome(string Title, bool Succeeded, bool Cancelled, DateTimeOffset Finished);
 
@@ -40,7 +40,7 @@ public static class TrayStatus
         List<string> lines = [string.IsNullOrWhiteSpace(input.Version) ? AppName : $"{AppName} {input.Version}"];
         if (input.Job is { } job)
         {
-            lines.Add($"{title}: {State(job)}");
+            lines.Add($"{title}: {State(job, input.Now)}");
         }
         else
         {
@@ -70,20 +70,22 @@ public static class TrayStatus
 
     private static string Title(string title) => string.IsNullOrWhiteSpace(title) ? "Untitled" : title;
 
-    private static string State(TrayJob job) => job.Phase switch
+    private static string State(TrayJob job, DateTimeOffset now) => job.Phase switch
     {
         TrayJobPhase.StartingEngine => "starting the engine",
-        TrayJobPhase.Translating => Progress(job),
+        TrayJobPhase.Translating => Progress(job, now),
         TrayJobPhase.Stopping => "stopping",
         _ => throw new ArgumentOutOfRangeException(nameof(job), job.Phase, "Unknown job phase."),
     };
 
-    private static string Progress(TrayJob job)
+    private static string Progress(TrayJob job, DateTimeOffset now)
     {
         if (job is not { Completed: { } completed, Total: { } total }) return "translating";
         var text = $"{completed}/{total} chunks";
         if (total > 0) text += $" ({completed * 100L / total}%)";
-        if (job.Remaining is { } remaining) text += $", ~{DurationText.Format(remaining)} left";
+        // The tooltip changes only when the job reports, so a finish time stays right where "left" would be stale.
+        if (job.Finish is { } finish) text += $", done ~{Time(finish, now)}";
+        else if (job.Remaining is { } remaining) text += $", ~{DurationText.Format(remaining)} left";
         return text;
     }
 

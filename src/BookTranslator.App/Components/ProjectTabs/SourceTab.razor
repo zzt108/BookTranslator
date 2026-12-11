@@ -49,6 +49,10 @@
             </select>
         </label>
         <button title="Saves these settings and reads the book again" @onclick="SaveAsync">Save</button>
+        @if (Dirty)
+        {
+            <span class="warning">Unsaved changes: press Save, or a job runs with the saved settings.</span>
+        }
     </div>
 </div>
 
@@ -156,6 +160,23 @@ else if (_info is not null)
 
     [Parameter, EditorRequired] public TranslationProject Project { get; set; } = default!;
     [Parameter] public EventCallback Saved { get; set; }
+
+    /// <summary>Raised when the fields that only Save stores start or stop differing from the saved project.</summary>
+    [Parameter] public EventCallback<bool> DirtyChanged { get; set; }
+
+    private bool _reportedDirty;
+
+    /// <summary>The title, languages, chunk size, PDF pages and profile; the translated title and the authors save themselves.</summary>
+    private bool Dirty => _title.Trim() != Project.Title || _from != Project.From || _to != Project.To
+                          || _chunkWords != Project.ChunkWords || _pdfPages != Project.PdfPagesPerChapter
+                          || _profileId != Project.ProfileId;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (Dirty == _reportedDirty) return;
+        _reportedDirty = Dirty;
+        await DirtyChanged.InvokeAsync(_reportedDirty);
+    }
 
     private string _title = "";
     private string _translatedTitle = "";

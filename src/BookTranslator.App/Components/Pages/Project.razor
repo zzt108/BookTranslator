@@ -37,11 +37,20 @@ else
         }
     </div>
 
+    @if (_pendingTab is { } target)
+    {
+        <div class="card">
+            <p class="warning">The Source tab has unsaved changes. Leaving it drops them.</p>
+            <button title="Stays on the Source tab, to press Save" @onclick="() => _pendingTab = null">Stay</button>
+            <button title="Drops the unsaved changes and opens the @target tab" @onclick="() => Switch(target)">Discard changes</button>
+        </div>
+    }
+
     <div @key="@($"{Slug}/{_tab}")">
         @switch (_tab)
         {
             case "Source":
-                <SourceTab Project="_project" Saved="Reload" />
+                <SourceTab Project="_project" Saved="Reload" DirtyChanged="SetSourceDirty" />
                 break;
             case "Glossary":
                 <GlossaryTab Project="_project" />
@@ -92,7 +101,19 @@ else
         }
     }
 
-    protected override void OnParametersSet() => Reload();
+    private string? _loadedSlug;
+
+    protected override void OnParametersSet()
+    {
+        if (_loadedSlug != Slug)
+        {
+            // another project on the same page instance: its Source tab starts clean
+            _loadedSlug = Slug;
+            _sourceDirty = false;
+            _pendingTab = null;
+        }
+        Reload();
+    }
 
     private static string TabHint(string tab) => tab switch
     {
@@ -105,8 +126,26 @@ else
         _ => "",
     };
 
+    private bool _sourceDirty;
+    private string? _pendingTab; // the tab the user wants, while the question about the unsaved changes is open
+
+    private void SetSourceDirty(bool dirty)
+    {
+        _sourceDirty = dirty;
+        if (!dirty) _pendingTab = null; // saved or set back while the question was open
+    }
+
     private void Select(string tab)
     {
+        // The Source tab is created anew on every visit, so what is not saved is lost when it is left.
+        if (_tab == "Source" && tab != "Source" && _sourceDirty) _pendingTab = tab;
+        else Switch(tab);
+    }
+
+    private void Switch(string tab)
+    {
+        _pendingTab = null;
+        _sourceDirty = false;
         Reload(); // a tab may have changed the settings
         _tab = tab;
     }
