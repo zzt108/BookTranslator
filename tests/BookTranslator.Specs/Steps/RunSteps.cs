@@ -82,11 +82,12 @@ public sealed class RunSteps(RunContext context)
     public void ThenFinish(int chunk, int seconds) =>
         _progress[ReportAfter(chunk)].Finish.Should().Be(_reportedAt[ReportAfter(chunk)] + TimeSpan.FromSeconds(seconds));
 
-    [Then("the first reported progress has no remaining time and no finish time")]
-    public void ThenFirstReportEmpty()
+    /// <summary>The same check at any report: chunk 0 is the one sent before the first chunk, a chunk already on disk is another.</summary>
+    [Then("the report after chunk {int} has no remaining time and no finish time")]
+    public void ThenReportEmpty(int chunk)
     {
-        _progress[0].Remaining.Should().BeNull();
-        _progress[0].Finish.Should().BeNull();
+        _progress[ReportAfter(chunk)].Remaining.Should().BeNull();
+        _progress[ReportAfter(chunk)].Finish.Should().BeNull();
     }
 
     [Given("the chunks {} are already translated")]

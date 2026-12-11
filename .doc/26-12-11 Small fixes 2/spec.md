@@ -51,8 +51,9 @@ Modify:
 - Finish time passes while the last chunk runs: the countdown stops at 0, it does not go negative or wrap.
 - Timer lifetime: the `PeriodicTimer` is cancelled on dispose of the component (memory leak and
   `ObjectDisposedException` as in `Logs.razor`).
-- Daylight saving: `~HH:mm` is local time from a UTC instant; a finish after midnight shows only `HH:mm` (the duration
-  makes the day clear).
+- Daylight saving: `~HH:mm` is local time from a UTC instant. A finish on another day shows the day too: `ddd HH:mm`
+  on the job line, `yyyy-MM-dd HH:mm` in the tray tooltip (the existing `TrayStatus.Time` format). Corrected
+  2026-12-11 to the as-built behaviour (`review.md` F3, F5).
 - Tray tooltip length limit (Windows 127 characters): `~14:35` must not break `Tray.TooltipLength`.
 - Unsaved flag: a field set back to the stored value is clean again; a Save clears it; a failed Save keeps it.
 

@@ -222,7 +222,14 @@ Feature: Run
     Scenario: Nothing is estimated before the first chunk is done
       Given a book of 3 chunks
       When the book is translated
-      Then the first reported progress has no remaining time and no finish time
+      Then the report after chunk 0 has no remaining time and no finish time
+
+    Scenario: A chunk already on disk gives no estimate
+      Given a book of 3 chunks
+      And the chunks "1" are already translated
+      And every request takes 10 seconds
+      When the book is translated
+      Then the report after chunk 1 has no remaining time and no finish time
 
   Rule: Run.ScheduledStart
     A run set for a time of day starts at the next occurrence of that time; the current minute starts now.

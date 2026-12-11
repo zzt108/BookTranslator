@@ -101,7 +101,19 @@ else
         }
     }
 
-    protected override void OnParametersSet() => Reload();
+    private string? _loadedSlug;
+
+    protected override void OnParametersSet()
+    {
+        if (_loadedSlug != Slug)
+        {
+            // another project on the same page instance: its Source tab starts clean
+            _loadedSlug = Slug;
+            _sourceDirty = false;
+            _pendingTab = null;
+        }
+        Reload();
+    }
 
     private static string TabHint(string tab) => tab switch
     {
