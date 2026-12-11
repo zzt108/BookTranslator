@@ -1449,6 +1449,13 @@ Feature: StringTable
       When the book is translated
       Then batch 1 is stored as "[1] ~sl:1.0:~x"
 
+    Scenario: A refused answer is handed over with its lost colon
+      Given a string table project with the texts "~sl:1.0:~Alpha", "Beta"
+      And the model then answers 3 times with the lines "[1] ~sl:1.0~x"
+      When the book is translated
+      Then the rejected answers are "0001_0001 attempt 1 of 3: missing 2", "0001_0001 attempt 2 of 3: missing 2", "0001_0001 attempt 3 of 3: missing 2"
+      And rejected answer 1 was asked "[1] ~sl:1.0:~Alpha\n[2] Beta" and answered "[1] ~sl:1.0~x"
+
     Scenario: An edit is not repaired
       Given a string table project with the texts "~sl:1.0:~Alpha"
       When the book is translated
@@ -1513,6 +1520,17 @@ Feature: StringTable
       And the model cannot translate "Das ist ein Test."
       When the open lines are translated again
       And line 1 of batch 1 is saved as "Ez egy teszt."
+      And the lines translated via a supporting source are listed
+      Then the lines translated via a supporting source are (none)
+
+    Scenario: A chunk saved as a whole leaves the list
+      Given a string table project with the texts "Das ist ein Test.", "Beta"
+      When the book is translated
+      And batch 1 is edited to "[1] Das ist ein Test.\n[2] my Beta"
+      Given the supporting source "English Translation.xml" in "English" with the texts "This is a test.", "Beta-en"
+      And the model cannot translate "Das ist ein Test."
+      When the open lines are translated again
+      And batch 1 is edited to "[1] Ez egy teszt.\n[2] my Beta"
       And the lines translated via a supporting source are listed
       Then the lines translated via a supporting source are (none)
 
