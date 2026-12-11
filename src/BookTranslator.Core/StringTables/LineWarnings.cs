@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
+using BookTranslator.Core.Projects;
 
 namespace BookTranslator.Core.StringTables;
 
@@ -10,11 +11,37 @@ public sealed record LineWarning(int Line, string Text);
 public static partial class LineWarnings
 {
     private const string KeptStart = "source text kept (";
+    private const string FormatNote = ", format tokens differ";
 
     /// <summary>The entry text of a line that was given up on.</summary>
     public static string SourceKept(string? reason) => $"{KeptStart}{reason})";
 
+    /// <summary>The entry text of a line translated from a supporting source.</summary>
+    public static string TranslatedVia(SupportingSource source, string? reason, bool formatDiffers) =>
+        $"translated via {source.Language} \"{source.File}\" ({Why(reason, formatDiffers)})";
+
+    /// <summary>The entry text of a line that kept a supporting text untranslated.</summary>
+    public static string SupportingKept(SupportingSource source, string? reason, bool formatDiffers) =>
+        $"{source.Language} text kept from \"{source.File}\" ({Why(reason, formatDiffers)})";
+
+    private static string Why(string? reason, bool formatDiffers) =>
+        formatDiffers ? $"{reason}{FormatNote}" : $"{reason}";
+
     public static bool IsSourceKept(string text) => text.StartsWith(KeptStart, StringComparison.Ordinal);
+
+    public static bool IsSupportingKept(string text) => SupportingKeptEntry().IsMatch(text);
+
+    /// <summary>The line is not translated: it kept its source text or a supporting one.</summary>
+    public static bool IsGivenUp(string text) => IsSourceKept(text) || IsSupportingKept(text);
+
+    /// <summary>Why the primary source failed, from the entry of a given-up line.</summary>
+    public static string GivenUpReason(string text)
+    {
+        if (IsSourceKept(text)) return text[KeptStart.Length..^1];
+        // the file name holds no quote, so the first quote before a parenthesis ends it
+        var reason = text[(text.IndexOf("\" (", StringComparison.Ordinal) + 3)..^1];
+        return reason.EndsWith(FormatNote, StringComparison.Ordinal) ? reason[..^FormatNote.Length] : reason;
+    }
 
     /// <summary>Null when there are none.</summary>
     public static string? Format(IEnumerable<LineWarning> entries)
@@ -36,6 +63,9 @@ public static partial class LineWarnings
     /// <summary>The entries of untouched lines stay, those of repaired lines are replaced by the new ones.</summary>
     public static string? Merge(string? old, IReadOnlyCollection<int> repairedLines, IEnumerable<LineWarning> added) =>
         Format(Parse(old).Where(e => !repairedLines.Contains(e.Line)).Concat(added).OrderBy(e => e.Line));
+
+    [GeneratedRegex(@"^[^""(]+ text kept from """)]
+    private static partial Regex SupportingKeptEntry();
 
     [GeneratedRegex(@"; (?=line [0-9]{1,9}: )")]
     private static partial Regex Separator();

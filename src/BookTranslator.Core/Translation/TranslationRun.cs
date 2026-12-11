@@ -1,5 +1,6 @@
 using BookTranslator.Core.Books;
 using BookTranslator.Core.Engine;
+using BookTranslator.Core.Languages;
 using BookTranslator.Core.Projects;
 
 namespace BookTranslator.Core.Translation;
@@ -9,7 +10,7 @@ namespace BookTranslator.Core.Translation;
 /// throws that trial's chunks away first.
 /// </summary>
 public sealed record RunPlan(TranslationProject Project, ProjectPaths Paths, ModelProfile Profile, int? Limit = null,
-                             bool FromScratch = false)
+                             bool FromScratch = false, UserLanguages? Reader = null)
 {
     public bool IsTrial => Limit is not null;
     public string ChunkFolder => IsTrial ? Paths.Trial(Profile.Id) : Paths.Chunks;
@@ -297,7 +298,10 @@ public sealed class TranslationRun(ILlmClient llm, RetryPolicy retry, TimeProvid
                 notes?.Invoke(new RetryNote(chunk.Id, $"retry {attempt} ({ex.Message})"));
             },
             text => notes?.Invoke(new RetryNote(chunk.Id, text)),
-            rejected);
+            rejected)
+        {
+            Reader = plan.Reader ?? UserLanguages.Empty,
+        };
 
     private RunManifest OpenManifest(RunPlan plan, string? glossary, ITranslationSource source)
     {

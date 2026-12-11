@@ -1,5 +1,7 @@
+using System.Text.Json.Serialization;
 using BookTranslator.Core;
 using BookTranslator.Core.Engine;
+using BookTranslator.Core.Languages;
 
 namespace BookTranslator.App.Hosting;
 
@@ -34,6 +36,10 @@ public sealed record AppSettings
 
     /// <summary>Debug only: translate with a stand-in that needs no engine and no model.</summary>
     public bool FakeModel { get; init; }
+
+    /// <summary>The user's native and other languages; an unreadable value reads as empty.</summary>
+    [JsonConverter(typeof(UserLanguagesJsonConverter))]
+    public UserLanguages Languages { get; init; } = UserLanguages.Empty;
 }
 
 public sealed class SettingsStore : IEngineSelection
@@ -83,4 +89,11 @@ public sealed class SettingsStore : IEngineSelection
         Update(s => s with { ActiveBuild = active, PreviousBuild = previous });
 
     public void SetExternalServer(string? path) => Update(s => s with { ExternalServerPath = path });
+
+    /// <summary>Stores the profile; throws <see cref="InvalidOperationException"/> for one that is refused.</summary>
+    public void SetLanguages(UserLanguages languages)
+    {
+        var valid = UserLanguages.Validate(languages.Native, languages.Others);
+        Update(s => s with { Languages = valid });
+    }
 }

@@ -280,17 +280,21 @@ Open questions:
 - Calibre: behaviour while the Calibre GUI is open (to be checked).
 - FBReader: how a book gets into its library from outside (not yet investigated).
 
-### Favorite languages (2026-12-09)
+### Supporting sources for books (2026-12-11)
 
-The user can mark favorite languages; they are listed at the top of every language selector (the project's From and To
-selectors in `SourceTab.razor` and the test language selector on Setup). Needs its own feature folder (Phase 1). Open: where the favorites are stored (app settings, not per
-project), how they are edited (a Settings section or a star in the selector).
-(Reported 26-12-09 during the Dashboard profile picker manual check.)
+String tables have supporting sources (`.doc/26-12-11 Supporting sources/`); books do not. A book has no id per
+paragraph, and two editions do not line up paragraph by paragraph, so it needs its own design (Phase 1).
+
+### A supporting source in the target language (2026-12-11)
+
+Take over an existing translation: when a supporting source is already in the target language, use its text instead of
+asking the model. Out of scope of the supporting sources feature (D7).
 
 ## Done
 
 Kept as one-liners; the details live in the feature folders.
 
+- **Favorite languages** (2026-12-11): `.doc/26-12-11 Supporting sources/`, rule `Languages.SelectorOrder`; the languages of the user's profile head every language selector, branch `feature/supporting-sources` (PR #21).
 - **A project created from an empty file** (2026-12-11): `.doc/26-12-11 Small fixes/`, rule `Projects.Storage`;
   empty, unreadable and textless books are refused, branch `bug/small-fixes` (PR #20). Upload refusal not checked by hand.
 - **A non-ASCII digit in a line prefix fails the run** (2026-12-11): same folder, rule `StringTable.NumberedLines`.

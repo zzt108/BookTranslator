@@ -37,6 +37,11 @@ public sealed record TranslationProject
     public string? SourceSha256 { get; init; }
 
     /// <summary>
+    /// Further sources of a string table, in the order they are tried for a string the primary source cannot give.
+    /// </summary>
+    public IReadOnlyList<SupportingSource> SupportingSources { get; init; } = [];
+
+    /// <summary>
     /// The same project with new languages. The translated title belongs to the language pair, so it is cleared when
     /// <paramref name="from"/> or <paramref name="to"/> is another language (case and edge whitespace do not count).
     /// </summary>

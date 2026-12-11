@@ -477,7 +477,7 @@ Feature: StringTable
       And batch 1 is stored as "[1] hu ~1~ Alpha\n[2] y"
 
   Rule: StringTable.Fallback
-    The strings a batch could not give are asked one by one, each at most three times in all; a string that still fails keeps its source text, gets a warning, and the run goes on. Only a failure to reach the model stops the run.
+    The strings a batch could not give are asked one by one, each at most three times in all; a string that still fails goes to the supporting sources, and without one keeps its source text, gets a warning, and the run goes on. Only a failure to reach the model stops the run.
 
     Scenario: A string asked alone is asked again after a cut-off
       Given a string table project with the texts "Alpha", "Beta"
@@ -682,7 +682,7 @@ Feature: StringTable
       And the notes are "0001_0001: asking 2 strings one by one (structural tokens differ; unchanged)"
 
   Rule: StringTable.StoredCheck
-    The check of a stored translation lists every suspect line with its batch, line and reason, and marks an unchanged line that already kept its source text with a warning as translation failed; a batch that is missing or unreadable is left out, and the check is refused when the batches changed since the run started.
+    The check of a stored translation lists every suspect line with its batch, line and reason, and marks an unchanged line that already kept its source text with a warning as translation failed. A line that kept a supporting text is listed as given up; so is a line that kept its source text when the project has a supporting source. A batch that is missing or unreadable is left out, and the check is refused when the batches changed since the run started.
 
     Scenario: A suspect line is listed with its batch and line
       Given a string table project with the texts "Das ist ein Test.", "Beta"
@@ -726,8 +726,46 @@ Feature: StringTable
       When the stored translation is checked
       Then the check is refused with "The batches changed since the run started"
 
+    Scenario: A kept source text is not listed without a supporting source
+      Given a string table project with the texts "Alpha", "Bravo"
+      And the model cannot translate "Bravo"
+      When the book is translated
+      And the stored translation is checked
+      Then the suspect lines are (none)
+
+    Scenario: A kept source text is given up once there is a supporting source
+      Given a string table project with the texts "Alpha", "Bravo"
+      And the model cannot translate "Bravo"
+      When the book is translated
+      Given the supporting source "en.xml" in "English" with the texts "Charlie", "Delta"
+      When the stored translation is checked
+      Then the suspect lines are "0001_0001 line 2: given up"
+      When suspect line 2 of batch 1 is accepted
+      And the stored translation is checked
+      Then the suspect lines are "0001_0001 line 2: given up, accepted"
+
+    Scenario: An unchanged line that was given up is listed once as given up
+      Given a string table project with the texts "Das ist ein Test.", "Beta"
+      When the book is translated
+      Given batch 1 is stored as "[1] Das ist ein Test.\n[2] hu Beta"
+      And batch 1 has the stored warning "line 1: source text kept (unchanged)"
+      And the supporting source "en.xml" in "English" with the texts "This is a test.", "Beta-en"
+      When the stored translation is checked
+      Then the suspect lines are "0001_0001 line 1: given up"
+
+    Scenario: A kept supporting text stays listed after its source is removed
+      Given a string table project with the texts "Alpha", "Bravo"
+      And the user's native language is "English"
+      And the supporting source "en.xml" in "English" with the texts "Charlie", "Delta"
+      And the model cannot translate "Bravo"
+      And the model cannot translate "Delta"
+      When the book is translated
+      And the supporting source "en.xml" is removed
+      And the stored translation is checked
+      Then the suspect lines are "0001_0001 line 2: given up"
+
   Rule: StringTable.Repair
-    Fixing a stored translation asks only its suspect lines that are neither marked translation failed nor accepted, each alone; the other lines and their warnings stay as they are, and a line that still fails keeps its source text with a warning. A batch that became missing or unreadable since the check is left out.
+    Fixing a stored translation asks only its open lines: a suspect line is asked again alone and goes to the supporting sources if it still fails; a given-up line goes to the supporting sources only. A given-up line stays open until it is accepted. The other lines and their warnings stay as they are. A batch that became missing or unreadable since the check is left out.
 
     Scenario: Only the suspect line is asked again
       Given a string table project with the texts "Das ist ein Test.", "Beta"
@@ -824,6 +862,62 @@ Feature: StringTable
       And batch 2 is stored as "broken"
       And the model was asked 3 times
       And the reported progress is "0/2", "1/2", "2/2", "0/2", "1/2", "1/1"
+
+    Scenario: A given-up line is translated from a supporting source added later
+      Given a string table project with the texts "Alpha", "Bravo"
+      And the model cannot translate "Bravo"
+      When the book is translated
+      Given the supporting source "English Translation.xml" in "English" with the texts "Charlie", "Delta"
+      When the open lines are translated again
+      Then the model was asked for "Delta" 1 time
+      And batch 1 is stored as "[1] hu Alpha\n[2] hu Delta"
+      And batch 1 has the warning "line 2: translated via English "English Translation.xml" (unnumbered line 1 of 1: "no idea")"
+      And the last note is "0001_0001: asking 1 string via English "English Translation.xml""
+      And the repair counts 0 lines as not translated
+
+    Scenario: A given-up line that fails again stays open until it is accepted
+      Given a string table project with the texts "Alpha", "Bravo"
+      And the user's other languages are "English C1"
+      And the model cannot translate "Bravo"
+      When the book is translated
+      Given the supporting source "English Translation.xml" in "English" with the texts "Charlie", "Delta"
+      And the model cannot translate "Delta"
+      When the open lines are translated again
+      Then batch 1 is stored as "[1] hu Alpha\n[2] Delta"
+      And batch 1 has the warning "line 2: English text kept from "English Translation.xml" (unnumbered line 1 of 1: "no idea")"
+      And the repair counts 1 line as not translated
+      And the model was asked for "Delta" 3 times
+      When the stored translation is checked
+      Then the suspect lines are "0001_0001 line 2: given up"
+      When the open lines are translated again
+      Then the model was asked for "Delta" 6 times
+      And batch 1 is stored as "[1] hu Alpha\n[2] Delta"
+      When suspect line 2 of batch 1 is accepted
+      And the open lines are translated again
+      Then the model was asked for "Delta" 6 times
+
+    Scenario: Without a supporting source left the source text comes back
+      Given a string table project with the texts "Alpha", "Bravo"
+      And the user's other languages are "English C1"
+      And the supporting source "English Translation.xml" in "English" with the texts "Charlie", "Delta"
+      And the model cannot translate "Bravo"
+      And the model cannot translate "Delta"
+      When the book is translated
+      And the supporting source "English Translation.xml" is removed
+      And the open lines are translated again
+      Then the model was asked for "Delta" 3 times
+      And batch 1 is stored as "[1] hu Alpha\n[2] Bravo"
+      And batch 1 has the warning "line 2: source text kept (unnumbered line 1 of 1: "no idea")"
+
+    Scenario: A suspect line that still fails goes to the supporting sources
+      Given a string table project with the texts "Das ist ein Test.", "Beta"
+      When the book is translated
+      And batch 1 is edited to "[1] Das ist ein Test.\n[2] my Beta"
+      Given the supporting source "English Translation.xml" in "English" with the texts "This is a test.", "Beta-en"
+      And the model cannot translate "Das ist ein Test."
+      When the open lines are translated again
+      Then batch 1 is stored as "[1] hu This is a test.\n[2] my Beta"
+      And batch 1 has the warning "line 1: translated via English "English Translation.xml" (unnumbered line 1 of 1: "no idea")"
 
     Scenario: A batch deleted during the repair is left out
       Given a string table project with the texts "Das ist ein Test.", "Das ist auch ein Test."
@@ -998,3 +1092,263 @@ Feature: StringTable
       Given a chunk holds at most 1 word
       When line 1 of batch 1 is saved as "Ez egy teszt."
       Then the line is refused with "The batches changed since the run started"
+
+  Rule: StringTable.SupportingUpload
+    A string table project accepts a supporting source of its own format in any language, unless the content is the same as the primary's or another supporting source's; the file name does not count. A book project accepts none.
+
+    Background:
+      Given a string table project with the texts "~z~Guten Morgen."
+      And the primary source is named "German Translation.xml"
+
+    Scenario: A file of the same format is added
+      When the supporting source "English Translation.xml" in "English" is added with the texts "~z~Good morning."
+      Then the supporting sources are "English: English Translation.xml"
+      And 1 supporting file is stored
+
+    Scenario: A copy of the primary source is refused
+      When a copy of the primary source is added as "Copy.xml" in "German"
+      Then the supporting source is refused with "This file is already the primary source."
+      And 0 supporting files are stored
+      And the stored project has no supporting sources
+      And the stored project has the hash of its primary source
+
+    Scenario: The same content again is refused under another name
+      Given the supporting source "English Translation.xml" in "English" with the texts "~z~Good morning."
+      When the supporting source "Renamed.xml" in "English" is added with the texts "~z~Good morning."
+      Then the supporting source is refused with "This file is already a supporting source."
+      And 1 supporting file is stored
+
+    Scenario: The same name with another content is kept too
+      Given the supporting source "English Translation.xml" in "English" with the texts "~z~Good morning."
+      When the supporting source "English Translation.xml" in "English" is added with the texts "~z~Morning."
+      Then the supporting sources are "English: English Translation.xml", "English: English Translation.xml"
+      And 2 supporting files are stored
+
+    Scenario: A file in the language of the primary source is added
+      When the supporting source "Other.xml" in "German" is added with the texts "~z~Morgen."
+      Then the supporting sources are "German: Other.xml"
+
+    Scenario Outline: A file that is not accepted
+      When the supporting file <file> holding <content> is added in "English"
+      Then the supporting source is refused with <reason>
+      And 0 supporting files are stored
+
+      Examples:
+        | file               | content          | reason                                           |
+        | "r.xml"            | "<resources/>"   | "unknown string table format (root <resources>)" |
+        | "a; line 2: b.xml" | "<StringTable/>" | "cannot hold"                                    |
+        | "a.epub"           | "x"              | "only .xml"                                      |
+
+    Scenario: A folder part of the file name is dropped
+      When the supporting source "..\x\English.XML" in "English" is added with the texts "~z~Good morning."
+      Then the supporting sources are "English: English.xml"
+
+    Scenario: A project file from before supporting sources has none
+      Given a project file without a list of supporting sources
+      Then the stored project has no supporting sources
+
+  Rule: StringTable.SupportingList
+    Supporting sources keep the order the user gives them; a new one goes to the end, and a removed one's file is deleted.
+
+    Background:
+      Given a string table project with the texts "Alpha"
+
+    Scenario: A new source goes to the end, and the order can be changed
+      Given the supporting source "en.xml" in "English" with the texts "Charlie"
+      And the supporting source "fr.xml" in "French" with the texts "Echo"
+      Then the supporting sources are "English: en.xml", "French: fr.xml"
+      When the supporting source "fr.xml" is moved up in the list
+      Then the supporting sources are "French: fr.xml", "English: en.xml"
+      When the supporting source "fr.xml" is moved up in the list
+      Then the supporting sources are "French: fr.xml", "English: en.xml"
+      When the supporting source "en.xml" is removed
+      Then the supporting sources are "French: fr.xml"
+      And 1 supporting file is stored
+
+    Scenario: Saving a settings page opened before a source was added keeps it
+      Given the settings page of the project is open
+      And the supporting source "en.xml" in "English" with the texts "Charlie"
+      When the open settings page is saved
+      Then the supporting sources are "English: en.xml"
+
+  Rule: StringTable.SupportingPairing
+    A primary text gets, from each supporting source, the text of its first id in the primary file's order; nothing when that id is missing, when the text has no letter, or when its structural tokens differ from the primary text's.
+
+    Scenario Outline: The supporting text of a primary text
+      When the primary entries <primary> are paired with the supporting entries <supporting>
+      Then the supporting text of the first primary text is <text>
+
+      Examples:
+        | primary                                              | supporting                                           | text                      |
+        | "0x1=~z~Guten Morgen.", "0x2=~z~Guten Morgen."       | "0x1=~z~Good morning there.", "0x2=~z~Good morning." | "~z~Good morning there."  |
+        | "0x2=~z~Guten Morgen.", "0x1=~z~Guten Morgen."       | "0x1=~z~Good morning there.", "0x2=~z~Good morning." | "~z~Good morning."        |
+        | "0x1=Alpha"                                          | "0x9=Alpha-en"                                       | (null)                    |
+        | "0x1=~z~~sl:0.0:1.7~Hallo"                           | "0x1=~z~~sl:0.0:1.4~Hello"                           | (null)                    |
+        | "0x1=~z~Hallo ~s~Welt"                               | "0x1=~z~Hello world"                                 | "~z~Hello world"          |
+        | "0x1=Hallo"                                          | "0x1=~1~"                                            | (null)                    |
+
+  Rule: StringTable.SupportingTranslation
+    A string the primary source cannot give is translated from the supporting sources in their order; the first good translation is stored with a warning naming the source.
+
+    Background:
+      Given a string table project with the texts "Alpha", "Bravo"
+
+    Scenario: Nothing fails, so no supporting source is asked
+      Given the supporting source "English Translation.xml" in "English" with the texts "Charlie", "Delta"
+      When the book is translated
+      Then batch 1 is stored as "[1] hu Alpha\n[2] hu Bravo"
+      And batch 1 has the warning (null)
+      And the model was never asked for "Delta"
+
+    Scenario: A given-up string is translated from the supporting source
+      Given the supporting source "English Translation.xml" in "English" with the texts "Charlie", "Delta"
+      And the model cannot translate "Bravo"
+      When the book is translated
+      Then batch 1 is stored as "[1] hu Alpha\n[2] hu Delta"
+      And batch 1 has the warning "line 2: translated via English "English Translation.xml" (unnumbered line 1 of 1: "no idea")"
+
+    Scenario: The supporting sources are asked in their order
+      Given the supporting source "French Translation.xml" in "French" with the texts "Echo", "Foxtrot"
+      And the supporting source "English Translation.xml" in "English" with the texts "Charlie", "Delta"
+      And the model cannot translate "Bravo"
+      When the book is translated
+      Then batch 1 is stored as "[1] hu Alpha\n[2] hu Foxtrot"
+      And batch 1 has the warning "line 2: translated via French "French Translation.xml" (unnumbered line 1 of 1: "no idea")"
+      And the model was never asked for "Delta"
+
+    Scenario: The next supporting source is asked when one fails
+      Given the supporting source "French Translation.xml" in "French" with the texts "Echo", "Foxtrot"
+      And the supporting source "English Translation.xml" in "English" with the texts "Charlie", "Delta"
+      And the model cannot translate "Bravo"
+      And the model cannot translate "Foxtrot"
+      When the book is translated
+      Then batch 1 is stored as "[1] hu Alpha\n[2] hu Delta"
+      And batch 1 has the warning "line 2: translated via English "English Translation.xml" (unnumbered line 1 of 1: "no idea")"
+
+    Scenario: Without a supporting source the source text is kept
+      Given the model cannot translate "Bravo"
+      When the book is translated
+      Then batch 1 is stored as "[1] hu Alpha\n[2] Bravo"
+      And batch 1 has the warning "line 2: source text kept (unnumbered line 1 of 1: "no idea")"
+
+    Scenario: A model lost while asking a supporting text stops the run
+      Given the supporting source "English Translation.xml" in "English" with the texts "Charlie", "Delta"
+      And the model cannot translate "Bravo"
+      And the model is lost when asked for "Delta"
+      When the book is translated and the run fails
+      Then the run failed with "HTTP 500"
+
+    Scenario: A deleted supporting file fails the run that needs it
+      Given the supporting source "English Translation.xml" in "English" with the texts "Charlie", "Delta"
+      And the supporting file "English Translation.xml" is deleted
+      And the model cannot translate "Bravo"
+      When the book is translated and the run fails
+      Then the run failed with "English Translation.xml"
+
+    Scenario: A deleted supporting file is not read when nothing fails
+      Given the supporting source "English Translation.xml" in "English" with the texts "Charlie", "Delta"
+      And the supporting file "English Translation.xml" is deleted
+      When the book is translated
+      Then batch 1 is stored as "[1] hu Alpha\n[2] hu Bravo"
+      And batch 1 has the warning (null)
+
+  Rule: StringTable.SupportingKept
+    When no supporting source gives a translation, the supporting text in the language the user reads best is kept, on equal levels the first in the list; when the user reads none of them, the primary text is kept. Both get a warning.
+
+    Background:
+      Given a string table project with the texts "Alpha", "Bravo"
+      And the model cannot translate "Bravo"
+      And the user's native language is "Hungarian"
+
+    Scenario: The text of a language the user reads is kept
+      Given the user's other languages are "English C1", "French B1"
+      And the supporting source "English Translation.xml" in "English" with the texts "Charlie", "Delta"
+      And the model cannot translate "Delta"
+      When the book is translated
+      Then batch 1 is stored as "[1] hu Alpha\n[2] Delta"
+      And batch 1 has the warning "line 2: English text kept from "English Translation.xml" (unnumbered line 1 of 1: "no idea")"
+
+    Scenario: A language the user does not read leaves the source text
+      Given the user's other languages are "English C1", "French B1"
+      And the supporting source "French Translation.xml" in "French" with the texts "Echo", "Foxtrot"
+      And the model cannot translate "Foxtrot"
+      When the book is translated
+      Then batch 1 is stored as "[1] hu Alpha\n[2] Bravo"
+      And batch 1 has the warning "line 2: source text kept (unnumbered line 1 of 1: "no idea")"
+
+    Scenario: The language the user reads best wins over the list order
+      Given the user's other languages are "English C1", "French B1"
+      And the supporting source "French Translation.xml" in "French" with the texts "Echo", "Foxtrot"
+      And the supporting source "English Translation.xml" in "English" with the texts "Charlie", "Delta"
+      And the model cannot translate "Foxtrot"
+      And the model cannot translate "Delta"
+      When the book is translated
+      Then batch 1 is stored as "[1] hu Alpha\n[2] Delta"
+      And batch 1 has the warning "line 2: English text kept from "English Translation.xml" (unnumbered line 1 of 1: "no idea")"
+
+    Scenario: On equal levels the first in the list is kept
+      Given the user's other languages are "English C1"
+      And the supporting source "A.xml" in "English" with the texts "Charlie", "Golf"
+      And the supporting source "B.xml" in "English" with the texts "Echo", "Hotel"
+      And the model cannot translate "Golf"
+      And the model cannot translate "Hotel"
+      When the book is translated
+      Then batch 1 is stored as "[1] hu Alpha\n[2] Golf"
+      And batch 1 has the warning "line 2: English text kept from "A.xml" (unnumbered line 1 of 1: "no idea")"
+
+    Scenario: An empty profile reads no supporting text
+      Given the user's native language is (null)
+      And the supporting source "English Translation.xml" in "English" with the texts "Charlie", "Delta"
+      And the model cannot translate "Delta"
+      When the book is translated
+      Then batch 1 is stored as "[1] hu Alpha\n[2] Bravo"
+      And batch 1 has the warning "line 2: source text kept (unnumbered line 1 of 1: "no idea")"
+
+    Scenario: The primary language does not compete with a supporting text
+      Given the user's other languages are "German C2", "English B2"
+      And the project is translated from "German"
+      And the supporting source "English Translation.xml" in "English" with the texts "Charlie", "Delta"
+      And the model cannot translate "Delta"
+      When the book is translated
+      Then batch 1 is stored as "[1] hu Alpha\n[2] Delta"
+      And batch 1 has the warning "line 2: English text kept from "English Translation.xml" (unnumbered line 1 of 1: "no idea")"
+
+    Scenario: A kept text with other format tokens says so
+      Given the user's other languages are "English C1"
+      And the project has the entries "0x1=Alpha", "0x2=~z~Bravo ~s~now"
+      And the supporting source "English Translation.xml" in "English" with the entries "0x1=Charlie", "0x2=~z~Delta now"
+      And the model cannot translate "Delta"
+      When the book is translated
+      Then batch 1 is stored as "[1] hu Alpha\n[2] ~z~Delta now"
+      And batch 1 has the warning "line 2: English text kept from "English Translation.xml" (unnumbered line 1 of 1: "no idea", format tokens differ)"
+
+  Rule: StringTable.SupportingNoDrift
+    Adding, removing or reordering a supporting source, or changing the user's languages, does not stop a started run.
+
+    Background:
+      Given a string table project with the texts "Alpha", "Bravo"
+      And a chunk holds at most 1 word
+
+    Scenario: A supporting source added to a started run
+      When the book is translated and a yield is asked during request 1
+      Given the supporting source "en.xml" in "English" with the texts "Charlie", "Delta"
+      When the book is translated
+      Then the model was asked 2 times
+      And batch 2 is stored as "[1] hu Bravo"
+
+    Scenario: A supporting source removed or moved after the run started
+      Given the supporting source "en.xml" in "English" with the texts "Charlie", "Delta"
+      And the supporting source "fr.xml" in "French" with the texts "Echo", "Foxtrot"
+      When the book is translated and a yield is asked during request 1
+      And the supporting source "fr.xml" is moved up in the list
+      And the supporting source "en.xml" is removed
+      And the book is translated
+      Then the model was asked 2 times
+      And batch 2 is stored as "[1] hu Bravo"
+
+    Scenario: The user's languages changed after the run started
+      When the book is translated and a yield is asked during request 1
+      Given the user's native language is "Hungarian"
+      When the book is translated
+      Then the model was asked 2 times
+      And batch 2 is stored as "[1] hu Bravo"

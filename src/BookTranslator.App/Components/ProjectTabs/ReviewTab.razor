@@ -1,4 +1,5 @@
 @inherits LiveComponent
+@using BookTranslator.Core.StringTables
 @inject ProjectService ProjectsService
 @inject JobService Jobs
 
@@ -20,8 +21,8 @@ else
         <div class="row center">
             <button title="Lists the lines that are most likely not translated: left unchanged, with the source in front, or one sentence for many lines" @onclick="CheckClicked"
                     disabled="@(_doing is not null)">Check translation</button>
-            <button title="Asks the model again for the open lines, those neither marked translation failed nor accepted; a running full run waits until the repair ends" @onclick="TranslateClicked"
-                    disabled="@(_doing is not null || _suspects?.Any(s => s.Open) != true || Jobs.IsInteractiveBusy)">Translate open lines again</button>
+            <button title="Asks the model again for the open lines, those neither marked translation failed nor accepted; given up lines are asked from the supporting sources; a running full run waits until the repair ends" @onclick="TranslateClicked"
+                    disabled="@(_doing is not null || _suspects?.Any(s => s.Open) != true || Jobs.IsInteractiveBusy)">Translate open lines again@(_suspects is not null ? $" ({_suspects.Count(s => s.Open)})" : "")</button>
             @if (_suspects is not null)
             {
                 <span>@Summary(_suspects) · checked @_checkedAt.ToString("HH:mm:ss")</span>
@@ -263,9 +264,11 @@ else
     {
         var chunks = suspects.Select(s => s.Chunk).Distinct().Count();
         var failed = suspects.Count(s => s.KeptBefore && !s.Accepted);
+        var givenUp = suspects.Count(s => s.Reason == SuspectLines.GivenUp && !s.Accepted);
         var accepted = suspects.Count(s => s.Accepted);
         var open = suspects.Count(s => s.Open);
         return $"{Plural.Of(suspects.Count, "suspect line")} in {Plural.Of(chunks, "chunk")} ({open} open, {failed} translation failed" +
+               (givenUp > 0 ? $", {givenUp} given up" : "") +
                (accepted > 0 ? $", {accepted} accepted)" : ")");
     }
 

@@ -9,6 +9,9 @@ public static class SuspectLines
     public const string SourceEchoed = "source echoed";
     public const string Repeated = "repeated";
 
+    /// <summary>Not found by <see cref="Check"/>: the stored warning says the line was given up.</summary>
+    public const string GivenUp = "given up";
+
     private const string SentenceEnds = ".!?…";
     private const string Closers = "\"'“”„‘’«»‹›)]}";
 

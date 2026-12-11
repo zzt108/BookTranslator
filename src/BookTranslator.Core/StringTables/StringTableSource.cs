@@ -13,6 +13,7 @@ public sealed class StringTableSource : ITranslationSource, ILineRepairer
 
     private readonly ProjectPaths _paths;
     private readonly BatchTranslator _translator;
+    private readonly bool _hasSupporting;
 
     // each walks the whole table, so it is counted once, and only when asked for
     private readonly Lazy<int> _distinctTexts;
@@ -20,11 +21,13 @@ public sealed class StringTableSource : ITranslationSource, ILineRepairer
     private readonly Lazy<int> _words;
 
     private StringTableSource(IStringTableFormat format, StringTableDocument document,
-                              IReadOnlyList<StringBatch> batches, string title, ProjectPaths paths)
+                              IReadOnlyList<StringBatch> batches, string title, ProjectPaths paths,
+                              IReadOnlyList<SupportingSource> supporting)
     {
         _paths = paths;
         _format = format;
         _document = document;
+        _hasSupporting = supporting.Count > 0;
         _batches = batches;
         Title = title;
         _distinctTexts = new(() => document.Units.Select(u => u.Text).Distinct(StringComparer.Ordinal).Count());
@@ -34,7 +37,10 @@ public sealed class StringTableSource : ITranslationSource, ILineRepairer
             .Select((b, i) => new SourceChunk(new ChunkId(1, i + 1), NumberedLines.Format(b.Texts), b.Words, b.IsOversized))
             .ToList();
         LayoutHash = StringBatcher.Hash(batches);
-        _translator = new BatchTranslator(format, batches);
+        // read only when a string is given up: every other load of the source needs no supporting text
+        var paired = new Lazy<SupportingTexts>(() => SupportingTexts.Build(
+            document, supporting.Select(s => ReadSupporting(format, paths, s)).ToList(), format.Tokens));
+        _translator = new BatchTranslator(format, batches, supporting, paired);
     }
 
     public string Title { get; }
@@ -56,7 +62,18 @@ public sealed class StringTableSource : ITranslationSource, ILineRepairer
         var document = format.Read(path);
         return new StringTableSource(format, document,
             StringBatcher.Plan(document.Units, format.Tokens, project.ChunkWords),
-            Path.GetFileNameWithoutExtension(project.SourceFile), paths);
+            Path.GetFileNameWithoutExtension(project.SourceFile), paths, project.SupportingSources);
+    }
+
+    private static StringTableDocument ReadSupporting(
+        IStringTableFormat format, ProjectPaths paths, SupportingSource source)
+    {
+        try { return format.Read(paths.Supporting(source)); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidStringTableException)
+        {
+            throw new InvalidOperationException(
+                $"The supporting source {source.File} cannot be read: {ex.Message}", ex);
+        }
     }
 
     /// <summary>
@@ -155,14 +172,22 @@ public sealed class StringTableSource : ITranslationSource, ILineRepairer
     private IEnumerable<SuspectLine> Suspects(
         ChunkId id, IReadOnlyList<string> texts, IReadOnlyList<string> lines, string? warning, AcceptedLines accepted)
     {
-        var kept = LineWarnings.Parse(warning)
+        var entries = LineWarnings.Parse(warning);
+        var kept = entries
             .Where(e => LineWarnings.IsSourceKept(e.Text))
+            .Select(e => e.Line)
+            .ToHashSet();
+        // a kept supporting text stays listed after the last source is removed; a kept source text needs a helper
+        var givenUp = entries
+            .Where(e => LineWarnings.IsSupportingKept(e.Text)
+                        || (_hasSupporting && LineWarnings.IsSourceKept(e.Text)))
             .Select(e => e.Line)
             .ToHashSet();
         var reasons = SuspectLines.Check(_format.Tokens, texts, lines);
         for (int i = 0; i < texts.Count; i++)
         {
-            if (reasons[i] is not { } reason) continue;
+            var reason = givenUp.Contains(i + 1) ? SuspectLines.GivenUp : reasons[i];
+            if (reason is null) continue;
             var keptBefore = reason == SuspectLines.Unchanged && kept.Contains(i + 1);
             yield return new SuspectLine(id, i + 1, reason, texts[i], lines[i], keptBefore,
                 accepted.Contains(texts[i], lines[i]));
@@ -225,9 +250,12 @@ public sealed class StringTableSource : ITranslationSource, ILineRepairer
     /// <summary>
     /// A batch with broken numbering is salvaged line by line where it can be, and asked again where it cannot; the
     /// strings a batch could not give (broken, cut off, with differing structural tokens or suspect) are asked one by
-    /// one; a string that still fails keeps its source text. Only a failure to reach the model leaves this class.
+    /// one; a string that still fails goes to the supporting sources and else keeps its source text. Only a failure to
+    /// reach the model, or a supporting source that cannot be read, leaves this class.
     /// </summary>
-    private sealed class BatchTranslator(IStringTableFormat format, IReadOnlyList<StringBatch> batches) : IChunkTranslator
+    private sealed class BatchTranslator(
+        IStringTableFormat format, IReadOnlyList<StringBatch> batches, IReadOnlyList<SupportingSource> supporting,
+        Lazy<SupportingTexts> paired) : IChunkTranslator
     {
         private const string StructuralFailure = "structural tokens differ";
 
@@ -238,11 +266,14 @@ public sealed class StringTableSource : ITranslationSource, ILineRepairer
         /// <summary>One batch answer: null lines are to be asked alone, for the reason in Salvaged.</summary>
         private sealed record Answer(IReadOnlyList<string?> Lines, string? Salvaged);
 
+        /// <summary>What a string the primary source could not give is stored as, with its warning.</summary>
+        private sealed record GivenUp(string Line, string Warning, bool Translated);
+
         public async Task<ChunkTranslation> TranslateAsync(ChunkJob job, CancellationToken ct)
         {
             var texts = batches[job.Chunk.Id.Index - 1].Texts;
             var translated = new string?[texts.Count];
-            var failures = new string?[texts.Count];
+            var givenUp = new string?[texts.Count];
             var usage = new Usage();
 
             // A batch of one has nothing to take apart: it is asked as a single string right away.
@@ -253,14 +284,19 @@ public sealed class StringTableSource : ITranslationSource, ILineRepairer
                 if (alone.Count > 0) job.OnNote(AskingNote(alone.Count, reason));
             }
             foreach (var i in alone)
-                (translated[i], failures[i]) = await AskAloneAsync(job, texts[i], usage, ct);
+            {
+                var (line, failure) = await AskAloneAsync(job, texts[i], texts[i], usage, ct);
+                if (line is null)
+                    (line, givenUp[i], _) = await GiveUpAsync(job, texts[i], failure, usage, ct);
+                translated[i] = line;
+            }
 
             var warnings = Enumerable.Range(0, texts.Count)
-                .Select(i => WarningFor(i + 1, texts[i], translated[i], failures[i]))
+                .Select(i => WarningFor(i + 1, texts[i], translated[i]!, givenUp[i]))
                 .OfType<LineWarning>();
 
             return new ChunkTranslation(
-                NumberedLines.Format(texts.Select((text, i) => translated[i] ?? text.Trim()).ToList()),
+                NumberedLines.Format(translated.Select(line => line!).ToList()),
                 LineWarnings.Format(warnings), usage.Tokens, usage.Speed, usage.Requests);
         }
 
@@ -271,18 +307,28 @@ public sealed class StringTableSource : ITranslationSource, ILineRepairer
             var lines = stored.ToList();
             if (suspects.Count == 0) return new ChunkRepair(NumberedLines.Format(lines), warning, 0, 0);
 
+            // a given-up line is not asked from the primary source again: it failed already
+            var again = suspects.Count(s => s.Reason != SuspectLines.GivenUp);
             var reasons = SuspectReasons.Where(r => suspects.Any(s => s.Reason == r));
-            job.OnNote(AskingNote(suspects.Count, string.Join("; ", reasons)));
+            if (again > 0) job.OnNote(AskingNote(again, string.Join("; ", reasons)));
+            var entries = LineWarnings.Parse(warning);
             var added = new List<LineWarning>();
             var usage = new Usage();
             int failed = 0;
             foreach (var suspect in suspects)
             {
                 int i = suspect.Line - 1;
-                var (line, failure) = await AskAloneAsync(job, texts[i], usage, ct);
-                if (line is null) failed++;
-                lines[i] = line ?? texts[i].Trim();
-                if (WarningFor(suspect.Line, texts[i], line, failure) is { } found) added.Add(found);
+                var (line, failure) = suspect.Reason == SuspectLines.GivenUp
+                    ? (null, LineWarnings.GivenUpReason(entries.First(e => e.Line == suspect.Line).Text))
+                    : await AskAloneAsync(job, texts[i], texts[i], usage, ct);
+                string? givenUp = null;
+                if (line is null)
+                {
+                    (line, givenUp, var done) = await GiveUpAsync(job, texts[i], failure, usage, ct);
+                    if (!done) failed++;
+                }
+                lines[i] = line;
+                if (WarningFor(suspect.Line, texts[i], line, givenUp) is { } found) added.Add(found);
             }
             var repaired = suspects.Select(s => s.Line).ToHashSet();
             return new ChunkRepair(NumberedLines.Format(lines), LineWarnings.Merge(warning, repaired, added),
@@ -292,12 +338,51 @@ public sealed class StringTableSource : ITranslationSource, ILineRepairer
         private static string AskingNote(int count, string reason) =>
             $"asking {count} {(count == 1 ? "string" : "strings")} one by one ({reason})";
 
-        private LineWarning? WarningFor(int line, string source, string? translation, string? failure)
+        /// <summary>A given-up line has its warning already; a translated one is checked for its format tokens.</summary>
+        private LineWarning? WarningFor(int line, string source, string translation, string? givenUp)
         {
-            var warning = translation is not null
-                ? TokenCheck.Check(format.Tokens, source, translation).Warning
-                : LineWarnings.SourceKept(failure);
+            var warning = givenUp ?? TokenCheck.Check(format.Tokens, source, translation).Warning;
             return warning is null ? null : new LineWarning(line, warning);
+        }
+
+        /// <summary>
+        /// The fallback for a string the primary source could not give: its text in each supporting source is asked, in
+        /// their order; without a good answer the supporting text the user reads best is kept, else the primary text.
+        /// </summary>
+        private async Task<GivenUp> GiveUpAsync(
+            ChunkJob job, string text, string? failure, Usage usage, CancellationToken ct)
+        {
+            if (supporting.Count > 0)
+            {
+                var texts = paired.Value.For(text);
+                for (int s = 0; s < supporting.Count; s++)
+                {
+                    if (texts[s] is not { } other) continue;
+                    var source = supporting[s];
+                    var name = $"{source.Language} \"{source.File}\"";
+                    job.OnNote($"asking 1 string via {name}");
+                    var (line, why) = await AskAloneAsync(
+                        job with { From = source.Language }, other, text, usage, ct);
+                    if (line is not null)
+                        return new GivenUp(
+                            line, LineWarnings.TranslatedVia(source, failure, FormatDiffers(text, line)), true);
+                    job.OnNote($"no translation via {name} ({why})");
+                }
+
+                // the primary language does not compete: a supporting source is there because it was not enough
+                var best = Enumerable.Range(0, supporting.Count)
+                    .Where(s => texts[s] is not null && job.Reader.Reads(supporting[s].Language))
+                    .OrderBy(s => job.Reader.Rank(supporting[s].Language)) // stable: equal ranks keep the list order
+                    .Select(s => (int?)s)
+                    .FirstOrDefault();
+                if (best is int kept)
+                {
+                    var line = texts[kept]!.Trim();
+                    return new GivenUp(
+                        line, LineWarnings.SupportingKept(supporting[kept], failure, FormatDiffers(text, line)), false);
+                }
+            }
+            return new GivenUp(text.Trim(), LineWarnings.SourceKept(failure), false);
         }
 
         /// <summary>
@@ -336,9 +421,12 @@ public sealed class StringTableSource : ITranslationSource, ILineRepairer
             catch (BadAnswerException ex) { return (all, ex.Message); }
         }
 
-        /// <summary>One string: its translation, or why every attempt failed.</summary>
+        /// <summary>
+        /// One string: its translation, or why every attempt failed. The answer keeps the structural tokens of
+        /// <paramref name="primary"/>, which is <paramref name="text"/> itself unless a supporting text is asked.
+        /// </summary>
         private async Task<(string? Line, string? Failure)> AskAloneAsync(
-            ChunkJob job, string text, Usage usage, CancellationToken ct)
+            ChunkJob job, string text, string primary, Usage usage, CancellationToken ct)
         {
             var ask = Request(job, [text], usage, salvage: false);
             try
@@ -347,7 +435,7 @@ public sealed class StringTableSource : ITranslationSource, ILineRepairer
                 {
                     // never null without salvage
                     var answer = (await ask(token)).Lines[0]!;
-                    if (TokensDiffer(text, answer)) throw new NumberedLinesException(StructuralFailure);
+                    if (TokensDiffer(primary, answer)) throw new NumberedLinesException(StructuralFailure);
                     return SuspectLines.Check(format.Tokens, [text], [answer])[0] is { } suspect
                         ? throw new NumberedLinesException(suspect)
                         : answer;
@@ -399,6 +487,9 @@ public sealed class StringTableSource : ITranslationSource, ILineRepairer
 
         private bool TokensDiffer(string source, string translation) =>
             TokenCheck.Check(format.Tokens, source, translation).Failure is not null;
+
+        private bool FormatDiffers(string source, string translation) =>
+            TokenCheck.Check(format.Tokens, source, translation).Warning is not null;
 
         private sealed class Usage
         {

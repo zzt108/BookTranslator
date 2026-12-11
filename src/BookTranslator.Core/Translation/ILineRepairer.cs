@@ -1,6 +1,9 @@
 namespace BookTranslator.Core.Translation;
 
-/// <summary>KeptBefore: the line is its source and already kept its source text with a warning, in a run or a fix.</summary>
+/// <summary>
+/// KeptBefore: the line is its source and already kept its source text with a warning, in a run or a fix, and there is
+/// no supporting source to try. A given-up line is not marked so: it stays open until accepted.
+/// </summary>
 public sealed record SuspectLine(ChunkId Chunk, int Line, string Reason, string Source, string Translation,
                                  bool KeptBefore, bool Accepted)
 {
@@ -8,10 +11,13 @@ public sealed record SuspectLine(ChunkId Chunk, int Line, string Reason, string 
     public bool Open => !KeptBefore && !Accepted;
 }
 
-/// <summary>A chunk after its open lines were asked again: how many were asked, how many kept their source.</summary>
+/// <summary>
+/// A chunk after its open lines were handled again. <paramref name="Asked"/> counts every handled line, one without a
+/// request too; <paramref name="Failed"/> those still not translated: they kept a source or a supporting text.
+/// </summary>
 public sealed record ChunkRepair(string Text, string? Warning, int Asked, int Failed);
 
-/// <summary>What a repair did: the chunks it wrote, the lines it asked, those that kept their source text.</summary>
+/// <summary>What a repair did: the chunks it wrote, the lines it handled, those still not translated.</summary>
 public sealed record RepairResult(int Chunks, int Lines, int Failed);
 
 /// <summary>A source whose stored translations can be checked and fixed line by line.</summary>

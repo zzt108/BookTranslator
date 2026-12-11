@@ -88,7 +88,27 @@ public sealed class ProjectService(IProjectStore store, IProfileStore profiles, 
         EnsureIdle(project.Slug);
         if (project.ChunkWords < 50) throw new InvalidOperationException("A chunk needs at least 50 words.");
         if (project.PdfPagesPerChapter < 1) throw new InvalidOperationException("A chapter needs at least 1 page.");
-        store.Save(project);
+        store.SaveSettings(project);
+    }
+
+    /// <summary>The three changes of the supporting sources; refused while a job runs, which uses its own list.</summary>
+    public Task<TranslationProject> AddSupportingAsync(
+        string slug, string fileName, string language, Stream content, CancellationToken ct)
+    {
+        EnsureIdle(slug);
+        return store.AddSupportingAsync(slug, fileName, language, content, ct);
+    }
+
+    public void RemoveSupporting(string slug, string sha256)
+    {
+        EnsureIdle(slug);
+        store.RemoveSupporting(slug, sha256);
+    }
+
+    public void MoveSupporting(string slug, string sha256, bool up)
+    {
+        EnsureIdle(slug);
+        store.MoveSupporting(slug, sha256, up);
     }
 
     /// <summary>Statistics of the source; for a book also writes <c>source.md</c> for checking the extraction.</summary>

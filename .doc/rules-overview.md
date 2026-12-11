@@ -2,7 +2,7 @@
 
 Generated from the feature files. Do not edit by hand: run the tests with UPDATE_RULES_OVERVIEW=1 to regenerate.
 
-✅ 91 · ◐ 1 · ❌ 0 · ⛔ 0 · 🐞 0
+✅ 101 · ◐ 1 · ❌ 0 · ⛔ 0 · 🐞 0
 
 ## Chunking
 
@@ -34,6 +34,15 @@ Generated from the feature files. Do not edit by hand: run the tests with UPDATE
 |---|---|---|---|---|---|---|
 | Files.AtomicWrite | A file is written whole or not at all: a short lock, such as a program reading the file, is waited out, and a lock that outlasts the wait fails the write with the old content and no half-written file left. | ✅ | 3 | 3 |  | Files.feature |
 | Files.SharedRead | Reading a file the app writes never keeps the app from replacing it for longer than the read takes, and reads it the way the app always has, with or without a UTF-8 BOM. | ✅ | 3 | 3 |  | Files.feature |
+
+## Languages
+
+| ID | Rule | Status | Scenarios | Cases | Gaps | Feature |
+|---|---|---|---|---|---|---|
+| Languages.Reads | The user reads a language when it is their native language or one of their other languages at level B2 or higher. | ✅ | 2 | 8 |  | Languages.feature |
+| Languages.Profile | A profile names every language at most once, the native one included, and only languages the app offers; any other profile is refused. Settings without a readable profile have an empty one; the other settings stay. | ✅ | 4 | 13 |  | Languages.feature |
+| Languages.SelectorOrder | Every language selector lists the native language first, then the user's other languages from the highest level down, equal levels alphabetically, then all other languages alphabetically. | ✅ | 3 | 3 |  | Languages.feature |
+| Languages.LevelText | Every level is offered with its short description. | ✅ | 1 | 6 |  | Languages.feature |
 
 ## Meta
 
@@ -136,7 +145,7 @@ Generated from the feature files. Do not edit by hand: run the tests with UPDATE
 | StringTable.Request | A batch request carries the string table rules, the format's notes and the glossary in the system message and only the batch's numbered lines in the user message, never a previous batch. | ✅ | 2 | 2 |  | StringTable.feature |
 | StringTable.NoTitle | A string table run never asks the model for a title. | ✅ | 1 | 1 |  | StringTable.feature |
 | StringTable.BatchRetry | A batch whose answer has broken numbering and cannot be salvaged is asked again at once, at most three times in all; a cut-off batch answer is not asked again; strings whose structural tokens differ do not make the batch be asked again. | ✅ | 7 | 7 |  | StringTable.feature |
-| StringTable.Fallback | The strings a batch could not give are asked one by one, each at most three times in all; a string that still fails keeps its source text, gets a warning, and the run goes on. Only a failure to reach the model stops the run. | ✅ | 6 | 6 |  | StringTable.feature |
+| StringTable.Fallback | The strings a batch could not give are asked one by one, each at most three times in all; a string that still fails goes to the supporting sources, and without one keeps its source text, gets a warning, and the run goes on. Only a failure to reach the model stops the run. | ✅ | 6 | 6 |  | StringTable.feature |
 | StringTable.SameIdsAndOrder | The output holds every id of the source exactly once, in the source's order. | ✅ | 1 | 1 |  | StringTable.feature |
 | StringTable.EdgeWhitespace | A translation gets the leading and trailing whitespace of its source text, whatever the model put around it. | ✅ | 1 | 2 |  | StringTable.feature |
 | StringTable.Untranslated | Strings whose batch is not translated yet, or whose stored batch is unreadable, keep their source text, so the output is always complete. | ✅ | 2 | 2 |  | StringTable.feature |
@@ -144,11 +153,17 @@ Generated from the feature files. Do not edit by hand: run the tests with UPDATE
 | StringTable.OutputCleanup | After the output is written, other `.xml` files of the output folder are deleted; other files are left alone, and one that cannot be deleted is reported. | ✅ | 2 | 2 |  | StringTable.feature |
 | StringTable.ReviewSave | An edited batch is saved only if its numbered lines are intact; a token difference is saved with a warning. | ✅ | 4 | 4 |  | StringTable.feature |
 | StringTable.SuspectRetry | In a run, a suspect line of a batch answer is asked again alone and the other lines are kept; a suspect answer to a line asked alone counts as a failed attempt. | ✅ | 5 | 5 |  | StringTable.feature |
-| StringTable.StoredCheck | The check of a stored translation lists every suspect line with its batch, line and reason, and marks an unchanged line that already kept its source text with a warning as translation failed; a batch that is missing or unreadable is left out, and the check is refused when the batches changed since the run started. | ✅ | 6 | 6 |  | StringTable.feature |
-| StringTable.Repair | Fixing a stored translation asks only its suspect lines that are neither marked translation failed nor accepted, each alone; the other lines and their warnings stay as they are, and a line that still fails keeps its source text with a warning. A batch that became missing or unreadable since the check is left out. | ✅ | 12 | 12 |  | StringTable.feature |
+| StringTable.StoredCheck | The check of a stored translation lists every suspect line with its batch, line and reason, and marks an unchanged line that already kept its source text with a warning as translation failed. A line that kept a supporting text is listed as given up; so is a line that kept its source text when the project has a supporting source. A batch that is missing or unreadable is left out, and the check is refused when the batches changed since the run started. | ✅ | 10 | 10 |  | StringTable.feature |
+| StringTable.Repair | Fixing a stored translation asks only its open lines: a suspect line is asked again alone and goes to the supporting sources if it still fails; a given-up line goes to the supporting sources only. A given-up line stays open until it is accepted. The other lines and their warnings stay as they are. A batch that became missing or unreadable since the check is left out. | ✅ | 16 | 16 |  | StringTable.feature |
 | StringTable.SuspectLines | A translated line is suspect when it is its source unchanged although the source has four or more words and ends like a sentence; when it starts with a source of three or more words and goes on; or when it has three or more words and three or more lines of its batch have it. Any run of whitespace counts as one plain space. | ✅ | 6 | 23 |  | StringTable.feature |
 | StringTable.Accepted | A suspect line the user accepted is listed as accepted and is not asked again while its stored translation is the one that was accepted; taking the acceptance back makes it open again. | ✅ | 6 | 6 |  | StringTable.feature |
 | StringTable.LineEdit | A line edited by hand changes only that line and its warning, and a line that cannot be stored is refused. | ✅ | 5 | 8 |  | StringTable.feature |
+| StringTable.SupportingUpload | A string table project accepts a supporting source of its own format in any language, unless the content is the same as the primary's or another supporting source's; the file name does not count. A book project accepts none. | ✅ | 8 | 10 |  | StringTable.feature |
+| StringTable.SupportingList | Supporting sources keep the order the user gives them; a new one goes to the end, and a removed one's file is deleted. | ✅ | 2 | 2 |  | StringTable.feature |
+| StringTable.SupportingPairing | A primary text gets, from each supporting source, the text of its first id in the primary file's order; nothing when that id is missing, when the text has no letter, or when its structural tokens differ from the primary text's. | ✅ | 1 | 6 |  | StringTable.feature |
+| StringTable.SupportingTranslation | A string the primary source cannot give is translated from the supporting sources in their order; the first good translation is stored with a warning naming the source. | ✅ | 8 | 8 |  | StringTable.feature |
+| StringTable.SupportingKept | When no supporting source gives a translation, the supporting text in the language the user reads best is kept, on equal levels the first in the list; when the user reads none of them, the primary text is kept. Both get a warning. | ✅ | 7 | 7 |  | StringTable.feature |
+| StringTable.SupportingNoDrift | Adding, removing or reordering a supporting source, or changing the user's languages, does not stop a started run. | ✅ | 3 | 3 |  | StringTable.feature |
 
 ## Translation
 

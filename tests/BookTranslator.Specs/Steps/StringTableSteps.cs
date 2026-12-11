@@ -1,5 +1,6 @@
 using System.Globalization;
 using BookTranslator.Core.Books;
+using BookTranslator.Core.Projects;
 using BookTranslator.Core.StringTables;
 using BookTranslator.Core.StringTables.Rdr2;
 using BookTranslator.Core.Translation;
@@ -294,6 +295,8 @@ public sealed class StringTableSteps(TempFolder temp, RunContext context)
     public void GivenEntries(ListArg entries)
     {
         context.Project = context.Project with { SourceFile = "English Translation.xml", ChunkWords = 300 };
+        // laid out as a stored project, so that the store can add supporting sources to it
+        context.Paths = new ProjectPaths(temp.File("projects", context.Project.Slug));
         Directory.CreateDirectory(context.Paths.SourceFolder);
         var elements = entries.Items.Select(e => e.Split('=', 2))
             .Select(e => $"<String id=\"{e[0]}\">{System.Security.SecurityElement.Escape(e[1])}</String>");
@@ -381,9 +384,29 @@ public sealed class StringTableSteps(TempFolder temp, RunContext context)
     public void GivenHttpError(int times, TextArg message) =>
         Enqueue(times, () => throw new HttpRequestException(message.Value));
 
+    private readonly List<string> _cannot = [];
+    private readonly List<string> _lost = [];
+
     [Given("the model cannot translate {}")]
-    public void GivenCannot(TextArg text) => context.Llm.Default = messages =>
-        messages[^1].Content.Contains(text.Value!) ? new LlmResult("no idea", 10, 5) : FakeLlmClient.Numbered(messages);
+    public void GivenCannot(TextArg text)
+    {
+        _cannot.Add(text.Value!);
+        AnswerByText();
+    }
+
+    [Given("the model is lost when asked for {}")]
+    public void GivenLost(TextArg text)
+    {
+        _lost.Add(text.Value!);
+        AnswerByText();
+    }
+
+    private void AnswerByText() => context.Llm.Default = messages =>
+    {
+        var asked = messages[^1].Content;
+        if (_lost.Any(asked.Contains)) throw new HttpRequestException("HTTP 500");
+        return _cannot.Any(asked.Contains) ? new LlmResult("no idea", 10, 5) : FakeLlmClient.Numbered(messages);
+    };
 
     private void Enqueue(int times, Func<LlmResult> answer)
     {

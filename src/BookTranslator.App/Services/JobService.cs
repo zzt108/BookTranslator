@@ -425,7 +425,7 @@ public sealed class JobService : BackgroundService
         // Read now, not when the book was added: the project may have changed while it waited.
         var project = Load(job.Slug);
         var plan = new RunPlan(project, _projects.PathsFor(job.Slug), Profile(job.ProfileId ?? project.ProfileId),
-            job.Limit, job.FromScratch);
+            job.Limit, job.FromScratch, _settings.Current.Languages);
         if (job.Kind is JobKind.Full or JobKind.Retranslate or JobKind.Repair) EnsureNoDrift(job.Slug);
 
         using var inside = _gate.Enter();
@@ -481,7 +481,7 @@ public sealed class JobService : BackgroundService
                     return (fix.Chunks == 0
                         ? "Nothing to fix."
                         : $"Fixed {Plural.Of(fix.Chunks, "chunk")}: {Plural.Of(fix.Lines, "line")} asked again, " +
-                          $"{fix.Failed} kept {(fix.Failed == 1 ? "its" : "their")} source text.",
+                          $"{fix.Failed} still not translated.",
                         null);
                 }
                 var result = await _run.ExecuteAsync(plan, new Report(p => Update(s => s with { Progress = p })), ct,

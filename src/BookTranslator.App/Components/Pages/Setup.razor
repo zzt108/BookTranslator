@@ -102,16 +102,54 @@
             Translate a test sentence to
         </button>
         <select aria-label="Test language" title="Language the test sentence is translated into" @bind="_testLanguage" @bind:after="() => _testResult = null" disabled="@_testing">
-            @foreach (var name in LanguageCodes.Names)
-            {
-                <option value="@name">@name</option>
-            }
+            <LanguageOptions Profile="Settings.Current.Languages" />
         </select>
     </div>
     @if (_testResult is not null)
     {
         <p>@_testResult</p>
     }
+</div>
+
+<h2>Your languages</h2>
+<div class="card">
+    <p class="hint">A language you read is your native one, or one at B2 or higher. When a string cannot be translated, the text of a supporting source in such a language may be kept. These languages head every language selector.</p>
+    <div class="row">
+        <label title="Your mother tongue">Native language
+            <select @bind="_native" @bind:after="() => _languagesSaved = false">
+                <option value="">(none)</option>
+                <LanguageOptions Profile="Settings.Current.Languages" />
+            </select>
+        </label>
+    </div>
+    @foreach (var row in _others)
+    {
+        <div class="row" @key="row">
+            <label title="Another language you know">Language
+                <select @bind="row.Language" @bind:after="() => _languagesSaved = false">
+                    <LanguageOptions Profile="Settings.Current.Languages" />
+                </select>
+            </label>
+            <label title="How well you know it">Level
+                <select @bind="row.Level" @bind:after="() => _languagesSaved = false">
+                    @foreach (var level in Enum.GetValues<CefrLevel>())
+                    {
+                        <option value="@level">@CefrLevels.Describe(level)</option>
+                    }
+                </select>
+            </label>
+            <button title="Removes this language; press Save to store the change" @onclick="() => RemoveLanguage(row)">Remove</button>
+        </div>
+    }
+    <div class="row center">
+        <button title="Adds a row for another language" @onclick="AddLanguage">Add language</button>
+        <button title="Stores your languages" @onclick="SaveLanguages">Save</button>
+        @if (_languagesSaved)
+        {
+            <span role="status">Saved.</span>
+        }
+    </div>
+    <ErrorBox Message="@_languagesError" />
 </div>
 
 <h2>App</h2>
@@ -133,8 +171,58 @@
     private bool _testing;
     private EnginePlan? _plan;
 
+    private sealed class LanguageRow
+    {
+        public string Language { get; set; } = "";
+        public CefrLevel Level { get; set; } = CefrLevel.B2;
+    }
+
+    private string _native = "";
+    private readonly List<LanguageRow> _others = [];
+    private string? _languagesError;
+    private bool _languagesSaved;
+
+    private void LoadLanguages()
+    {
+        var languages = Settings.Current.Languages;
+        _native = languages.Native ?? "";
+        _others.Clear();
+        _others.AddRange(languages.Others.Select(o => new LanguageRow { Language = o.Language, Level = o.Level }));
+    }
+
+    private void AddLanguage()
+    {
+        var used = _others.Select(r => r.Language).Append(_native).ToHashSet();
+        var free = LanguageOrder.For(Settings.Current.Languages, LanguageCodes.Names)
+            .FirstOrDefault(name => !used.Contains(name)) ?? LanguageCodes.Names[0];
+        _others.Add(new LanguageRow { Language = free });
+        _languagesSaved = false;
+    }
+
+    private void RemoveLanguage(LanguageRow row)
+    {
+        _others.Remove(row);
+        _languagesSaved = false;
+    }
+
+    /// <summary>The refusal is shown next to the button: the page's own error box is far above.</summary>
+    private void SaveLanguages()
+    {
+        _languagesError = null;
+        _languagesSaved = false;
+        try
+        {
+            Settings.SetLanguages(new UserLanguages(
+                _native, _others.Select(r => new KnownLanguage(r.Language, r.Level)).ToList()));
+            LoadLanguages();
+            _languagesSaved = true;
+        }
+        catch (Exception ex) { _languagesError = ex.Message; }
+    }
+
     protected override void OnInitialized()
     {
+        LoadLanguages();
         _externalPath = Settings.Current.ExternalServerPath;
         Watch(Engine.Changes);
     }

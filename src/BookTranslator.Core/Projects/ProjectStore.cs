@@ -17,6 +17,11 @@ public interface IProjectStore
     void Delete(string slug);
     TranslationProject? Load(string slug);
     void Save(TranslationProject project);
+    void SaveSettings(TranslationProject project);
+    Task<TranslationProject> AddSupportingAsync(
+        string slug, string fileName, string language, Stream content, CancellationToken ct);
+    TranslationProject RemoveSupporting(string slug, string sha256);
+    TranslationProject MoveSupporting(string slug, string sha256, bool up);
     IReadOnlyList<TranslationProject> List();
     ProjectPaths PathsFor(string slug);
 }
@@ -42,30 +47,34 @@ public sealed class FileProjectStore(Func<string> projectsRoot, IFolderRecycler 
         Directory.CreateDirectory(folder);
         try
         {
-            using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-            await using (var target = File.Create(Path.Combine(folder, safeName)))
-            {
-                var buffer = new byte[81920];
-                int read;
-                while ((read = await content.ReadAsync(buffer, ct)) > 0)
-                {
-                    hash.AppendData(buffer, 0, read);
-                    await target.WriteAsync(buffer.AsMemory(0, read), ct);
-                }
-            }
             var received = Path.Combine(folder, safeName);
+            var sha256 = await WriteHashedAsync(content, received, ct);
             if (new FileInfo(received).Length == 0) throw new NotSupportedException("The file is empty.");
             if (TranslationSources.IsStringTable(safeName))
                 await Task.Run(() => EnsureStringTable(received), ct);
             else
                 await Task.Run(() => EnsureBook(received), ct);
-            return new ReceivedBook(id, safeName, Convert.ToHexStringLower(hash.GetHashAndReset()));
+            return new ReceivedBook(id, safeName, sha256);
         }
         catch
         {
             DeleteFolder(folder); // a half-received book is useless
             throw;
         }
+    }
+
+    private static async Task<string> WriteHashedAsync(Stream content, string path, CancellationToken ct)
+    {
+        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        await using var target = File.Create(path);
+        var buffer = new byte[81920];
+        int read;
+        while ((read = await content.ReadAsync(buffer, ct)) > 0)
+        {
+            hash.AppendData(buffer, 0, read);
+            await target.WriteAsync(buffer.AsMemory(0, read), ct);
+        }
+        return Convert.ToHexStringLower(hash.GetHashAndReset());
     }
 
     /// <summary>A string table that cannot be translated is refused before it can become a project.</summary>
@@ -261,6 +270,99 @@ public sealed class FileProjectStore(Func<string> projectsRoot, IFolderRecycler 
         new(Directory.GetCreationTimeUtc(PathsFor(slug).Root), TimeSpan.Zero);
 
     public void Save(TranslationProject project) => Json.Write(PathsFor(project.Slug).ProjectJson, project);
+
+    /// <summary>
+    /// Saves the settings form of a project. The form does not edit the supporting sources and its copy may be older
+    /// than a change of them, so the stored list is kept.
+    /// </summary>
+    public void SaveSettings(TranslationProject project) =>
+        Save(project with { SupportingSources = Load(project.Slug)?.SupportingSources ?? project.SupportingSources });
+
+    /// <summary>
+    /// Adds a supporting source to a string table project. Refused, with nothing stored, for a book project, a file of
+    /// another format and a content the project already has.
+    /// </summary>
+    public async Task<TranslationProject> AddSupportingAsync(
+        string slug, string fileName, string language, Stream content, CancellationToken ct)
+    {
+        var project = Existing(slug);
+        if (!TranslationSources.IsStringTable(project.SourceFile))
+            throw new InvalidOperationException("Only a string table can have supporting sources.");
+        var safeName = SanitizeFileName(fileName);
+        if (!TranslationSources.IsStringTable(safeName))
+            throw new NotSupportedException("Unsupported format (only .xml).");
+        // would split the line warnings that name the file
+        if (safeName.Contains("; line ", StringComparison.Ordinal))
+            throw new NotSupportedException("The file name cannot hold \"; line \", rename the file.");
+
+        var folder = Path.Combine(Incoming, Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(folder);
+        try
+        {
+            var received = Path.Combine(folder, safeName);
+            var sha256 = await WriteHashedAsync(content, received, ct);
+            project = WithRecordedHash(project);
+            if (sha256 == project.SourceSha256)
+                throw new InvalidOperationException("This file is already the primary source.");
+            if (project.SupportingSources.Any(s => s.Sha256 == sha256))
+                throw new InvalidOperationException("This file is already a supporting source.");
+            var paths = PathsFor(slug);
+            await Task.Run(() => EnsureSameFormat(received, paths.Source(project.SourceFile)), ct);
+
+            var added = new SupportingSource(safeName, language.Trim(), sha256);
+            var target = paths.Supporting(added);
+            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+            File.Move(received, target, overwrite: true);
+            var current = Existing(slug);
+            var saved = current with { SupportingSources = [.. current.SupportingSources, added] };
+            Save(saved);
+            return saved;
+        }
+        finally
+        {
+            DeleteFolder(folder);
+        }
+    }
+
+    public TranslationProject RemoveSupporting(string slug, string sha256)
+    {
+        var project = Existing(slug);
+        if (project.SupportingSources.FirstOrDefault(s => s.Sha256 == sha256) is not { } source) return project;
+        var saved = project with { SupportingSources = [.. project.SupportingSources.Where(s => s != source)] };
+        Save(saved);
+        DeleteFolder(Path.GetDirectoryName(PathsFor(slug).Supporting(source))!);
+        return saved;
+    }
+
+    /// <summary>Swaps with the neighbour; nothing happens at the end of the list.</summary>
+    public TranslationProject MoveSupporting(string slug, string sha256, bool up)
+    {
+        var project = Existing(slug);
+        var list = project.SupportingSources.ToList();
+        int from = list.FindIndex(s => s.Sha256 == sha256);
+        int to = up ? from - 1 : from + 1;
+        if (from < 0 || to < 0 || to >= list.Count) return project;
+        (list[from], list[to]) = (list[to], list[from]);
+        var saved = project with { SupportingSources = list };
+        Save(saved);
+        return saved;
+    }
+
+    private TranslationProject Existing(string slug) =>
+        Load(slug) ?? throw new InvalidOperationException($"Project not found: {slug}");
+
+    private static void EnsureSameFormat(string path, string primary)
+    {
+        try
+        {
+            var format = StringTableFormats.Detect(path);
+            var expected = StringTableFormats.Detect(primary);
+            if (format.Name != expected.Name)
+                throw new NotSupportedException($"The file is a {format.Name}, the primary source a {expected.Name}.");
+            format.Read(path);
+        }
+        catch (InvalidStringTableException ex) { throw new NotSupportedException(ex.Message, ex); }
+    }
 
     public IReadOnlyList<TranslationProject> List()
     {
