@@ -44,17 +44,6 @@ memory only. Not a regression (the same before that feature); out of its scope, 
 Idea: persist the last outcome (a small file next to `queue.json`) and load it at start. Open: is the outcome of a
 job from days ago still worth showing, or only one from the current session?
 
-### String table batches fail with `unnumbered line` (2026-12-10)
-
-Seen in the RDR2 check of `.doc/26-12-10 String table retries bug/` (batches 1214–1342, new build): 17 of 129 batches
-got an answer with an unnumbered line three times and then asked 570 strings one by one; those batches took 34 % of
-the time (135 s against 40 s per batch). Single strings do not show it. The cause is unknown: the log names the
-reason, not the line. Diagnostics are built in `.doc/26-12-10 Unnumbered line diagnostics/` (line number and excerpt in
-the message, rejected answers saved to `logs\rejected\`). Cause (batches 1343–1369): the model writes `[n~` or `[n>`
-in place of `[n]`, so the line loses its `]`; the retries repeat the same break, then every string of the batch is
-asked alone. Fixed in `.doc/26-12-10 Unclosed line prefix bug/` (keep the good lines, ask only the broken ones),
-PR 18; checked on the RDR2 run on 2026-12-11.
-
 ### A batch answer refused for its structural tokens is not saved (2026-12-10)
 
 Seen in the RDR2 run of `.doc/26-12-10 Unclosed line prefix bug/` task 5: batch 0001_1383 passed the numbering check,
@@ -110,6 +99,13 @@ source language.)
   proposed), title edit and rebuild, the EPUB in Calibre and FBReader.
 - **Output path length**, `.doc/26-12-06 Output path length bug/`: the "Antwort auf Hiob" EPUB opens in Calibre.
   Fits into the task 10 session above.
+- **Repair follow-ups**, `.doc/26-12-11 Repair follow-ups/` (rules `StringTable.LostColon`,
+  `StringTable.TranslatedViaList`; merged, PR #24): `Translate open lines again` with the real model on the German RDR2
+  file; the Review tab lists the lines translated via a supporting source.
+- **Chinese source language**, `.doc/26-12-11 Chinese source language/` task 8 (rules `Chunking.WordCount`,
+  `Chunking.LongParagraph`).
+- **Drag and drop a book**, `.doc/26-12-06 Drag and drop book/` task 12 (pending duplicate rows across drops) and
+  task 18 ("Deleting…" without buttons; no navigation after leaving the page during an upload).
 - **Real end-to-end run**, `.doc/26-12-05 BookTranslator app/` task 27: needs the user's go-ahead first (downloads
   Qwen Q6_K, 29.3 GB).
 
@@ -299,6 +295,11 @@ asking the model. Out of scope of the supporting sources feature (D7).
 ## Done
 
 Kept as one-liners; the details live in the feature folders.
+
+- **String table batches fail with `unnumbered line`** (2026-12-10): the model wrote `[n~` or `[n>` in place of `[n]`,
+  and every string of the batch was asked alone. Diagnostics in `.doc/26-12-10 Unnumbered line diagnostics/`; fixed in
+  `.doc/26-12-10 Unclosed line prefix bug/` (keep the good lines, ask only the broken ones), PR 18. Checked on the RDR2
+  run on 2026-12-11.
 
 - **The model drops the trailing colon of a subtitle timing code** (2026-12-11): `.doc/26-12-11 Repair follow-ups/`,
   rule `StringTable.LostColon`; `~sl:1.0~` is restored to `~sl:1.0:~` when the source proves it (PR #24). Manual check
