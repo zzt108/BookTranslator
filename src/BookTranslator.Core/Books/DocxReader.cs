@@ -67,25 +67,45 @@ internal static partial class DocxReader
         }
     }
 
-    /// <summary>By built-in name or outline level: the style ID is localized (<c>Cmsor1</c>).</summary>
+    /// <summary>
+    /// By built-in name or outline level, own or inherited through <c>w:basedOn</c>: the style ID is localized
+    /// (<c>Cmsor1</c>), and a style based on a heading carries no outline level of its own.
+    /// </summary>
     private static Dictionary<string, Style> Styles(XDocument? styles)
     {
-        var result = new Dictionary<string, Style>(StringComparer.Ordinal);
+        var raw = new Dictionary<string, XElement>(StringComparer.Ordinal);
         foreach (var style in styles?.Root?.Elements(W + "style") ?? [])
+            if ((string?)style.Attribute(W + "styleId") is { } id) raw[id] = style;
+
+        var result = new Dictionary<string, Style>(StringComparer.Ordinal);
+        foreach (var (id, style) in raw)
         {
-            if ((string?)style.Attribute(W + "styleId") is not { } id) continue;
-            var name = ((string?)style.Element(W + "name")?.Attribute(W + "val") ?? "").ToLowerInvariant();
-            bool toc = TocName().IsMatch(name);
-            int level = 0;
-            if (HeadingName().Match(name) is { Success: true } heading)
-                level = int.Parse(heading.Groups[1].ValueSpan, System.Globalization.CultureInfo.InvariantCulture);
-            else if (!toc && name != "title"
-                     && (int?)style.Element(W + "pPr")?.Element(W + "outlineLvl")?.Attribute(W + "val") is >= 0 and < 9 and var outline)
-                level = outline + 1;
-            result[id] = new Style(level, toc);
+            var name = StyleName(style);
+            result[id] = new Style(HeadingLevel(style, raw, []), TocName().IsMatch(name));
         }
         return result;
     }
+
+    private static string StyleName(XElement style) =>
+        ((string?)style.Element(W + "name")?.Attribute(W + "val") ?? "").ToLowerInvariant();
+
+    /// <summary>The style's heading level (0 = none); <paramref name="seen"/> stops a <c>basedOn</c> cycle.</summary>
+    private static int HeadingLevel(XElement style, Dictionary<string, XElement> raw, HashSet<XElement> seen)
+    {
+        var name = StyleName(style);
+        if (HeadingName().Match(name) is { Success: true } heading)
+            return int.Parse(heading.Groups[1].ValueSpan, System.Globalization.CultureInfo.InvariantCulture);
+        if (TocName().IsMatch(name) || name == "title") return 0;
+        if (OutlineLevel(style.Element(W + "pPr")) is { } outline) return outline;
+        if (!seen.Add(style)) return 0;
+        return (string?)style.Element(W + "basedOn")?.Attribute(W + "val") is { } parent && raw.TryGetValue(parent, out var based)
+            ? HeadingLevel(based, raw, seen)
+            : 0;
+    }
+
+    /// <summary>A heading level from a <c>w:outlineLvl</c> (0 is level 1; 9 is body text), or null without one.</summary>
+    private static int? OutlineLevel(XElement? properties) =>
+        (int?)properties?.Element(W + "outlineLvl")?.Attribute(W + "val") is { } level ? (level is >= 0 and < 9 ? level + 1 : 0) : null;
 
     private static void Walk(XElement parent, Dictionary<string, Style> styles, List<SourceBlock> blocks)
     {
@@ -111,7 +131,8 @@ internal static partial class DocxReader
         var textBoxes = new List<XElement>();
         var references = new List<string>();
         Collect(paragraph, text, textBoxes, references);
-        var block = new SourceBlock(Whitespace().Replace(text.ToString(), " ").Trim(), style?.HeadingLevel ?? 0);
+        var block = new SourceBlock(Whitespace().Replace(text.ToString(), " ").Trim(),
+            OutlineLevel(paragraph.Element(W + "pPr")) ?? style?.HeadingLevel ?? 0);
         block.References.AddRange(references);
         blocks.Add(block);
         foreach (var box in textBoxes) Walk(box, styles, blocks);

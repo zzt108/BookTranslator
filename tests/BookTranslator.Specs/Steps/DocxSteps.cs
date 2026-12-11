@@ -34,6 +34,10 @@ public sealed class DocxSteps(RunContext context)
     public void GivenStyleWithOutline(TextArg id, int level) =>
         AddStyle(id.Value!, id.Value!, $"<w:pPr><w:outlineLvl w:val=\"{level}\"/></w:pPr>");
 
+    [Given("a DOCX style {} based on {}")]
+    public void GivenStyleBasedOn(TextArg id, TextArg parent) =>
+        AddStyle(id.Value!, id.Value!, $"<w:basedOn w:val=\"{parent.Value}\"/>");
+
     [Given("a source DOCX titled {} by the author {}")]
     public void GivenCoreProperties(TextArg title, TextArg author)
     {

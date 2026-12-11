@@ -164,3 +164,55 @@ through `BookReader.Read` from their own task; the drop accepts them only from t
   EPUB with notes; translate a small one; open the output EPUB: TOC nested and translated, footnote links work both
   ways.
   **Verification:** the user confirms; findings go to `review.md` (Phase 4).
+
+## Review follow-ups (`review.md`, Phase 4)
+
+Tasks 16–20 come from the accepted findings of `review.md`. Task 15 (manual check) is done last, after them: it
+checks the final state. Task 16 changes the §3.4 wording of `spec.md`, which the user approves first (Phase 1 rule).
+
+- [x] **16. TOC label fallback on a count mismatch (R1).** `spec.md` §3.4: apply the `diff` of R1. `OutputToc.cs`: on a
+  paragraph count mismatch a label equal to its target takes the translated paragraph only when the target is the
+  chunk's first paragraph, otherwise its source label; the link target stays the chunk's first paragraph. Rule
+  `Output.Toc` (`Output.feature`), two new rows.
+  **Verification:** mismatch with the target first in the chunk → translated label, link to the chunk's first
+  paragraph; mismatch with the target later in the chunk → source label, same link; all existing `Output.Toc` rows
+  green; overview regenerated.
+
+  Done: `Place` got `IsTranslation`; no new step phrase. Rule wording of `Output.Toc` unchanged.
+
+- [x] **17. DOCX inherited heading styles (R2).** `DocxReader.cs` (`Styles`): resolve the `w:basedOn` chain for the
+  outline level and the `heading N` name, with a cycle guard; optionally read a direct `w:outlineLvl` in the
+  paragraph's `w:pPr`. Rule `Reading.HeadingChapters`, DOCX rows: style `Chapter` based on `Heading1` (named
+  `heading 1`) → new chapter; a `basedOn` cycle → no hang, no chapter.
+  **Verification:** the new rows pass, existing rows (`Cmsor1`, `outlineLvl`, `Title`) unchanged; overview
+  regenerated. Reuses the steps of task 4 (`a DOCX style {} named {}`, `... with outline level {}`); a step for
+  `basedOn` is new and gets its reason in the done note.
+
+  Done: 865 tests green. New step `a DOCX style {} based on {}` (no step writes `w:basedOn`). The direct paragraph
+  `w:outlineLvl` is read too (one row; `9` means body text); the rule wording needed no change.
+
+- [x] **18. Stricter Markdown front matter (R3).** `FrontMatter.cs`: a leading `---` block counts as front matter only
+  when every non-blank line looks like YAML (`key:` at the line start, an indented line, a `- item` line, a `#`
+  comment); otherwise the file is parsed whole. Rule `Reading.MarkdownParagraphs`, one row: `"---\nintro\n\ntext\n---\nmore"`
+  → `"intro"`, `"text"`, `"more"`. (Optional: park in `plans-issues.md` instead, if the user prefers.)
+  **Verification:** the new row passes; the existing front matter rows (`title:`, the three `author:` forms) stay
+  green; overview regenerated.
+
+  Done: 866 tests green. No new step phrase.
+
+- [x] **19. Restore hint in the layout refusal (R4).** `EnsureSameLayout` message: "…; restore the previous settings
+  or reset the run." (only point 1 of R4; points 2 and 3 are accepted as they are).
+  **Verification:** the scenarios that check the substring "reset the run" stay green; no message change elsewhere;
+  overview regenerated if a rule text changes.
+
+  Done: 866 tests green; only `TranslationSource.EnsureSameLayout` carries the message (the restore message of
+  `RunRestore` is another text and stays). No rule text changed.
+
+- [x] **20. Refuse NUL characters in text (R6).** `StrictText.cs`: a text holding U+0000 is refused with the same
+  "not UTF-8 text" message. Rule `Projects.Storage`, one row: bytes `41 00 42 00` → refused. (Optional: park in
+  `plans-issues.md`.)
+  **Verification:** the new row passes; the existing encoding rows (invalid UTF-8, UTF-32 BOM) unchanged; overview
+  regenerated.
+
+  Done: no new step phrase. The `Projects.Storage` description still says "not UTF-8 text", which covers it (rule
+  wording is the user's, unchanged).

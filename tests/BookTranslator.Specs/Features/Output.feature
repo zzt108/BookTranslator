@@ -361,6 +361,28 @@ Feature: Output
         | "Chapter One" | 1 | "ch001.xhtml#p1-1" |
         | "Notes" | 1 | "ch001.xhtml#p1-1" |
 
+    Scenario: A count mismatch gives the translated label when the target opens the chunk
+      Given an EPUB source with the pages:
+        | file | body |
+        | "c1.xhtml" | "<h1>Chapter 1</h1><p>x</p>" |
+      And the EPUB nav list "<li><a href='c1.xhtml'>Chapter 1</a></li>"
+      And chunk 1 was translated as "1. fejezet"
+      When the output is rebuilt
+      Then the EPUB table of contents is:
+        | label | level | link |
+        | "1. fejezet" | 1 | "ch001.xhtml#p1-1" |
+
+    Scenario: A count mismatch gives the source label when the target is later in the chunk
+      Given an EPUB source with the pages:
+        | file | body |
+        | "c1.xhtml" | "<p>a</p><p id='t'>Chapter 1</p>" |
+      And the EPUB nav list "<li><a href='c1.xhtml#t'>Chapter 1</a></li>"
+      And chunk 1 was translated as "Egy"
+      When the output is rebuilt
+      Then the EPUB table of contents is:
+        | label | level | link |
+        | "Chapter 1" | 1 | "ch001.xhtml#p1-1" |
+
     Scenario: Without a source table of contents every chapter has an entry
       Given an EPUB source with the pages:
         | file | body |

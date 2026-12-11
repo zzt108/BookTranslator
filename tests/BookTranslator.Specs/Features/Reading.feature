@@ -241,6 +241,7 @@ Feature: Reading
         | "<div>\\nz\\n</div>"             | (none)         |
         | "a\\n\\n---\\n\\nb"                | "a", "b"       |
         | "---\\ntitle: T\\n---\\nx"        | "x"            |
+        | "---\\nintro\\n\\ntext\\n---\\nmore" | "intro", "text", "more" |
 
   Rule: Reading.DocxParagraphs
     Every DOCX body paragraph with text is a paragraph; its text runs are joined, tabs and line breaks become spaces. Table cells are read in document order. Deleted tracked changes are left out, inserted ones kept. Word's own table of contents is left out. Headers, footers and comments are not read; footnotes follow `Reading.Footnotes`.
@@ -406,6 +407,33 @@ Feature: Reading
     Scenario: A style with an outline level starts a chapter
       Given a source DOCX with the body "<w:p><w:pPr><w:pStyle w:val='Mine'/></w:pPr><w:r><w:t>A</w:t></w:r></w:p><w:p><w:r><w:t>x</w:t></w:r></w:p><w:p><w:pPr><w:pStyle w:val='Mine'/></w:pPr><w:r><w:t>B</w:t></w:r></w:p><w:p><w:r><w:t>y</w:t></w:r></w:p>"
       And a DOCX style "Mine" with outline level 0
+      When the source book is read
+      Then the chapters are "A\nx", "B\ny"
+
+    Scenario: A style based on a heading style starts a chapter
+      Given a source DOCX with the body "<w:p><w:pPr><w:pStyle w:val='Chapter'/></w:pPr><w:r><w:t>A</w:t></w:r></w:p><w:p><w:r><w:t>x</w:t></w:r></w:p><w:p><w:pPr><w:pStyle w:val='Chapter'/></w:pPr><w:r><w:t>B</w:t></w:r></w:p><w:p><w:r><w:t>y</w:t></w:r></w:p>"
+      And a DOCX style "Heading1" named "heading 1"
+      And a DOCX style "Chapter" based on "Heading1"
+      When the source book is read
+      Then the chapters are "A\nx", "B\ny"
+
+    Scenario: A chain of styles based on a heading style starts a chapter
+      Given a source DOCX with the body "<w:p><w:pPr><w:pStyle w:val='Deep'/></w:pPr><w:r><w:t>A</w:t></w:r></w:p><w:p><w:r><w:t>x</w:t></w:r></w:p><w:p><w:pPr><w:pStyle w:val='Deep'/></w:pPr><w:r><w:t>B</w:t></w:r></w:p><w:p><w:r><w:t>y</w:t></w:r></w:p>"
+      And a DOCX style "Heading1" named "heading 1"
+      And a DOCX style "Chapter" based on "Heading1"
+      And a DOCX style "Deep" based on "Chapter"
+      When the source book is read
+      Then the chapters are "A\nx", "B\ny"
+
+    Scenario: Styles based on each other in a circle are not headings
+      Given a source DOCX with the body "<w:p><w:pPr><w:pStyle w:val='One'/></w:pPr><w:r><w:t>A</w:t></w:r></w:p><w:p><w:r><w:t>x</w:t></w:r></w:p><w:p><w:pPr><w:pStyle w:val='One'/></w:pPr><w:r><w:t>B</w:t></w:r></w:p><w:p><w:r><w:t>y</w:t></w:r></w:p>"
+      And a DOCX style "One" based on "Two"
+      And a DOCX style "Two" based on "One"
+      When the source book is read
+      Then the chapters are "A\nx\nB\ny"
+
+    Scenario: An outline level on the paragraph itself starts a chapter
+      Given a source DOCX with the body "<w:p><w:pPr><w:outlineLvl w:val='0'/></w:pPr><w:r><w:t>A</w:t></w:r></w:p><w:p><w:r><w:t>x</w:t></w:r></w:p><w:p><w:pPr><w:outlineLvl w:val='0'/></w:pPr><w:r><w:t>B</w:t></w:r></w:p><w:p><w:r><w:t>y</w:t></w:r></w:p>"
       When the source book is read
       Then the chapters are "A\nx", "B\ny"
 

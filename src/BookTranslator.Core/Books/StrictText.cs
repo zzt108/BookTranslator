@@ -3,7 +3,7 @@ using System.Text;
 namespace BookTranslator.Core.Books;
 
 /// <summary>
-/// Reads a text source as strict UTF-8, or as UTF-16 when its byte order mark says so. No code page is guessed.
+/// Reads a text source as strict UTF-8, or as UTF-16 when its byte order mark says so. No code page is guessed, and a text holding a NUL is refused.
 /// Line breaks become <c>\n</c>.
 /// </summary>
 public static class StrictText
@@ -38,7 +38,12 @@ public static class StrictText
             if (data.StartsWith((ReadOnlySpan<byte>)[0xEF, 0xBB, 0xBF])) data = data[3..];
         }
 
-        try { return encoding.GetString(data); }
+        try
+        {
+            // UTF-16 without a byte order mark is valid UTF-8 with a NUL after every letter.
+            var text = encoding.GetString(data);
+            return text.Contains('\0') ? throw new InvalidDataException(Refusal) : text;
+        }
         catch (DecoderFallbackException ex) { throw new InvalidDataException(Refusal, ex); }
     }
 }

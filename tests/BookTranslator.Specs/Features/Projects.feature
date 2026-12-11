@@ -173,6 +173,7 @@ Feature: Projects
         | "a.txt" | "E1"                      |
         | "a.md"  | "E1"                      |
         | "a.txt" | "FF FE 00 00 41 00 00 00" |
+        | "a.txt" | "41 00 42 00"             |
 
   Rule: Projects.Delete
     Deleting a project moves its whole folder to the Recycle Bin under its own name, and the project is gone from the list; a project with a file in use, one that does not exist, or one whose folder from an earlier failed delete is in the way, is refused and nothing is moved.

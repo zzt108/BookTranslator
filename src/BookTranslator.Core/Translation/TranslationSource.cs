@@ -80,7 +80,7 @@ public static class TranslationSources
     {
         if (source.LayoutHash is { } hash && RunManifest.Load(paths)?.Fingerprint.SourceLayout is { } was && was != hash)
             throw new InvalidOperationException(
-                "The chunks of the source changed since the run started; reset the run.");
+                "The chunks of the source changed since the run started; restore the previous settings or reset the run.");
     }
 
     /// <summary>Checks an edited translation of a chunk of the full run, stores it and updates its warning.</summary>

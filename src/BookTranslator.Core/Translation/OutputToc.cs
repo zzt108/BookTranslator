@@ -9,7 +9,7 @@ namespace BookTranslator.Core.Translation;
 /// </summary>
 public static class OutputToc
 {
-    private sealed record Place(int Chapter, int Paragraph, string Text);
+    private sealed record Place(int Chapter, int Paragraph, string Text, bool IsTranslation);
 
     /// <summary>An entry whose chunk is not translated yet is left out.</summary>
     public static IReadOnlyList<TocEntry> Resolve(BookSource source, ChunkStore store)
@@ -26,7 +26,7 @@ public static class OutputToc
             int label = ofTarget ? -1 : own++;
             if (!places.TryGetValue((entry.Chapter, entry.Paragraph), out var place)) continue;
             result.Add(new TocEntry(
-                ofTarget ? FromParagraph(entry.Label, original, place.Text)
+                ofTarget ? (place.IsTranslation ? FromParagraph(entry.Label, original, place.Text) : entry.Label)
                          : labels.GetValueOrDefault(label, entry.Label),
                 entry.Level, place.Chapter, place.Paragraph));
         }
@@ -56,9 +56,11 @@ public static class OutputToc
                         if (sameCount) labels[paragraph] = translated[i];
                         continue;
                     }
-                    // With another paragraph count the target is the chunk's first paragraph.
+                    // With another paragraph count the target is the chunk's first paragraph, and its text is
+                    // the translation of the target only when the target is that paragraph.
                     int at = sameCount ? i : 0;
-                    places[(chapter.Key - 1, paragraph)] = new Place(written, offset + at, translated[at]);
+                    places[(chapter.Key - 1, paragraph)] =
+                        new Place(written, offset + at, translated[at], sameCount || i == 0);
                 }
                 offset += translated.Count;
             }

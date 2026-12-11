@@ -211,7 +211,8 @@ A source target is mapped to (chunk, index in chunk) through the per-chunk parag
 output position: the chapter's index among the written chapters, and the paragraph's index in the written chapter
 (the translated paragraph counts of the earlier present chunks of that chapter + the index in the chunk). When that chunk's translation has the source's paragraph count, the
 target is the same index in it; otherwise the chunk's first paragraph. A label equal to its target takes the
-translated target paragraph; a differing label takes its line of the translated label chapter when that chunk's
+translated target paragraph, on a count mismatch only when the target is the chunk's first paragraph (otherwise its
+source label); a differing label takes its line of the translated label chapter when that chunk's
 paragraph count matches, otherwise its source label. An entry whose chunk is not translated yet is left out. No source
 TOC: today's one entry per chapter. A label taken from a translated paragraph drops its `[^n]` marks; a cut label
 (`…`) is cut the same way as the source label.
