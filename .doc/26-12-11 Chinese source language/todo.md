@@ -44,3 +44,38 @@ touches a rule or a scenario also regenerates `.doc/rules-overview.md`.
   Source tab, run a trial, then a full run. This is the only check of the wiring in `BookSource`,
   `StringTableSource` and `ProjectService`.
   - Verification: the counts are close to the number of Chinese characters; no chunk is cut off.
+
+## Review follow-ups (`review.md`, 2026-12-11)
+
+F1 split into three wiring scenarios, one per place that picks the rules (string table `project.From`, book
+`project.From`, supporting source `job.From`). Each is checked once against a mutation: pass `TextRules.Spaced` (or
+`project.From` for task 11) at the wired line, see the scenario go red, revert. `ProjectService.AnalyzeAsync` stays
+untested: it lives in `BookTranslator.App`, which the Specs project does not reference; task 8 covers it on the Source
+tab. F2 is task 8. F3 waits for evidence from a real source, F6 and F7 need no action (PR #22 targets
+`feature/supporting-sources`). Task 8 is best run after tasks 9–13.
+
+- [ ] **9. Wiring: string-table project (F1).** New scenario under `StringTable.BatchLimit` in `StringTable.feature`,
+  from existing steps only: a string table project with the texts `"上善若水。", "水善利万物。", "道可道。"`, translated from
+  `"Chinese"`, a chunk holds at most 10 words (after the project step, which sets 300), the book is translated → the
+  model was asked 2 times. With `Spaced` every text is one word, so one batch and 1 call.
+  - Verification: the scenario passes; with `TextRules.Spaced` in `StringTableSource.Load` it fails (asked 1 time).
+- [ ] **10. Wiring: book project (F1).** New scenario under `Chunking.LongParagraph` in `Chunking.feature`: a book
+  whose one paragraph is `"上善若水。水善利万物。道可道。"`, translated from `"Chinese"`, a chunk holds at most 5 words, the
+  book is translated → three chunk requests (4, 5 and 3 words) instead of one. New step in `RunSteps.cs`
+  `a book with the paragraph {}`; reason: the existing book steps (`a book of {int} chunks`, `a book with chunks of {}
+  words`) only write English text. Count the requests with `the model was asked {int} time(s)`, including a title
+  request if the default project makes one (as the existing book-run scenarios in `Translation.feature` do).
+  - Verification: the scenario passes; with `TextRules.Spaced` in `BookSource.Load` it fails (one chunk).
+- [ ] **11. Wiring: Chinese supporting source (F1).** New scenario under `StringTable.Repair`, modelled on "A suspect
+  line that still fails goes to the supporting sources": a German project, a supporting source in `"Chinese"` whose
+  line is `"这是一个很长的句子。"`, the model cannot translate the German line and answers the Chinese line unchanged. With
+  `job.From` the answer is suspect ("unchanged") and is not accepted; with the project's German rules it is one word
+  and would be accepted. The exact `Then` lines (stored batch, warning) are read off the run.
+  - Verification: the scenario passes; with `TextRules.For(project.From)` in `AskAloneAsync` / `AskBatchAsync` it
+    fails.
+- [ ] **12. Tidy-up (F4).** `StringTableSource.AskAloneAsync`: look up `TextRules.For(job.From)` once, above
+  `Retry.ExecuteAsync`, as `AskBatchAsync` does.
+  - Verification: build and tests green, no scenario changed.
+- [ ] **13. Docs (F5).** `docs/user-guide.md`: "in characters" becomes the README's wording: each Chinese character
+  counts as one word, a Latin word or a number as one, punctuation as none.
+  - Verification: the paragraph read through; it agrees with `README.md`.
