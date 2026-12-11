@@ -1,9 +1,8 @@
-using System.IO.Compression;
 using System.Net;
 using System.Text.RegularExpressions;
-using System.Xml.Linq;
 using UglyToad.PdfPig;
 using UglyToad.PdfPig.DocumentLayoutAnalysis.TextExtractor;
+using UglyToad.PdfPig.Outline;
 
 namespace BookTranslator.Core.Books;
 
@@ -12,76 +11,21 @@ public static class BookReader
     public static Book Read(string path, int pdfPagesPerChapter) =>
         Path.GetExtension(path).ToLowerInvariant() switch
         {
-            ".epub" => ReadEpub(path),
+            ".epub" => EpubReader.Read(path),
             ".pdf" => ReadPdf(path, pdfPagesPerChapter),
-            var ext => throw new NotSupportedException($"Unsupported format: {ext} (only .epub and .pdf)")
+            ".txt" => PlainTextReader.Read(path),
+            ".md" => MarkdownReader.Read(path),
+            ".docx" => DocxReader.Read(path),
+            var ext => throw new NotSupportedException(
+                $"Unsupported format: {ext} (only .epub, .pdf, .docx, .md and .txt)")
         };
 
-    // ---------------------------------------------------------------- EPUB
-    // An EPUB is a zip: META-INF/container.xml -> .opf file -> spine (reading order) -> XHTML files.
+    // ---------------------------------------------------------------- XHTML
 
-    static Book ReadEpub(string path)
-    {
-        using var zip = ZipFile.OpenRead(path);
-
-        var container = LoadXml(zip, "META-INF/container.xml");
-        string opfPath = container.Descendants().First(e => e.Name.LocalName == "rootfile")
-                                  .Attribute("full-path")!.Value;
-        var opf = LoadXml(zip, opfPath);
-        string baseDir = opfPath.Contains('/') ? opfPath[..(opfPath.LastIndexOf('/') + 1)] : "";
-
-        string? declared = opf.Descendants().FirstOrDefault(e => e.Name.LocalName == "title")?.Value;
-        string title = SourceTitle.Resolve(declared, path);
-
-        var authors = opf.Descendants()
-            .Where(e => e.Name.LocalName == "creator")
-            .Select(e => e.Value.Trim())
-            .Where(a => a.Length > 0)
-            .ToList();
-
-        var manifest = opf.Descendants()
-            .Where(e => e.Name.LocalName == "item" && e.Attribute("id") != null && e.Attribute("href") != null)
-            .GroupBy(e => e.Attribute("id")!.Value)
-            .ToDictionary(g => g.Key, g => g.First().Attribute("href")!.Value);
-
-        var chapters = new List<Chapter>();
-        foreach (var itemref in opf.Descendants().Where(e => e.Name.LocalName == "itemref"))
-        {
-            string? idref = itemref.Attribute("idref")?.Value;
-            if (idref == null || !manifest.TryGetValue(idref, out var href)) continue;
-
-            string entryPath = NormalizeZipPath(baseDir + Uri.UnescapeDataString(href.Split('#')[0]));
-            var entry = zip.GetEntry(entryPath)
-                        ?? zip.Entries.FirstOrDefault(e => e.FullName.Equals(entryPath, StringComparison.OrdinalIgnoreCase));
-            if (entry == null) continue;
-
-            using var reader = new StreamReader(entry.Open());
-            var paragraphs = HtmlToParagraphs(reader.ReadToEnd());
-            if (paragraphs.Count > 0) chapters.Add(new Chapter(paragraphs));
-        }
-        return new Book(title, chapters, authors);
-    }
-
-    static XDocument LoadXml(ZipArchive zip, string entryPath)
-    {
-        var entry = zip.GetEntry(entryPath) ?? throw new InvalidDataException($"Invalid EPUB, missing: {entryPath}");
-        using var s = entry.Open();
-        return XDocument.Load(s);
-    }
-
-    static string NormalizeZipPath(string p)
-    {
-        var stack = new List<string>();
-        foreach (var part in p.Replace('\\', '/').Split('/'))
-        {
-            if (part is "" or ".") continue;
-            if (part == "..") { if (stack.Count > 0) stack.RemoveAt(stack.Count - 1); }
-            else stack.Add(part);
-        }
-        return string.Join('/', stack);
-    }
-
-    /// <summary>Crude but robust: block-level closing tags become paragraph breaks, everything else is stripped.</summary>
+    /// <summary>
+    /// Crude but robust: block-level closing tags become paragraph breaks, everything else is stripped. An EPUB page
+    /// is read by <see cref="XhtmlBlocks"/>; this is its fallback for a page that is not XML.
+    /// </summary>
     public static List<string> HtmlToParagraphs(string html)
     {
         const RegexOptions o = RegexOptions.IgnoreCase | RegexOptions.Singleline | RegexOptions.CultureInvariant;
@@ -107,20 +51,52 @@ public static class BookReader
 
         var chapters = new List<Chapter>();
         var current = new List<string>();
+        var pageStarts = new List<int>();   // per page: the index of its first paragraph in the whole book
+        int read = 0;
         int pageNo = 0;
         foreach (var page in doc.GetPages())
         {
             pageNo++;
+            pageStarts.Add(read + current.Count);
             current.AddRange(PdfTextToParagraphs(ContentOrderTextExtractor.GetText(page)));
             if (pageNo % pagesPerChapter == 0 && current.Count > 0)
             {
                 chapters.Add(new Chapter(current));
+                read += current.Count;
                 current = new List<string>();
             }
         }
         if (current.Count > 0) chapters.Add(new Chapter(current));
         string[] authors = string.IsNullOrWhiteSpace(doc.Information.Author) ? [] : [doc.Information.Author.Trim()];
-        return new Book(title, chapters, authors);
+        var toc = new List<TocEntry>();
+        if (doc.TryGetBookmarks(out var bookmarks)) AddBookmarks(bookmarks.Roots, level: 1, pageStarts, chapters, toc);
+        return new Book(title, chapters, authors, toc);
+    }
+
+    /// <summary>
+    /// A bookmark targets the first paragraph of its page, or the next one there is. A bookmark without such a
+    /// target is dropped; its children move up one level.
+    /// </summary>
+    static void AddBookmarks(IReadOnlyList<BookmarkNode> nodes, int level, List<int> pageStarts, List<Chapter> chapters,
+                             List<TocEntry> toc)
+    {
+        foreach (var node in nodes)
+        {
+            var label = Regex.Replace(node.Title ?? "", @"\s+", " ").Trim();
+            var target = node is DocumentBookmarkNode { PageNumber: var number } && number >= 1 && number <= pageStarts.Count
+                ? PositionOf(pageStarts[number - 1], chapters)
+                : null;
+            bool kept = target is not null && label.Length > 0;
+            if (kept) toc.Add(new TocEntry(label, level, target!.Value.Chapter, target.Value.Paragraph));
+            AddBookmarks(node.Children, kept ? level + 1 : level, pageStarts, chapters, toc);
+        }
+    }
+
+    static (int Chapter, int Paragraph)? PositionOf(int paragraph, List<Chapter> chapters)
+    {
+        for (int c = 0; c < chapters.Count; paragraph -= chapters[c++].Paragraphs.Count)
+            if (paragraph < chapters[c].Paragraphs.Count) return (c, paragraph);
+        return null;
     }
 
     public static List<string> PdfTextToParagraphs(string pageText)

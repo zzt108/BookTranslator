@@ -40,6 +40,31 @@ Feature: Translation
         | 2     | "Paragraph count 2/3" |
         | 4     | "Paragraph count 4/3" |
 
+  Rule: Translation.FootnoteMarks
+    A translated chunk should hold the same footnote marks as its source, each as many times; the order may change. A missing, extra or doubled mark gives a warning.
+
+    Scenario Outline: Footnote marks are compared
+      When the footnote marks of <source> are compared with <translation>
+      Then the chunk warning is <warning>
+
+      Examples:
+        | source                  | translation          | warning                          |
+        | "a[^1] b[^2]"           | "x[^1] y[^2]"        | (null)                           |
+        | "a[^1] b[^2]"           | "y[^2] x[^1]"        | (null)                           |
+        | "a[^1] b[^2]"           | "x[^1] y"            | "Footnote marks: missing [^2]"   |
+        | "a[^1]"                 | "x[^1] y[^1]"        | "Footnote marks: [^1] twice"     |
+        | "a"                     | "x[^3]"              | "Footnote marks: extra [^3]"     |
+        | "a[^1]\\n\\n[^1] Note." | "x[^1]\\n\\nNote."   | "Footnote marks: missing [^1]"   |
+        | "a[^1]"                 | "x[^1] y[^1] z[^1]"  | "Footnote marks: [^1] 3 times"   |
+        | "a[^1]"                 | "x[^3]"              | "Footnote marks: missing [^1], extra [^3]" |
+
+    Scenario: Both warnings are shown and the chunk is not requested again
+      Given a book with the paragraph "a[^1]"
+      And the first model response is "x\n\ny"
+      When the book is translated
+      Then the run warns "Paragraph count 2/1; Footnote marks: missing [^1]" for chunk 1
+      And the model was asked 1 time
+
   Rule: Translation.PromptStrategy
     For any target language a chat model gets a system and a user message; the system message carries the glossary and, for a Hungarian target only, also the Hungarian dialogue rules.
 

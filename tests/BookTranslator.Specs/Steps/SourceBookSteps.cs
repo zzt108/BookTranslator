@@ -53,6 +53,24 @@ public sealed class SourceBookSteps(RunContext context)
         File.WriteAllBytes(context.Paths.Source(context.Project.SourceFile), builder.Build());
     }
 
+    [Given("a source TXT holding {}")]
+    public void GivenSourceTxt(LinesArg text) => File.WriteAllText(SourcePath(".txt"), text.Value);
+
+    [Given("a source Markdown holding {}")]
+    public void GivenSourceMarkdown(LinesArg text) => File.WriteAllText(SourcePath(".md"), text.Value);
+
+    /// <summary>Where the source of the project goes; the default file name takes the wanted extension.</summary>
+    private string SourcePath(string extension)
+    {
+        var file = context.Project.SourceFile;
+        if (file == RunContext.DefaultSourceFile)
+            context.Project = context.Project with { SourceFile = "book" + extension };
+        else if (!file.EndsWith(extension, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException($"This source cannot be written to \"{file}\": name it *{extension}.");
+        Directory.CreateDirectory(context.Paths.SourceFolder);
+        return context.Paths.Source(context.Project.SourceFile);
+    }
+
     private static void Add(ZipArchive zip, string name, string content)
     {
         using var writer = new StreamWriter(zip.CreateEntry(name).Open());

@@ -12,7 +12,7 @@
         <input type="search" aria-label="Filter by name" placeholder="Filter by name" @bind="_filter" @bind:event="oninput" />
         <label class="button primary" title="Copies the book into a new project folder; the original file is not changed">
             Add books
-            <InputFile class="visually-hidden" OnChange="UploadAsync" multiple accept=".epub,.pdf,.xml" disabled="@_uploading" />
+            <InputFile class="visually-hidden" OnChange="UploadAsync" multiple accept=".epub,.pdf,.docx,.md,.txt,.xml" disabled="@_uploading" />
         </label>
     </div>
     @if (_uploading)
@@ -94,7 +94,7 @@
 @* A sibling of the wrapper above: its ondrop:preventDefault would cancel the drop onto this input. Always mounted
    (shown by a class) because an InputFile that leaves the DOM breaks a read in progress. *@
 <div class="drop-overlay @(_dragOver && !_uploading ? "active" : "")" @ondragleave="() => _dragOver = false">
-    <InputFile OnChange="UploadAsync" multiple accept=".epub,.pdf,.xml" aria-label="Drop books here" />
+    <InputFile OnChange="UploadAsync" multiple accept=".epub,.pdf,.docx,.md,.txt,.xml" aria-label="Drop books here" />
     <div class="panel">Drop to add books</div>
 </div>
 

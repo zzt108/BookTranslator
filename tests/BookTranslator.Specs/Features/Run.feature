@@ -1,7 +1,7 @@
 Feature: Run
 
   Rule: Run.SettingsDrift
-    A run is not resumed with settings that would change the translation without telling the user; resetting a run moves its chunks to the archive.
+    A run is not resumed with settings that would change the translation without telling the user; resetting a run moves its chunks to the archive. A book's chunk layout is part of the run's settings; a run file written before books had one counts as unchanged.
 
     Scenario: A changed glossary is reported
       Given a run was started with these settings
@@ -61,6 +61,26 @@ Feature: Run
       When the settings are compared
       Then the changed settings are (none)
 
+    Scenario: A book run with another source layout is reported and its chunks are left alone
+      Given a book of 2 chunks
+      And the run was started with another source layout
+      When the settings are compared
+      Then the changed settings are "SourceLayout"
+      And rebuilding the output is refused with "reset the run"
+      And saving an edit of chunk 1 is refused with "reset the run"
+
+    Scenario: A book run from before the source layout restores without a message
+      Given a book of 2 chunks
+      And a run was started with these settings
+      And the run file was written before the source layout was recorded
+      When the previous settings are restored
+      Then everything could be restored
+
+    Scenario: A missing book file is no drift
+      Given the run was started with another source layout
+      When the settings are compared
+      Then the changed settings are (none)
+
     Scenario: A changed batch plan of a string table is refused until reset
       Given a string table project with the texts "Alpha"
       And a run was started with these settings
@@ -79,7 +99,7 @@ Feature: Run
       And a run was started with these settings
       And a string table project with the texts "Beta"
       When the previous settings are restored
-      Then the restore reports "The batches of the string table changed (new app version); reset the run."
+      Then the restore reports "The chunks of the source changed (new app version); reset the run."
 
     Scenario: Restoring the chunk size brings back the batches
       Given a string table project with the texts "Alpha", "Beta"

@@ -4,6 +4,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json.Nodes;
 using BookTranslator.Core;
+using BookTranslator.Core.Books;
 using BookTranslator.Core.Projects;
 using Microsoft.Extensions.Time.Testing;
 using Reqnroll;
@@ -47,6 +48,25 @@ public sealed class ProjectSteps(TempFolder temp)
                 CancellationToken.None);
         }
         catch (NotSupportedException ex) { _refusal = ex; }
+    }
+
+    [When("the file {} is uploaded with the bytes {}")]
+    public async Task WhenUploadedBytes(TextArg fileName, TextArg hex)
+    {
+        try
+        {
+            await Store.CreateAsync(fileName.Value!,
+                new MemoryStream(Convert.FromHexString(hex.Value!.Replace(" ", ""))), CancellationToken.None);
+        }
+        catch (NotSupportedException ex) { _refusal = ex; }
+    }
+
+    [Then("the book of the project {} reads {}")]
+    public void ThenBookReads(TextArg slug, ListArg paragraphs)
+    {
+        var project = Store.Load(slug.Value!)!;
+        BookReader.Read(Store.PathsFor(slug.Value!).Source(project.SourceFile), project.PdfPagesPerChapter)
+            .Chapters.SelectMany(c => c.Paragraphs).Should().Equal(paragraphs.Items);
     }
 
     [When("the book {} without text is uploaded")]
@@ -126,6 +146,10 @@ public sealed class ProjectSteps(TempFolder temp)
         {
             ".epub" => Epub(text),
             ".pdf" => Pdf(text),
+            ".docx" => Docx(text),
+            // A text file without text still has bytes: an empty one is refused for being empty.
+            ".md" => Encoding.UTF8.GetBytes(text.Length > 0 ? text : "![cover](cover.png)"),
+            ".txt" => Encoding.UTF8.GetBytes(text.Length > 0 ? text : "   "),
             _ => Encoding.UTF8.GetBytes(text),
         };
 
@@ -142,6 +166,16 @@ public sealed class ProjectSteps(TempFolder temp)
                 "<spine><itemref idref=\"c\"/></spine></package>");
             Add(zip, "c.xhtml", $"<html><body><p>{text}</p></body></html>");
         }
+        return stream.ToArray();
+    }
+
+    private static byte[] Docx(string text)
+    {
+        var stream = new MemoryStream();
+        using (var zip = new ZipArchive(stream, ZipArchiveMode.Create, leaveOpen: true))
+            Add(zip, "word/document.xml",
+                "<w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\">"
+                + $"<w:body><w:p><w:r><w:t>{text}</w:t></w:r></w:p></w:body></w:document>");
         return stream.ToArray();
     }
 

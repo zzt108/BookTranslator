@@ -14,6 +14,16 @@ Feature: Reading
         | "<p>Tom &amp; Jerry</p>"     | "Tom & Jerry" |
         | "<style>p{}</style><p>a</p>" | "a"           |
         | "<p> </p>"                   | (none)        |
+        | "<p>a&nbsp;b</p>"            | "a b"         |
+        | "<p><b>a</b> <i>b</i></p>"   | "a b"         |
+        | "<div>a<p>b</p>c</div>"      | "ab", "c"     |
+        | "<p/><p>a</p>"               | "a"           |
+        | "<p>x<sup><a href='#n'>1</a></sup></p>" | "x1" |
+        | "<table><tr><td>a</td><td>b</td></tr></table>" | "ab" |
+
+    Scenario: A page that is not well-formed XML is split all the same
+      When the non-XML page "<p>a<br></p><p>b</p>" is split into paragraphs
+      Then the paragraphs are "a", "b"
 
   Rule: Reading.SpineOrder
     Chapters follow the reading order of the EPUB spine; a spine entry without a manifest item is skipped; a href may be URL-encoded and carry a fragment.
@@ -80,7 +90,7 @@ Feature: Reading
       Then the paragraphs are "This line is long and fills the whole page width. The next sentence also fills the page width fully"
 
   Rule: Reading.SourceTitle
-    The book's title is the title in the source metadata (EPUB `dc:title`, PDF document title). An empty or placeholder title (Untitled with or without a number, Unknown, No title, Title, Document) gives the source file name instead, and a catalogue string joined by ` -- ` keeps only its first part; a placeholder left after the cut also gives the file name.
+    The book's title is the title in the source metadata (EPUB `dc:title`, PDF document title, DOCX `dc:title`, Markdown front matter `title`). A plain text source, and a Markdown source without a front matter title, has the file name as its title. An empty or placeholder title (Untitled with or without a number, Unknown, No title, Title, Document) gives the source file name instead, and a catalogue string joined by ` -- ` keeps only its first part; a placeholder left after the cut also gives the file name.
 
     Scenario Outline: The title of an EPUB source
       Given the source file is named <file>
@@ -121,3 +131,462 @@ Feature: Reading
         | "Untitled -- Stanislaw Grof" | "Grof.pdf"                                          | "Grof"                |
         | "Untitled -- Stanislaw Grof" | "The Holotropic Mind -- Stanislaw Grof.pdf"         | "The Holotropic Mind" |
         | (null)                       | " -- .pdf"                                          | " -- "                |
+
+    Scenario Outline: The title of a DOCX source
+      Given a source DOCX titled <metadata> by the author (null)
+      When the source book is read
+      Then the book title is <title>
+
+      Examples:
+        | metadata     | title        |
+        | "The Hobbit" | "The Hobbit" |
+        | "Untitled"   | "book"       |
+
+    Scenario: A DOCX without core properties has the file name as its title
+      Given a source DOCX with the body "<w:p><w:r><w:t>x</w:t></w:r></w:p>"
+      When the source book is read
+      Then the book title is "book"
+
+    Scenario: The title of a plain text source is its file name
+      Given the source file is named "Hiob.txt"
+      And a source TXT holding "Some text."
+      When the source book is read
+      Then the book title is "Hiob"
+
+    Scenario Outline: The title of a Markdown source
+      Given a source Markdown holding <text>
+      When the source book is read
+      Then the book title is <title>
+
+      Examples:
+        | text                          | title  |
+        | "---\\ntitle: Dune\\n---\\nx"   | "Dune" |
+        | "---\\ntitle: 'Dune'\\n---\\nx" | "Dune" |
+        | "# Chapter 1\\nx"              | "book" |
+
+  Rule: Reading.PlainTextParagraphs
+    Plain text is split into paragraphs at blank lines; the lines of one paragraph are joined by a space and trimmed. A line holding only whitespace is blank. A text with no blank line at all has one paragraph per line. The whole file is one chapter.
+
+    Scenario Outline: Plain text is split into paragraphs
+      Given a source TXT holding <text>
+      When the source book is read
+      Then the paragraphs are <paragraphs>
+
+      Examples:
+        | text              | paragraphs    |
+        | "a\\nb\\n\\nc"        | "a b", "c"    |
+        | "a\\nb\\nc"          | "a", "b", "c" |
+        | "a\r\\n\r\\nb"      | "a", "b"      |
+        | "a\\n   \\nb"       | "a", "b"      |
+        | "  a  \\n\\n\\n\\n b " | "a", "b"      |
+        | "a\\nb\\n"          | "a", "b"      |
+        | "a\rb\r\rc"         | "a b", "c"    |
+        | "   "             | (none)        |
+
+    Scenario: The whole file is one chapter
+      Given a source TXT holding "a\n\nb"
+      When the source book is read
+      Then the chapters are "a\nb"
+
+  Rule: Reading.SourceAuthors
+    The source's authors: EPUB `dc:creator` entries, the PDF author, DOCX `dc:creator`, the Markdown front matter `author` (one name or a list). A plain text source names none.
+
+    Scenario Outline: The author of a DOCX source
+      Given a source DOCX titled "T" by the author <creator>
+      When the source book is read
+      Then the book authors are <authors>
+
+      Examples:
+        | creator   | authors   |
+        | "Tolkien" | "Tolkien" |
+        | (null)    | (none)    |
+
+    Scenario: A plain text source names no author
+      Given a source TXT holding "Some text."
+      When the source book is read
+      Then the book authors are (none)
+
+    Scenario Outline: The authors in a Markdown front matter
+      Given a source Markdown holding <text>
+      When the source book is read
+      Then the book authors are <authors>
+
+      Examples:
+        | text                                       | authors     |
+        | "---\\nauthor: C. G. Jung\\n---\\nx"          | "C. G. Jung" |
+        | "---\\nauthor:\\n  - A\\n  - B\\n---\\nx"        | "A", "B"    |
+        | "---\\nauthor: "A, B"\\n---\\nx"             | "A, B"      |
+        | "---\\ntitle: T\\n---\\nx"                     | (none)      |
+
+  Rule: Reading.MarkdownParagraphs
+    Markdown becomes plain paragraphs: emphasis, link, list and quote marks are dropped and their text kept; images, code blocks, thematic breaks, HTML tags and the front matter (a leading `---` block of YAML-like lines) are left out; a line break inside a paragraph becomes a space.
+
+    Scenario Outline: Markdown is split into paragraphs
+      Given a source Markdown holding <text>
+      When the source book is read
+      Then the paragraphs are <paragraphs>
+
+      Examples:
+        | text                          | paragraphs     |
+        | "**bold** and _it_"           | "bold and it"  |
+        | "see [docs](http://x)"        | "see docs"     |
+        | "![cover](c.png)"             | (none)         |
+        | "- one\\n- two"                | "one", "two"   |
+        | "> quoted"                    | "quoted"       |
+        | "a\\nb"                        | "a b"          |
+        | "x <i>y</i>"                  | "x y"          |
+        | "snake_case_name"             | "snake_case_name" |
+        | "\*not bold\*"                | "*not bold*"   |
+        | "use `x` &amp; y"             | "use x & y"    |
+        | "```\\ncode\\n```"               | (none)         |
+        | "<div>\\nz\\n</div>"             | (none)         |
+        | "a\\n\\n---\\n\\nb"                | "a", "b"       |
+        | "---\\ntitle: T\\n---\\nx"        | "x"            |
+        | "---\\nintro\\n\\ntext\\n---\\nmore" | "intro", "text", "more" |
+
+  Rule: Reading.DocxParagraphs
+    Every DOCX body paragraph with text is a paragraph; its text runs are joined, tabs and line breaks become spaces. Table cells are read in document order. Deleted tracked changes are left out, inserted ones kept. Word's own table of contents is left out. Headers, footers and comments are not read; footnotes follow `Reading.Footnotes`.
+
+    Scenario Outline: A DOCX body is split into paragraphs
+      Given a source DOCX with the body <body>
+      When the source book is read
+      Then the paragraphs are <paragraphs>
+
+      Examples:
+        | body | paragraphs |
+        | "<w:p><w:r><w:t>Hel</w:t></w:r><w:r><w:t>lo</w:t></w:r></w:p>" | "Hello" |
+        | "<w:p><w:r><w:t>a</w:t><w:br/><w:t>b</w:t></w:r></w:p>" | "a b" |
+        | "<w:p><w:r><w:t>a</w:t><w:tab/><w:t>b</w:t></w:r></w:p>" | "a b" |
+        | "<w:p/>" | (none) |
+        | "<w:p><w:del><w:r><w:delText>old</w:delText></w:r></w:del><w:ins><w:r><w:t>new</w:t></w:r></w:ins></w:p>" | "new" |
+        | "<w:tbl><w:tr><w:tc><w:p><w:r><w:t>x</w:t></w:r></w:p></w:tc><w:tc><w:p><w:r><w:t>y</w:t></w:r></w:p></w:tc></w:tr></w:tbl>" | "x", "y" |
+        | "<w:p><w:hyperlink><w:r><w:t>link</w:t></w:r></w:hyperlink><w:r><w:instrText>PAGE</w:instrText></w:r><w:fldSimple><w:r><w:t>7</w:t></w:r></w:fldSimple></w:p>" | "link7" |
+        | "<w:sdt><w:sdtPr><w:docPartObj><w:docPartGallery w:val='Table of Contents'/></w:docPartObj></w:sdtPr><w:sdtContent><w:p><w:r><w:t>Contents</w:t></w:r></w:p></w:sdtContent></w:sdt><w:p><w:r><w:t>x</w:t></w:r></w:p>" | "x" |
+        | "<w:sdt><w:sdtContent><w:p><w:r><w:t>kept</w:t></w:r></w:p></w:sdtContent></w:sdt>" | "kept" |
+        | "<w:p><w:r><w:t>o</w:t></w:r><w:r><mc:AlternateContent><mc:Choice><w:txbxContent><w:p><w:r><w:t>box</w:t></w:r></w:p></w:txbxContent></mc:Choice><mc:Fallback><w:txbxContent><w:p><w:r><w:t>box</w:t></w:r></w:p></w:txbxContent></mc:Fallback></mc:AlternateContent></w:r></w:p>" | "o", "box" |
+
+    Scenario: A paragraph of Word's table of contents is left out
+      Given a source DOCX with the body "<w:p><w:pPr><w:pStyle w:val='TJ1'/></w:pPr><w:r><w:t>Chapter 1</w:t></w:r></w:p><w:p><w:r><w:t>x</w:t></w:r></w:p>"
+      And a DOCX style "TJ1" named "toc 1"
+      When the source book is read
+      Then the paragraphs are "x"
+
+  Rule: Reading.Footnotes
+    A footnote or endnote reference in an EPUB, DOCX or Markdown source becomes the mark `[^n]` in its paragraph, numbered from 1 through the book in reading order. The note's text becomes one paragraph `[^n] text` at the end of the chapter that refers to it; a note of several paragraphs is joined by spaces, and its back link is dropped. A chapter left empty by moving its notes away is dropped.
+
+    Scenario: A DOCX footnote becomes a mark and a note
+      Given a source DOCX with the body "<w:p><w:r><w:t xml:space='preserve'>Jung </w:t></w:r><w:r><w:footnoteReference w:id='2'/></w:r><w:r><w:t xml:space='preserve'> wrote.</w:t></w:r></w:p>"
+      And the DOCX footnotes "<w:footnote w:id='2'><w:p><w:r><w:t xml:space='preserve'>Letter.</w:t></w:r></w:p></w:footnote>"
+      When the source book is read
+      Then the paragraphs are "Jung[^1] wrote.", "[^1] Letter."
+
+    Scenario: A DOCX endnote becomes a mark and a note
+      Given a source DOCX with the body "<w:p><w:r><w:t xml:space='preserve'>x</w:t></w:r><w:r><w:endnoteReference w:id='1'/></w:r></w:p>"
+      And the DOCX endnotes "<w:endnote w:id='1'><w:p><w:r><w:t xml:space='preserve'>End.</w:t></w:r></w:p></w:endnote>"
+      When the source book is read
+      Then the paragraphs are "x[^1]", "[^1] End."
+
+    Scenario: The separator notes of Word are left out
+      Given a source DOCX with the body "<w:p><w:r><w:t xml:space='preserve'>x</w:t></w:r></w:p>"
+      And the DOCX footnotes "<w:footnote w:type='separator' w:id='-1'><w:p><w:r><w:t xml:space='preserve'>line</w:t></w:r></w:p></w:footnote><w:footnote w:type='continuationSeparator' w:id='0'><w:p><w:r><w:t xml:space='preserve'>line</w:t></w:r></w:p></w:footnote>"
+      When the source book is read
+      Then the paragraphs are "x"
+
+    Scenario: A DOCX note no one refers to is dropped
+      Given a source DOCX with the body "<w:p><w:r><w:t xml:space='preserve'>x</w:t></w:r></w:p>"
+      And the DOCX footnotes "<w:footnote w:id='5'><w:p><w:r><w:t xml:space='preserve'>Lost.</w:t></w:r></w:p></w:footnote>"
+      When the source book is read
+      Then the paragraphs are "x"
+
+    Scenario: A note of several paragraphs is joined
+      Given a source DOCX with the body "<w:p><w:r><w:t xml:space='preserve'>x</w:t></w:r><w:r><w:footnoteReference w:id='1'/></w:r></w:p>"
+      And the DOCX footnotes "<w:footnote w:id='1'><w:p><w:r><w:t xml:space='preserve'>A</w:t></w:r></w:p><w:p><w:r><w:t xml:space='preserve'>B</w:t></w:r></w:p></w:footnote>"
+      When the source book is read
+      Then the paragraphs are "x[^1]", "[^1] A B"
+
+    Scenario: A note referred to twice gets two numbers
+      Given a source DOCX with the body "<w:p><w:r><w:t xml:space='preserve'>x</w:t></w:r><w:r><w:footnoteReference w:id='1'/></w:r><w:r><w:t xml:space='preserve'> y</w:t></w:r><w:r><w:footnoteReference w:id='1'/></w:r></w:p>"
+      And the DOCX footnotes "<w:footnote w:id='1'><w:p><w:r><w:t xml:space='preserve'>N</w:t></w:r></w:p></w:footnote>"
+      When the source book is read
+      Then the paragraphs are "x[^1] y[^2]", "[^1] N", "[^2] N"
+
+    Scenario: The numbers run through the book and each note ends its chapter
+      Given a source DOCX with the body "<w:p><w:pPr><w:pStyle w:val='H'/></w:pPr><w:r><w:t xml:space='preserve'>A</w:t></w:r><w:r><w:footnoteReference w:id='1'/></w:r></w:p><w:p><w:r><w:t xml:space='preserve'>x</w:t></w:r></w:p><w:p><w:pPr><w:pStyle w:val='H'/></w:pPr><w:r><w:t xml:space='preserve'>B</w:t></w:r></w:p><w:p><w:r><w:t xml:space='preserve'>y</w:t></w:r><w:r><w:footnoteReference w:id='2'/></w:r></w:p>"
+      And the DOCX footnotes "<w:footnote w:id='1'><w:p><w:r><w:t xml:space='preserve'>one</w:t></w:r></w:p></w:footnote><w:footnote w:id='2'><w:p><w:r><w:t xml:space='preserve'>two</w:t></w:r></w:p></w:footnote>"
+      And a DOCX style "H" named "heading 1"
+      When the source book is read
+      Then the chapters are "A[^1]\nx\n[^1] one", "B\ny[^2]\n[^2] two"
+      And the table of contents is:
+        | label | level | chapter | paragraph |
+        | "A"   | 1     | 1       | 1         |
+        | "B"   | 1     | 2       | 1         |
+
+    Scenario: A Markdown footnote becomes a mark and a note
+      Given a source Markdown holding "x[^a]\n\n[^a]: Note."
+      When the source book is read
+      Then the paragraphs are "x[^1]", "[^1] Note."
+
+    Scenario: An EPUB noteref and footnote become a mark and a note
+      Given an EPUB source with the pages:
+        | file | body |
+        | "c1.xhtml" | "<p>Jung<a epub:type='noteref' href='#n1'>1</a> wrote.</p><aside epub:type='footnote' id='n1'><p>Letter.</p></aside>" |
+      When the source book is read
+      Then the paragraphs are "Jung[^1] wrote.", "[^1] Letter."
+
+    Scenario: A note in a notes file moves to the referring chapter
+      Given an EPUB source with the pages:
+        | file | body |
+        | "c1.xhtml" | "<p>Jung<sup><a href='notes.xhtml#n1'>1</a></sup> wrote.</p>" |
+        | "notes.xhtml" | "<p id='n1'><a href='c1.xhtml'>1</a>. Letter.</p>" |
+      When the source book is read
+      Then the chapters are "Jung[^1] wrote.\n[^1] Letter."
+
+    Scenario: The heading of a notes file stays as a chapter
+      Given an EPUB source with the pages:
+        | file | body |
+        | "c1.xhtml" | "<p>Jung<sup><a href='notes.xhtml#n1'>1</a></sup> wrote.</p>" |
+        | "notes.xhtml" | "<h1>Notes</h1><p id='n1'><a href='c1.xhtml'>1</a>. Letter.</p>" |
+      When the source book is read
+      Then the chapters are "Jung[^1] wrote.\n[^1] Letter.", "Notes"
+
+    Scenario: A page with named entities keeps its notes
+      Given an EPUB source with the pages:
+        | file | body |
+        | "c1.xhtml" | "<p>Jung<a role='doc-noteref' href='#n1'>*</a>&nbsp;wrote.</p><aside epub:type='footnote' id='n1'><p>Letter.</p></aside>" |
+      When the source book is read
+      Then the paragraphs are "Jung[^1] wrote.", "[^1] Letter."
+
+    Scenario: An EPUB note referred to twice gets two numbers
+      Given an EPUB source with the pages:
+        | file | body |
+        | "c1.xhtml" | "<p>x<a epub:type='noteref' href='#n1'>1</a> y<a epub:type='noteref' href='#n1'>1</a></p><aside epub:type='footnote' id='n1'><p>N</p></aside>" |
+      When the source book is read
+      Then the paragraphs are "x[^1] y[^2]", "[^1] N", "[^2] N"
+
+    Scenario: An EPUB note no one refers to stays in place
+      Given an EPUB source with the pages:
+        | file | body |
+        | "c1.xhtml" | "<p>x</p><aside epub:type='footnote' id='n1'><p>Alone.</p></aside><p>y</p>" |
+      When the source book is read
+      Then the paragraphs are "x", "Alone.", "y"
+
+    Scenario: A numbered link that is not raised is no note
+      Given an EPUB source with the pages:
+        | file | body |
+        | "c1.xhtml" | "<p>see <a href='#t'>2</a></p><p id='t'>Two.</p>" |
+      When the source book is read
+      Then the paragraphs are "see 2", "Two."
+
+  Rule: Reading.HeadingChapters
+    In a DOCX or Markdown source the top-most heading level the document uses starts a new chapter; the heading's text stays the chapter's first paragraph. Text before the first such heading is a chapter of its own. A document without headings is one chapter. A DOCX heading is known by its style's built-in name or outline level (own, or inherited from the style it is based on) or by an outline level on the paragraph itself, not by its style ID.
+
+    Scenario Outline: Markdown headings start chapters
+      Given a source Markdown holding <text>
+      When the source book is read
+      Then the chapters are <chapters>
+
+      Examples:
+        | text                      | chapters            |
+        | "# A\\nx\\n# B\\ny"           | "A\\nx", "B\\ny"       |
+        | "## A\\nx\\n## B\\ny"         | "A\\nx", "B\\ny"       |
+        | "# A\\n## A1\\nx\\n# B"        | "A\\nA1\\nx", "B"      |
+        | "intro\\n# A\\nx"            | "intro", "A\\nx"      |
+        | "x\\n\\ny"                    | "x\\ny"               |
+        | "Title\\n=====\\nx"           | "Title\\nx"           |
+        | "x\\n\\n> # Quoted\\n\\ny"      | "x\\nQuoted\\ny"        |
+
+    Scenario: A localized heading style starts a chapter
+      Given a source DOCX with the body "<w:p><w:pPr><w:pStyle w:val='Cmsor1'/></w:pPr><w:r><w:t>A</w:t></w:r></w:p><w:p><w:r><w:t>x</w:t></w:r></w:p><w:p><w:pPr><w:pStyle w:val='Cmsor1'/></w:pPr><w:r><w:t>B</w:t></w:r></w:p><w:p><w:r><w:t>y</w:t></w:r></w:p>"
+      And a DOCX style "Cmsor1" named "heading 1"
+      When the source book is read
+      Then the chapters are "A\nx", "B\ny"
+      And the table of contents is:
+        | label | level | chapter | paragraph |
+        | "A"   | 1     | 1       | 1         |
+        | "B"   | 1     | 2       | 1         |
+
+    Scenario: A style with an outline level starts a chapter
+      Given a source DOCX with the body "<w:p><w:pPr><w:pStyle w:val='Mine'/></w:pPr><w:r><w:t>A</w:t></w:r></w:p><w:p><w:r><w:t>x</w:t></w:r></w:p><w:p><w:pPr><w:pStyle w:val='Mine'/></w:pPr><w:r><w:t>B</w:t></w:r></w:p><w:p><w:r><w:t>y</w:t></w:r></w:p>"
+      And a DOCX style "Mine" with outline level 0
+      When the source book is read
+      Then the chapters are "A\nx", "B\ny"
+
+    Scenario: A style based on a heading style starts a chapter
+      Given a source DOCX with the body "<w:p><w:pPr><w:pStyle w:val='Chapter'/></w:pPr><w:r><w:t>A</w:t></w:r></w:p><w:p><w:r><w:t>x</w:t></w:r></w:p><w:p><w:pPr><w:pStyle w:val='Chapter'/></w:pPr><w:r><w:t>B</w:t></w:r></w:p><w:p><w:r><w:t>y</w:t></w:r></w:p>"
+      And a DOCX style "Heading1" named "heading 1"
+      And a DOCX style "Chapter" based on "Heading1"
+      When the source book is read
+      Then the chapters are "A\nx", "B\ny"
+
+    Scenario: A chain of styles based on a heading style starts a chapter
+      Given a source DOCX with the body "<w:p><w:pPr><w:pStyle w:val='Deep'/></w:pPr><w:r><w:t>A</w:t></w:r></w:p><w:p><w:r><w:t>x</w:t></w:r></w:p><w:p><w:pPr><w:pStyle w:val='Deep'/></w:pPr><w:r><w:t>B</w:t></w:r></w:p><w:p><w:r><w:t>y</w:t></w:r></w:p>"
+      And a DOCX style "Heading1" named "heading 1"
+      And a DOCX style "Chapter" based on "Heading1"
+      And a DOCX style "Deep" based on "Chapter"
+      When the source book is read
+      Then the chapters are "A\nx", "B\ny"
+
+    Scenario: Styles based on each other in a circle are not headings
+      Given a source DOCX with the body "<w:p><w:pPr><w:pStyle w:val='One'/></w:pPr><w:r><w:t>A</w:t></w:r></w:p><w:p><w:r><w:t>x</w:t></w:r></w:p><w:p><w:pPr><w:pStyle w:val='One'/></w:pPr><w:r><w:t>B</w:t></w:r></w:p><w:p><w:r><w:t>y</w:t></w:r></w:p>"
+      And a DOCX style "One" based on "Two"
+      And a DOCX style "Two" based on "One"
+      When the source book is read
+      Then the chapters are "A\nx\nB\ny"
+
+    Scenario: An outline level on the paragraph itself starts a chapter
+      Given a source DOCX with the body "<w:p><w:pPr><w:outlineLvl w:val='0'/></w:pPr><w:r><w:t>A</w:t></w:r></w:p><w:p><w:r><w:t>x</w:t></w:r></w:p><w:p><w:pPr><w:outlineLvl w:val='0'/></w:pPr><w:r><w:t>B</w:t></w:r></w:p><w:p><w:r><w:t>y</w:t></w:r></w:p>"
+      When the source book is read
+      Then the chapters are "A\nx", "B\ny"
+
+    Scenario: The Title style is not a heading
+      Given a source DOCX with the body "<w:p><w:pPr><w:pStyle w:val='Cim'/></w:pPr><w:r><w:t>A</w:t></w:r></w:p><w:p><w:r><w:t>x</w:t></w:r></w:p><w:p><w:pPr><w:pStyle w:val='Cim'/></w:pPr><w:r><w:t>B</w:t></w:r></w:p><w:p><w:r><w:t>y</w:t></w:r></w:p>"
+      And a DOCX style "Cim" named "Title"
+      When the source book is read
+      Then the chapters are "A\nx\nB\ny"
+
+  Rule: Reading.Toc
+    The source's table of contents: EPUB `nav`, else `toc.ncx`; every DOCX and Markdown heading; PDF bookmarks. Each entry has a label, a level and a target paragraph. A link into a file targets the paragraph holding that id (an id around several paragraphs: the first; an id between paragraphs: the next), a link to a file its first paragraph. An entry whose target is not in the book is dropped, its children kept one level up. A plain text source has none.
+
+    Scenario: Every Markdown heading is an entry
+      Given a source Markdown holding "# A\nx\n## B\ny"
+      When the source book is read
+      Then the table of contents is:
+        | label | level | chapter | paragraph |
+        | "A"   | 1     | 1       | 1         |
+        | "B"   | 2     | 1       | 3         |
+
+    Scenario: An empty heading does not shift the targets
+      Given a source Markdown holding "#\n\n# A\n![i](i.png)\n\n## B"
+      When the source book is read
+      Then the table of contents is:
+        | label | level | chapter | paragraph |
+        | "A"   | 1     | 1       | 1         |
+        | "B"   | 2     | 1       | 2         |
+
+    Scenario: A plain text source has no table of contents
+      Given a source TXT holding "a\n\nb"
+      When the source book is read
+      Then the table of contents is empty
+
+    Scenario: The nav gives the entries with their hierarchy
+      Given an EPUB source with the pages:
+        | file | body |
+        | "c1.xhtml" | "<h1>Part I</h1>" |
+        | "c2.xhtml" | "<h2>Ch 1</h2><p>b</p><p id='s2'>c</p>" |
+      And the EPUB nav list "<li><a href='c1.xhtml'>Part I</a><ol><li><a href='c2.xhtml'>Ch 1</a></li></ol></li>"
+      When the source book is read
+      Then the table of contents is:
+        | label | level | chapter | paragraph |
+        | "Part I" | 1 | 1 | 1 |
+        | "Ch 1" | 2 | 2 | 1 |
+
+    Scenario: A link into a file targets the paragraph holding the id
+      Given an EPUB source with the pages:
+        | file | body |
+        | "c1.xhtml" | "<h1>Part I</h1>" |
+        | "c2.xhtml" | "<h2>Ch 1</h2><p>b</p><p id='s2'>c</p>" |
+      And the EPUB nav list "<li><a href='c2.xhtml#s2'>S</a></li>"
+      When the source book is read
+      Then the table of contents is:
+        | label | level | chapter | paragraph |
+        | "S" | 1 | 2 | 3 |
+
+    Scenario: An id inside a paragraph targets that paragraph
+      Given an EPUB source with the pages:
+        | file | body |
+        | "c1.xhtml" | "<p>a</p>" |
+        | "c2.xhtml" | "<p>a</p><p>b</p><p>c <span id='s2'>x</span></p>" |
+      And the EPUB nav list "<li><a href='c2.xhtml#s2'>S</a></li>"
+      When the source book is read
+      Then the table of contents is:
+        | label | level | chapter | paragraph |
+        | "S" | 1 | 2 | 3 |
+
+    Scenario: An id around several paragraphs targets the first
+      Given an EPUB source with the pages:
+        | file | body |
+        | "c1.xhtml" | "<p>a</p>" |
+        | "c2.xhtml" | "<section id='ch2'><p>b</p><p>c</p><p>d</p></section>" |
+      And the EPUB nav list "<li><a href='c2.xhtml#ch2'>C</a></li>"
+      When the source book is read
+      Then the table of contents is:
+        | label | level | chapter | paragraph |
+        | "C" | 1 | 2 | 1 |
+
+    Scenario: An id between paragraphs targets the next
+      Given an EPUB source with the pages:
+        | file | body |
+        | "c1.xhtml" | "<p>a</p>" |
+        | "c2.xhtml" | "<p>b</p><p>c</p><a id='pg12'/><p>d</p>" |
+      And the EPUB nav list "<li><a href='c2.xhtml#pg12'>P</a></li>"
+      When the source book is read
+      Then the table of contents is:
+        | label | level | chapter | paragraph |
+        | "P" | 1 | 2 | 3 |
+
+    Scenario: Without a nav the NCX gives the entries
+      Given an EPUB source with the pages:
+        | file | body |
+        | "c1.xhtml" | "<h1>Part I</h1>" |
+        | "c2.xhtml" | "<h2>Ch 1</h2><p>b</p><p id='s2'>c</p>" |
+      And the EPUB NCX map "<navPoint><navLabel><text>One</text></navLabel><content src='c1.xhtml'/><navPoint><navLabel><text>Two</text></navLabel><content src='c2.xhtml#s2'/></navPoint></navPoint>"
+      When the source book is read
+      Then the table of contents is:
+        | label | level | chapter | paragraph |
+        | "One" | 1 | 1 | 1 |
+        | "Two" | 2 | 2 | 3 |
+
+    Scenario: An entry without a target in the book gives its place to its children
+      Given an EPUB source with the pages:
+        | file | body |
+        | "c1.xhtml" | "<h1>Part I</h1>" |
+        | "c2.xhtml" | "<h2>Ch 1</h2><p>b</p><p id='s2'>c</p>" |
+      And the EPUB nav list "<li><a href='gone.xhtml'>Gone</a><ol><li><a href='c2.xhtml'>Ch 1</a></li></ol></li>"
+      When the source book is read
+      Then the table of contents is:
+        | label | level | chapter | paragraph |
+        | "Ch 1" | 1 | 2 | 1 |
+
+    Scenario: An entry on a moved note is dropped
+      Given an EPUB source with the pages:
+        | file | body |
+        | "c1.xhtml" | "<p>a<a epub:type='noteref' href='#n1'>1</a></p><aside epub:type='footnote' id='n1'><p>N</p></aside>" |
+      And the EPUB nav list "<li><a href='c1.xhtml'>A</a></li><li><a href='c1.xhtml#n1'>N</a></li>"
+      When the source book is read
+      Then the table of contents is:
+        | label | level | chapter | paragraph |
+        | "A" | 1 | 1 | 1 |
+
+    Scenario: A PDF bookmark targets the first paragraph of its page
+      Given a source PDF with the pages:
+        | text     |
+        | "One."   |
+        | "Two."   |
+        | "Three." |
+        | "Four."  |
+        | "Five."  |
+      And the PDF bookmarks:
+        | title | page | level |
+        | "A"   | 1    | 1     |
+        | "B"   | 5    | 2     |
+      When the source book is read with 1 page per chapter
+      Then the table of contents is:
+        | label | level | chapter | paragraph |
+        | "A"   | 1     | 1       | 1         |
+        | "B"   | 2     | 5       | 1         |
+
+    Scenario: A bookmark on a page without text targets the next paragraph
+      Given a source PDF with the pages:
+        | text   |
+        | "One." |
+        | ""     |
+        | "Two." |
+        | ""     |
+      And the PDF bookmarks:
+        | title  | page | level |
+        | "Part" | 2    | 1     |
+        | "End"  | 4    | 1     |
+      When the source book is read with 15 pages per chapter
+      Then the table of contents is:
+        | label  | level | chapter | paragraph |
+        | "Part" | 1     | 1       | 2         |

@@ -2,7 +2,7 @@
 
 Generated from the feature files. Do not edit by hand: run the tests with UPDATE_RULES_OVERVIEW=1 to regenerate.
 
-✅ 102 · ◐ 1 · ❌ 0 · ⛔ 0 · 🐞 0
+✅ 113 · ◐ 1 · ❌ 0 · ⛔ 0 · 🐞 0
 
 ## Chunking
 
@@ -11,6 +11,7 @@ Generated from the feature files. Do not edit by hand: run the tests with UPDATE
 | Chunking.WordCount | In Chinese text every Chinese character is one word, a run of other characters with a letter or a digit is one word, and punctuation is none. In every other language words are separated by white space. | ✅ | 1 | 7 |  | Chunking.feature |
 | Chunking.ParagraphBoundaries | A chapter is cut into chunks of at most the chosen number of words, on paragraph boundaries. | ✅ | 1 | 3 |  | Chunking.feature |
 | Chunking.LongParagraph | A paragraph longer than the limit is split after sentence ends, in Chinese also after `。！？…` without a space; a single sentence longer than the limit stays whole and its chunk is marked oversized. | ✅ | 4 | 6 |  | Chunking.feature |
+| Chunking.TocLabels | The table of contents labels that differ from their target paragraph (footnote marks ignored; a label cut with an ellipsis matches the paragraph it begins) form an extra chapter after the last one, one label per paragraph, chunked like any chapter. When every label matches, there is no extra chapter. The extra chapter is never written into the body. | ✅ | 5 | 5 |  | Chunking.feature |
 
 ## Diagnostics
 
@@ -73,7 +74,7 @@ Generated from the feature files. Do not edit by hand: run the tests with UPDATE
 
 | ID | Rule | Status | Scenarios | Cases | Gaps | Feature |
 |---|---|---|---|---|---|---|
-| Output.Epub | The result is a valid EPUB 3: mimetype first and uncompressed, text escaped, one spine item and one table of contents entry per chapter. | ✅ | 3 | 3 |  | Output.feature |
+| Output.Epub | The result is a valid EPUB 3: mimetype first and uncompressed, text escaped, one spine item per chapter, and a table of contents as `Output.Toc` gives it. | ✅ | 3 | 3 |  | Output.feature |
 | Output.LanguageCode | The EPUB carries the ISO 639-1 code of the target language, or "und" for a language the app does not know. | ✅ | 2 | 5 |  | Output.feature |
 | Output.FileName | The output files are named <language code> - <translated title> (<original title>); the part in brackets is left out when there is no translated title or it equals the original, characters a file name cannot hold are removed, and a name longer than 150 characters loses the bracketed part first. | ✅ | 4 | 10 |  | Output.feature |
 | Output.PathLength | The full path of every file the output is written to, its temporary file included, stays within 240 characters: in a long output folder the name is shortened the same way as a name over 150 characters, but not below 30 characters; when even that does not fit, the files are still written and a warning says the folder is too long. | ✅ | 6 | 8 |  | Output.feature |
@@ -81,6 +82,8 @@ Generated from the feature files. Do not edit by hand: run the tests with UPDATE
 | Output.Authors | The EPUB lists the project's authors when it has any; otherwise the source book's authors, without placeholders such as "Unknown Author" or "Unknown". | ✅ | 6 | 12 |  | Output.feature |
 | Output.Cleanup | After the output is written, only the EPUB and Markdown just written remain in the output folder; a file that cannot be deleted is left for the next rebuild, and other kinds of files are not touched. | ✅ | 5 | 5 |  | Output.feature |
 | Output.Refresh | After the title or the authors are saved, the output is written again when the output folder already holds an EPUB; without one, nothing is written. | ✅ | 5 | 5 |  | Output.feature |
+| Output.Toc | The EPUB table of contents follows the source's, nested by level. A label equal to its target paragraph's source text (whitespace ignored) is that paragraph's translation (when the chunk's translation has another paragraph count, only if the target opens the chunk, otherwise the source label); any other label is its translation from the label chunk. Without a source table of contents, every chapter gets one entry, as before. | ✅ | 12 | 12 |  | Output.feature |
+| Output.Footnotes | The EPUB output renders a `[^n]` mark as a link to its note and a `[^n] text` paragraph at a chapter's end as that note, with a link back. A mark without a note, or a note without a mark, stays plain text. The Markdown output writes notes as `[^n]: text`. | ✅ | 4 | 5 |  | Output.feature |
 
 ## Projects
 
@@ -88,7 +91,7 @@ Generated from the feature files. Do not edit by hand: run the tests with UPDATE
 |---|---|---|---|---|---|---|
 | Projects.Slug | A project is named after its file: lower case, accents removed, other characters become hyphens, and a number is added when the name is taken. | ✅ | 1 | 6 |  | Projects.feature |
 | Projects.Duplicate | A book is identified by its content, not its name: an upload whose content matches the book of one or more projects is reported as already in those projects and creates no project, unless the user asks for another one. Projects made before the content was recorded are recognized too. | ✅ | 5 | 5 |  | Projects.feature |
-| Projects.Storage | A project lives in a folder named after its slug and keeps the uploaded book under a safe file name: no folder part, no invalid characters, only `.epub`, `.pdf` or an `.xml` string table, which is checked when it is received. An empty file is refused, and so is a book that cannot be read or holds no text. A project loaded from a folder takes that folder's name. An upload is received into a temporary place first and becomes a project only when it is moved into its folder; an upload that is refused, discarded or left over from an earlier run leaves nothing behind. | ✅ | 11 | 16 |  | Projects.feature |
+| Projects.Storage | A project lives in a folder named after its slug and keeps the uploaded book under a safe file name: no folder part, no invalid characters, only `.epub`, `.pdf`, `.docx`, `.md`, `.txt` or an `.xml` string table, which is checked when it is received. An empty file is refused, and so is a book that cannot be read or holds no text. A `.md` or `.txt` file that is not UTF-8 text (or UTF-16 with its byte order mark), or that holds a NUL character, is refused. A project loaded from a folder takes that folder's name. An upload is received into a temporary place first and becomes a project only when it is moved into its folder; an upload that is refused, discarded or left over from an earlier run leaves nothing behind. | ✅ | 13 | 34 |  | Projects.feature |
 | Projects.Delete | Deleting a project moves its whole folder to the Recycle Bin under its own name, and the project is gone from the list; a project with a file in use, one that does not exist, or one whose folder from an earlier failed delete is in the way, is refused and nothing is moved. | ✅ | 5 | 6 |  | Projects.feature |
 | Projects.AuthorList | The authors field separates authors with "&", as Calibre does: the parts are trimmed and blank ones dropped; a field with no author left means the authors of the source. | ✅ | 3 | 7 |  | Projects.feature |
 | Projects.Metadata | Saving the translated title or the authors changes only that field of the saved project; a blank title and an empty author list are stored as none. | ✅ | 5 | 6 |  | Projects.feature |
@@ -111,16 +114,23 @@ Generated from the feature files. Do not edit by hand: run the tests with UPDATE
 
 | ID | Rule | Status | Scenarios | Cases | Gaps | Feature |
 |---|---|---|---|---|---|---|
-| Reading.EpubParagraphs | Block elements of an EPUB page become paragraphs; head, style and script are dropped, line breaks become spaces and entities are decoded. | ✅ | 1 | 5 |  | Reading.feature |
+| Reading.EpubParagraphs | Block elements of an EPUB page become paragraphs; head, style and script are dropped, line breaks become spaces and entities are decoded. | ✅ | 2 | 12 |  | Reading.feature |
 | Reading.SpineOrder | Chapters follow the reading order of the EPUB spine; a spine entry without a manifest item is skipped; a href may be URL-encoded and carry a fragment. | ✅ | 3 | 3 |  | Reading.feature |
 | Reading.PdfParagraphs | PDF text is rebuilt into paragraphs: bare page numbers are dropped, hyphenated words are joined, and a clearly short line that ends a sentence ends the paragraph. | ✅ | 4 | 4 |  | Reading.feature |
-| Reading.SourceTitle | The book's title is the title in the source metadata (EPUB `dc:title`, PDF document title). An empty or placeholder title (Untitled with or without a number, Unknown, No title, Title, Document) gives the source file name instead, and a catalogue string joined by ` -- ` keeps only its first part; a placeholder left after the cut also gives the file name. | ✅ | 2 | 22 |  | Reading.feature |
+| Reading.SourceTitle | The book's title is the title in the source metadata (EPUB `dc:title`, PDF document title, DOCX `dc:title`, Markdown front matter `title`). A plain text source, and a Markdown source without a front matter title, has the file name as its title. An empty or placeholder title (Untitled with or without a number, Unknown, No title, Title, Document) gives the source file name instead, and a catalogue string joined by ` -- ` keeps only its first part; a placeholder left after the cut also gives the file name. | ✅ | 6 | 29 |  | Reading.feature |
+| Reading.PlainTextParagraphs | Plain text is split into paragraphs at blank lines; the lines of one paragraph are joined by a space and trimmed. A line holding only whitespace is blank. A text with no blank line at all has one paragraph per line. The whole file is one chapter. | ✅ | 2 | 9 |  | Reading.feature |
+| Reading.SourceAuthors | The source's authors: EPUB `dc:creator` entries, the PDF author, DOCX `dc:creator`, the Markdown front matter `author` (one name or a list). A plain text source names none. | ✅ | 3 | 7 |  | Reading.feature |
+| Reading.MarkdownParagraphs | Markdown becomes plain paragraphs: emphasis, link, list and quote marks are dropped and their text kept; images, code blocks, thematic breaks, HTML tags and the front matter (a leading `---` block of YAML-like lines) are left out; a line break inside a paragraph becomes a space. | ✅ | 1 | 15 |  | Reading.feature |
+| Reading.DocxParagraphs | Every DOCX body paragraph with text is a paragraph; its text runs are joined, tabs and line breaks become spaces. Table cells are read in document order. Deleted tracked changes are left out, inserted ones kept. Word's own table of contents is left out. Headers, footers and comments are not read; footnotes follow `Reading.Footnotes`. | ✅ | 2 | 11 |  | Reading.feature |
+| Reading.Footnotes | A footnote or endnote reference in an EPUB, DOCX or Markdown source becomes the mark `[^n]` in its paragraph, numbered from 1 through the book in reading order. The note's text becomes one paragraph `[^n] text` at the end of the chapter that refers to it; a note of several paragraphs is joined by spaces, and its back link is dropped. A chapter left empty by moving its notes away is dropped. | ✅ | 15 | 15 |  | Reading.feature |
+| Reading.HeadingChapters | In a DOCX or Markdown source the top-most heading level the document uses starts a new chapter; the heading's text stays the chapter's first paragraph. Text before the first such heading is a chapter of its own. A document without headings is one chapter. A DOCX heading is known by its style's built-in name or outline level (own, or inherited from the style it is based on) or by an outline level on the paragraph itself, not by its style ID. | ✅ | 8 | 14 |  | Reading.feature |
+| Reading.Toc | The source's table of contents: EPUB `nav`, else `toc.ncx`; every DOCX and Markdown heading; PDF bookmarks. Each entry has a label, a level and a target paragraph. A link into a file targets the paragraph holding that id (an id around several paragraphs: the first; an id between paragraphs: the next), a link to a file its first paragraph. An entry whose target is not in the book is dropped, its children kept one level up. A plain text source has none. | ✅ | 13 | 13 |  | Reading.feature |
 
 ## Run
 
 | ID | Rule | Status | Scenarios | Cases | Gaps | Feature |
 |---|---|---|---|---|---|---|
-| Run.SettingsDrift | A run is not resumed with settings that would change the translation without telling the user; resetting a run moves its chunks to the archive. | ✅ | 15 | 15 |  | Run.feature |
+| Run.SettingsDrift | A run is not resumed with settings that would change the translation without telling the user; resetting a run moves its chunks to the archive. A book's chunk layout is part of the run's settings; a run file written before books had one counts as unchanged. | ✅ | 18 | 18 |  | Run.feature |
 | Run.Resume | A run translates only the chunks that are not there yet; half-written files are removed; the output is written even when nothing was left to translate. | ✅ | 3 | 3 |  | Run.feature |
 | Run.TrialLimit | A trial translates the first chunks of the book into a folder of its own, per profile. | ✅ | 5 | 5 |  | Run.feature |
 | Run.ScheduledStart | A run set for a time of day starts at the next occurrence of that time; the current minute starts now. | ✅ | 1 | 4 |  | Run.feature |
@@ -172,6 +182,7 @@ Generated from the feature files. Do not edit by hand: run the tests with UPDATE
 |---|---|---|---|---|---|---|
 | Translation.ResponseCleanup | Thinking blocks and surrounding space are removed from a response and it is split into paragraphs on blank lines; an empty response is an error. A response cut off at the length limit is an error too. | ✅ | 3 | 6 |  | Translation.feature |
 | Translation.ParagraphCountCheck | A chunk whose translation has a different number of paragraphs than its source gets a warning; it is not translated again. | ✅ | 1 | 3 |  | Translation.feature |
+| Translation.FootnoteMarks | A translated chunk should hold the same footnote marks as its source, each as many times; the order may change. A missing, extra or doubled mark gives a warning. | ✅ | 2 | 9 |  | Translation.feature |
 | Translation.PromptStrategy | For any target language a chat model gets a system and a user message; the system message carries the glossary and, for a Hungarian target only, also the Hungarian dialogue rules. | ✅ | 2 | 3 |  | Translation.feature |
 | Translation.Retry | A failed request is tried up to three times in all; only a failure of the model server waits 10 seconds before the next try, a bad answer is asked again at once. The last error fails the job. A cancelled job is not retried. | ✅ | 5 | 5 |  | Translation.feature |
 | Translation.OutputLimit | A request allows the model at most one and a half times as many tokens as the text to translate has characters, a Chinese character counting as four, but at least 256; with thinking on it sends no limit. | ✅ | 8 | 14 |  | Translation.feature |

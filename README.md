@@ -1,6 +1,6 @@
 # BookTranslator
 
-A Windows tray app that translates EPUB and PDF books, and game string tables (XML), with a language model
+A Windows tray app that translates EPUB, PDF, Word (`.docx`), Markdown and plain text books, and game string tables (XML), with a language model
 running on your own computer. It installs and runs [llama.cpp](https://github.com/ggml-org/llama.cpp)'s
 `llama-server`, and you use it in the browser. The book text is not sent to a translation service.
 
@@ -70,7 +70,7 @@ app restarts `llama-server` with it; there is no global engine choice.
 
 ## A book, from upload to EPUB
 
-On the `Projects` page use `Add books`, or drop EPUB, PDF or XML files anywhere on the page (up to 20 at a
+On the `Projects` page use `Add books`, or drop EPUB, PDF, `.docx`, `.md`, `.txt` or XML files anywhere on the page (up to 20 at a
 time). Each file is copied into a new project; the original is not changed. A book that is already in a project
 is recognized by its content, and the app asks before it creates another one. The project list can be filtered
 by name and sorted by name or creation date. Then go through the project's tabs from left to right.
@@ -93,7 +93,8 @@ by name and sorted by name or creation date. Then go through the project's tabs 
    `Translate again`. Chunks with a different number of paragraphs are flagged. A string table also has
    `Check translation` and `Translate open lines again`, see [String tables](#string-tables-xml).
 6. **Output.** The EPUB and a Markdown file, written at the end of a run and named after the language and the
-   title. `Rebuild from the chunks` writes them again after corrections, or for an unfinished run.
+   title. Footnotes become linked notes in the EPUB and `[^n]: text` in the Markdown, and the EPUB's table of
+   contents follows the source's, translated. `Rebuild from the chunks` writes them again after corrections, or for an unfinished run.
 
 If the languages, the chunk size, the glossary or the model settings change after a run started, the Run tab
 lists the differences. Either restore the previous settings, or reset the run: the old chunks move to the
@@ -216,8 +217,11 @@ to another folder.
 
 ## Limitations
 
-- Headings, images, formatting and the source's table of contents are not kept. The table of contents of the
-  output lists the beginning of each chapter.
+- Images and formatting are not kept. Footnotes and the source's table of contents are, for EPUB, Word and
+  Markdown books (PDF: bookmarks only, no footnotes); a plain text book has neither, and the table of contents of
+  its output lists the beginning of each chapter.
+- A book run started before footnotes and contents were supported has to be finished or reset: the book is read
+  differently now.
 - Scanned PDFs are not supported (no OCR).
 - In a Chinese PDF the paragraphs are often not found and merge into page-sized blocks.
 - Only the RDR2 string table format is supported. A book has one source file; a string table can have supporting

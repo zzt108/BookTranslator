@@ -2,8 +2,11 @@ using System.Text;
 
 namespace BookTranslator.Core.Books;
 
-/// <summary>A piece of a chapter. Oversized: a single sentence longer than the chunk size, kept whole.</summary>
-public sealed record Chunk(IReadOnlyList<string> Paragraphs, bool IsOversized);
+/// <summary>
+/// A piece of a chapter. Oversized: a single sentence longer than the chunk size, kept whole. <c>Sources</c> gives,
+/// per paragraph, the index of the paragraph it came from; null for the later pieces of a split paragraph.
+/// </summary>
+public sealed record Chunk(IReadOnlyList<string> Paragraphs, bool IsOversized, IReadOnlyList<int?> Sources);
 
 /// <summary>Cuts a chapter into pieces of about N words, on paragraph (or, if needed, sentence) boundaries.</summary>
 public static class Chunker
@@ -13,25 +16,31 @@ public static class Chunker
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxWords);
         var result = new List<Chunk>();
         var current = new List<string>();
+        var sources = new List<int?>();
         int words = 0;
 
-        foreach (var p in paragraphs.SelectMany(p => SplitLong(p, maxWords, rules)))
+        var pieces = paragraphs.SelectMany((p, index) =>
+            SplitLong(p, maxWords, rules).Select((piece, i) => (Text: piece, Source: i == 0 ? index : (int?)null)));
+        foreach (var (p, source) in pieces)
         {
             int w = rules.CountWords(p);
             if (words > 0 && words + w > maxWords)
             {
-                result.Add(ToChunk(current, words, maxWords));
+                result.Add(ToChunk(current, sources, words, maxWords));
                 current = new List<string>();
+                sources = new List<int?>();
                 words = 0;
             }
             current.Add(p);
+            sources.Add(source);
             words += w;
         }
-        if (current.Count > 0) result.Add(ToChunk(current, words, maxWords));
+        if (current.Count > 0) result.Add(ToChunk(current, sources, words, maxWords));
         return result;
     }
 
-    private static Chunk ToChunk(List<string> paragraphs, int words, int maxWords) => new(paragraphs, words > maxWords);
+    private static Chunk ToChunk(List<string> paragraphs, List<int?> sources, int words, int maxWords) =>
+        new(paragraphs, words > maxWords, sources);
 
     static IEnumerable<string> SplitLong(string paragraph, int maxWords, TextRules rules)
     {

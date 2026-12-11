@@ -10,7 +10,8 @@ Add the file ─► Source ─► Glossary ─► Trial ─► Run ─► Review
                            optional                     optional
 ```
 
-1. **Projects**: `Add books`, or drop an EPUB, PDF or XML file on the page. Open the new project.
+1. **Projects**: `Add books`, or drop an EPUB, PDF, Word (`.docx`), Markdown, plain text or XML file on the page.
+   Open the new project.
 2. **Source**: choose `From`, `To` and the `Profile` (the model), press `Save`, and check that the text was read
    correctly.
 3. **Glossary** (optional): names and recurring terms, one `Source = Target` per line.
@@ -46,6 +47,27 @@ Only a few language pairs have been tried with the model, so judge yours with a 
 - Prefer an EPUB. In a Chinese PDF the paragraphs are often not found and merge into page-sized blocks.
 - A very long passage without `。！？…` cannot be cut and goes to the model whole.
 - A glossary helps with names and recurring terms.
+
+## Word, Markdown and plain text books
+
+- **Chapters:** in a Word or Markdown file the highest heading level it uses starts a chapter. Word headings are the
+  built-in `Heading 1`…`9` styles (or a style with an outline level, also inherited from the style it is based on). A plain text file is one chapter.
+- **Paragraphs:** in a plain text file a blank line separates paragraphs; a file without any has one per line.
+- **Title and author:** from the Word document properties or the Markdown front matter (`title`, `author`); otherwise
+  the file name. A Markdown file counts as having front matter only when its leading `---` block holds YAML lines. Word often writes your account name as the author: correct it on the Source tab.
+- **Encoding:** `.md` and `.txt` files must be UTF-8 (or UTF-16 with its byte order mark). A file holding NUL characters (UTF-16 without a byte order mark) is refused too. Otherwise save the file as
+  UTF-8 and drop it again.
+
+## Footnotes and table of contents
+
+- Footnotes and endnotes of EPUB, Word and Markdown books are kept. In the text a note is the mark `[^1]`, and the note
+  itself is a paragraph at the end of its chapter. In the output EPUB the mark links to the note and back. Keep the
+  marks as they are when you edit; a chunk that lost one gets a warning.
+- The output EPUB has the table of contents of the source. Entries that differ from the heading they point to are
+  translated in an extra last chunk, which is not part of the text.
+
+**Updating the app:** finish or `Reset run` a book run started with an earlier version before you continue it. If the app says the chunks changed, `Restore previous settings` also works when a setting caused it. Books
+are now read differently, and an old run cannot tell that its chunks have moved.
 
 ## Get another model
 

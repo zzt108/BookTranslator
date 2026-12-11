@@ -736,7 +736,7 @@ Feature: StringTable
       When the book is translated
       Given a chunk holds at most 1 word
       When the stored translation is checked
-      Then the check is refused with "The batches changed since the run started"
+      Then the check is refused with "The chunks of the source changed since the run started"
 
     Scenario: A kept source text is not listed without a supporting source
       Given a string table project with the texts "Alpha", "Bravo"
@@ -1125,7 +1125,7 @@ Feature: StringTable
       When the book is translated
       Given a chunk holds at most 1 word
       When line 1 of batch 1 is saved as "Ez egy teszt."
-      Then the line is refused with "The batches changed since the run started"
+      Then the line is refused with "The chunks of the source changed since the run started"
 
   Rule: StringTable.SupportingUpload
     A string table project accepts a supporting source of its own format in any language, unless the content is the same as the primary's or another supporting source's; the file name does not count. A book project accepts none.

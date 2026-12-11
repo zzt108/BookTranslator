@@ -51,7 +51,7 @@ Feature: Projects
       Then the book is already in the projects "the-hobbit", "the-hobbit-2"
 
   Rule: Projects.Storage
-    A project lives in a folder named after its slug and keeps the uploaded book under a safe file name: no folder part, no invalid characters, only `.epub`, `.pdf` or an `.xml` string table, which is checked when it is received. An empty file is refused, and so is a book that cannot be read or holds no text. A project loaded from a folder takes that folder's name. An upload is received into a temporary place first and becomes a project only when it is moved into its folder; an upload that is refused, discarded or left over from an earlier run leaves nothing behind.
+    A project lives in a folder named after its slug and keeps the uploaded book under a safe file name: no folder part, no invalid characters, only `.epub`, `.pdf`, `.docx`, `.md`, `.txt` or an `.xml` string table, which is checked when it is received. An empty file is refused, and so is a book that cannot be read or holds no text. A `.md` or `.txt` file that is not UTF-8 text (or UTF-16 with its byte order mark), or that holds a NUL character, is refused. A project loaded from a folder takes that folder's name. An upload is received into a temporary place first and becomes a project only when it is moved into its folder; an upload that is refused, discarded or left over from an earlier run leaves nothing behind.
 
     Scenario Outline: The uploaded file name is made safe
       When the file <file> is uploaded
@@ -61,6 +61,9 @@ Feature: Projects
         | file            | project | stored      |
         | "../x/Book.epub" | "book"  | "Book.epub" |
         | "a:b.pdf"       | "ab"    | "ab.pdf"    |
+        | "Notes.docx"    | "notes" | "Notes.docx" |
+        | "Notes.md"      | "notes" | "Notes.md"   |
+        | "Notes.TXT"     | "notes" | "Notes.txt"  |
 
     Scenario: A string table becomes a project with small chunks
       When the file "strings.xml" is uploaded with the content "<StringTable><String id='0x1'>Yes</String></StringTable>"
@@ -74,9 +77,9 @@ Feature: Projects
       And nothing is left in the temporary place
 
     Scenario: Another kind of file is refused
-      When the file "book.txt" is uploaded
+      When the file "book.rtf" is uploaded
       Then the upload is refused and there is no project
-      And the refusal names "only .epub, .pdf and .xml"
+      And the refusal names "only .epub, .pdf, .docx, .md, .txt and .xml"
       And nothing is left in the temporary place
 
     Scenario: A copied project folder is a project of its own
@@ -118,6 +121,9 @@ Feature: Projects
         | "a.epub" |
         | "a.pdf"  |
         | "a.xml"  |
+        | "a.docx" |
+        | "a.md"   |
+        | "a.txt"  |
 
     Scenario Outline: A book that cannot be read is refused
       When the file <file> is uploaded with the content "not a book"
@@ -129,6 +135,7 @@ Feature: Projects
         | file     |
         | "a.epub" |
         | "a.pdf"  |
+        | "a.docx" |
 
     Scenario Outline: A book without text is refused
       When the book <file> without text is uploaded
@@ -140,6 +147,33 @@ Feature: Projects
         | file     |
         | "a.epub" |
         | "a.pdf"  |
+        | "a.docx" |
+        | "a.md"   |
+        | "a.txt"  |
+
+    Scenario Outline: A text file is read as UTF-8, or as UTF-16 by its byte order mark
+      When the file "a.txt" is uploaded with the bytes <bytes>
+      Then the book of the project "a" reads <text>
+
+      Examples:
+        | bytes               | text |
+        | "EF BB BF 41"       | "A"  |
+        | "C3 A1"             | "á"  |
+        | "FF FE 41 00"       | "A"  |
+        | "FE FF 00 41"       | "A"  |
+
+    Scenario Outline: A text file in another encoding is refused
+      When the file <file> is uploaded with the bytes <bytes>
+      Then the upload is refused and there is no project
+      And the refusal names "not UTF-8 text"
+      And nothing is left in the temporary place
+
+      Examples:
+        | file    | bytes                     |
+        | "a.txt" | "E1"                      |
+        | "a.md"  | "E1"                      |
+        | "a.txt" | "FF FE 00 00 41 00 00 00" |
+        | "a.txt" | "41 00 42 00"             |
 
   Rule: Projects.Delete
     Deleting a project moves its whole folder to the Recycle Bin under its own name, and the project is gone from the list; a project with a file in use, one that does not exist, or one whose folder from an earlier failed delete is in the way, is refused and nothing is moved.
