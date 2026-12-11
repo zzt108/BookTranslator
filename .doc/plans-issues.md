@@ -67,6 +67,23 @@ the echo (a line that starts with its own source) and keep the translated part, 
 source. Not saved today: rejected answers are saved only for numbering failures (rule `StringTable.RejectedAnswer`).
 Needs its own feature folder (Phase 1).
 
+### The model drops the trailing colon of a subtitle timing code (2026-12-11)
+
+**Actual:** the German RDR2 project keeps 8 lines as `English text kept` after Repair, each with
+`structural tokens differ` for the German and the English text. **Expected:** they are translated.
+Cause, from replaying the 8 English texts once against the engine (Qwen3.6 Q6_K): 4 answers write `~sl:1.0:~` as
+`~sl:1.0~` (once `~sl:~` as `~sl~`), 2 drop a mid-sentence code altogether, 2 pass. Idea: restore a colon the model
+lost when the source has exactly that code, as `StringTable.BentPrefix` does for line prefixes; a code dropped
+altogether stays a failure. Whether German step 1 fails the same way is not measured.
+(Reported 26-12-11 during Supporting sources / task 16.)
+
+### Lines that Repair translates leave the Review list without a trace (2026-12-11)
+
+**Actual:** after Repair a line translated from a supporting source is no longer listed; its
+`translated via <Language>` warning shows only on its chunk, among all other warnings (28 such lines in the German RDR2
+run). **Expected:** the user can see what the last Repair translated. Idea: a list or filter of these lines on the
+Review tab. (Reported 26-12-11 during Supporting sources / task 16.)
+
 ## Waiting for a manual check
 
 - **Atomic write access denied bug**, `.doc/26-12-09 Atomic write access denied bug/` task 6 (rules
@@ -289,6 +306,15 @@ paragraph, and two editions do not line up paragraph by paragraph, so it needs i
 
 Take over an existing translation: when a supporting source is already in the target language, use its text instead of
 asking the model. Out of scope of the supporting sources feature (D7).
+
+### Chinese as a language (2026-12-11)
+
+The user wants to translate Taoist texts from Chinese. Russian was added to `LanguageCodes`; Chinese was held back,
+because text without spaces breaks the word count: `Chunker.CountWords` counts `\S+`, so a Chinese paragraph is one
+word (chunks and string batches grow far past the chunk size, a long paragraph is never split), and `SplitLong` splits
+only after `. ! ? …` followed by white space, not after `。！？`. Open (Phase 1): how to count CJK text, whether the
+EPUB / PDF reader puts spaces between joined Chinese lines, and a trial of Classical Chinese with the model.
+(Reported 26-12-11 during Supporting sources / task 16.)
 
 ## Done
 
