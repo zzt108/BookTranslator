@@ -2,7 +2,7 @@
 
 Generated from the feature files. Do not edit by hand: run the tests with UPDATE_RULES_OVERVIEW=1 to regenerate.
 
-✅ 113 · ◐ 1 · ❌ 0 · ⛔ 0 · 🐞 0
+✅ 115 · ◐ 1 · ❌ 0 · ⛔ 0 · 🐞 0
 
 ## Chunking
 
@@ -171,10 +171,12 @@ Generated from the feature files. Do not edit by hand: run the tests with UPDATE
 | StringTable.LineEdit | A line edited by hand changes only that line and its warning, and a line that cannot be stored is refused. | ✅ | 5 | 8 |  | StringTable.feature |
 | StringTable.SupportingUpload | A string table project accepts a supporting source of its own format in any language, unless the content is the same as the primary's or another supporting source's; the file name does not count. A book project accepts none. | ✅ | 11 | 13 |  | StringTable.feature |
 | StringTable.SupportingList | Supporting sources keep the order the user gives them; a new one goes to the end, and a removed one's file is deleted. | ✅ | 2 | 2 |  | StringTable.feature |
-| StringTable.SupportingPairing | A primary text gets, from each supporting source, the text of its first id in the primary file's order; nothing when that id is missing, when the text has no letter, or when its structural tokens differ from the primary text's. | ✅ | 1 | 6 |  | StringTable.feature |
+| StringTable.SupportingPairing | A primary text gets, from each supporting source, the text of its first id in the primary file's order; nothing when that id is missing, when the text has no letter, or when its structural tokens differ from the primary text's. | ✅ | 1 | 7 |  | StringTable.feature |
 | StringTable.SupportingTranslation | A string the primary source cannot give is translated from the supporting sources in their order; the first good translation is stored with a warning naming the source. | ✅ | 8 | 8 |  | StringTable.feature |
 | StringTable.SupportingKept | When no supporting source gives a translation, the supporting text in the language the user reads best is kept, on equal levels the first in the list; when the user reads none of them, the primary text is kept. Both get a warning. | ✅ | 7 | 7 |  | StringTable.feature |
 | StringTable.SupportingNoDrift | Adding, removing or reordering a supporting source, or changing the user's languages, does not stop a started run. | ✅ | 3 | 3 |  | StringTable.feature |
+| StringTable.LostColon | In a model answer, a token written without the colon before its closing `~` is read as the source's structural token with that colon, when the source has more of the token with the colon than the answer and never has it without the colon. As many are restored as are missing, left to right. A token dropped altogether, a colon lost inside a token and a non-structural token are not restored. The answer as it came is what gets saved when it is refused. An edit on the Review tab is never repaired. | ✅ | 7 | 19 |  | StringTable.feature |
+| StringTable.TranslatedViaList | The lines translated via a supporting source are listed with their batch, line, language and file, from the stored warnings, in batch and line order. A line that kept a supporting or its source text is not listed; an edited line, and every line of a chunk saved as a whole, leaves the list. A batch that is missing or unreadable, and an entry for a line outside its batch, are left out; the list is refused when the batches changed since the run started. | ✅ | 11 | 11 |  | StringTable.feature |
 
 ## Translation
 

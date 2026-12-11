@@ -1236,6 +1236,7 @@ Feature: StringTable
         | "0x1=~z~~sl:0.0:1.7~Hallo"                           | "0x1=~z~~sl:0.0:1.4~Hello"                           | (null)                    |
         | "0x1=~z~Hallo ~s~Welt"                               | "0x1=~z~Hello world"                                 | "~z~Hello world"          |
         | "0x1=Hallo"                                          | "0x1=~1~"                                            | (null)                    |
+        | "0x1=~sl:1.0:~Hallo"                                 | "0x1=~sl:1.0~Hello"                                  | (null)                    |
 
   Rule: StringTable.SupportingTranslation
     A string the primary source cannot give is translated from the supporting sources in their order; the first good translation is stored with a warning naming the source.
@@ -1402,3 +1403,164 @@ Feature: StringTable
       When the book is translated
       Then the model was asked 2 times
       And batch 2 is stored as "[1] hu Bravo"
+
+  Rule: StringTable.LostColon
+    In a model answer, a token written without the colon before its closing `~` is read as the source's structural token with that colon, when the source has more of the token with the colon than the answer and never has it without the colon. As many are restored as are missing, left to right. A token dropped altogether, a colon lost inside a token and a non-structural token are not restored. The answer as it came is what gets saved when it is refused. An edit on the Review tab is never repaired.
+
+    Scenario Outline: A lost colon is restored only when the source proves it
+      When the tokens of <answer> are repaired against <source>
+      Then the repaired answer is <repaired> with <count> repaired
+
+      Examples:
+        | source                         | answer                       | repaired                      | count |
+        | "~sl:1.0:~Hallo"               | "~sl:1.0~Szia"               | "~sl:1.0:~Szia"               | 1     |
+        | "~sl:~Hallo"                   | "~sl~Szia"                   | "~sl:~Szia"                   | 1     |
+        | "~sl:1.0:~A ~sl:2.0:~B"        | "~sl:1.0~X ~sl:2.0:~Y"       | "~sl:1.0:~X ~sl:2.0:~Y"       | 1     |
+        | "~sl:1.0:~A~sl:1.0:~B"         | "~sl:1.0~X~sl:1.0~Y"         | "~sl:1.0:~X~sl:1.0:~Y"        | 2     |
+        | "~z~~sl:0.0:3.5~A~sl:1.0:~B"   | "~z~~sl:0.0:3.5~XY"          | "~z~~sl:0.0:3.5~XY"           | 0     |
+        | "~sl:1.0~A~sl:1.0:~B"          | "~sl:1.0~X~sl:1.0~Y"         | "~sl:1.0~X~sl:1.0~Y"          | 0     |
+        | "~sl:0.0:3.5~A"                | "~sl:0.03.5~X"               | "~sl:0.03.5~X"                | 0     |
+        | "~sl:1.0~A"                    | "~sl:1.0~X"                  | "~sl:1.0~X"                   | 0     |
+        | "~z~~sl:1.0:~Hallo"            | "~z~~sl:1.0~Szia"            | "~z~~sl:1.0:~Szia"            | 1     |
+        | "~sl:1.0:~A~sl:1.0:~B"         | "~sl:1.0~X~sl:1.0:~Y"        | "~sl:1.0:~X~sl:1.0:~Y"        | 1     |
+        | "~sl:1.0:~A"                   | "~sl:1.0~X~sl:1.0~Y"         | "~sl:1.0:~X~sl:1.0~Y"         | 1     |
+        | "~sl:1.0:~A~sl:2.0:~B"         | "~sl:1.0~X~sl:2.0~Y"         | "~sl:1.0:~X~sl:2.0:~Y"        | 2     |
+        | "~foo:~A"                      | "~foo~X"                     | "~foo~X"                      | 0     |
+
+    Scenario: A repaired line keeps its batch place
+      Given a string table project with the texts "~sl:1.0:~Alpha", "Beta"
+      And the model then answers 1 time with the lines "[1] ~sl:1.0~x\n[2] y"
+      When the book is translated
+      Then the model was asked 1 time
+      And batch 1 is stored as "[1] ~sl:1.0:~x\n[2] y"
+      And batch 1 has the warning (null)
+      And the notes are "0001_0001: restored 1 broken token"
+
+    Scenario: Every repaired token is counted
+      Given a string table project with the texts "~sl:1.0:~Alpha", "~sl:2.0:~Beta"
+      And the model then answers 1 time with the lines "[1] ~sl:1.0~x\n[2] ~sl:2.0~y"
+      When the book is translated
+      Then batch 1 is stored as "[1] ~sl:1.0:~x\n[2] ~sl:2.0:~y"
+      And the notes are "0001_0001: restored 2 broken tokens"
+
+    Scenario: A string asked alone is repaired too
+      Given a string table project with the texts "~sl:1.0:~Alpha"
+      And the model then answers 1 time with the lines "[1] ~sl:1.0~x"
+      When the book is translated
+      Then batch 1 is stored as "[1] ~sl:1.0:~x"
+
+    Scenario: A refused answer is handed over with its lost colon
+      Given a string table project with the texts "~sl:1.0:~Alpha", "Beta"
+      And the model then answers 3 times with the lines "[1] ~sl:1.0~x"
+      When the book is translated
+      Then the rejected answers are "0001_0001 attempt 1 of 3: missing 2", "0001_0001 attempt 2 of 3: missing 2", "0001_0001 attempt 3 of 3: missing 2"
+      And rejected answer 1 was asked "[1] ~sl:1.0:~Alpha\n[2] Beta" and answered "[1] ~sl:1.0~x"
+
+    Scenario: An edit is not repaired
+      Given a string table project with the texts "~sl:1.0:~Alpha"
+      When the book is translated
+      And line 1 of batch 1 is saved as "~sl:1.0~x"
+      Then batch 1 has the warning "line 1: structural tokens differ"
+
+    Scenario: An answer via a supporting source is repaired
+      Given a string table project with the texts "~sl:1.0:~Bravo"
+      And the supporting source "English Translation.xml" in "English" with the texts "~sl:1.0:~Delta"
+      And the model then answers 3 times with the lines "no idea"
+      And the model then answers 1 time with the lines "[1] ~sl:1.0~x"
+      When the book is translated
+      Then batch 1 is stored as "[1] ~sl:1.0:~x"
+      And batch 1 has the warning "line 1: translated via English "English Translation.xml" (unnumbered line 1 of 1: "no idea")"
+
+  Rule: StringTable.TranslatedViaList
+    The lines translated via a supporting source are listed with their batch, line, language and file, from the stored warnings, in batch and line order. A line that kept a supporting or its source text is not listed; an edited line, and every line of a chunk saved as a whole, leaves the list. A batch that is missing or unreadable, and an entry for a line outside its batch, are left out; the list is refused when the batches changed since the run started.
+
+    Scenario: A line translated again via a supporting source is listed
+      Given a string table project with the texts "Das ist ein Test.", "Beta"
+      When the book is translated
+      And batch 1 is edited to "[1] Das ist ein Test.\n[2] my Beta"
+      Given the supporting source "English Translation.xml" in "English" with the texts "This is a test.", "Beta-en"
+      And the model cannot translate "Das ist ein Test."
+      When the open lines are translated again
+      And the lines translated via a supporting source are listed
+      Then the lines translated via a supporting source are "0001_0001 line 1: English, English Translation.xml"
+
+    Scenario: A line translated via a supporting source in the run is listed
+      Given a string table project with the texts "Alpha", "Bravo"
+      And the supporting source "English Translation.xml" in "English" with the texts "Charlie", "Delta"
+      And the model cannot translate "Bravo"
+      When the book is translated
+      And the lines translated via a supporting source are listed
+      Then the lines translated via a supporting source are "0001_0001 line 2: English, English Translation.xml"
+
+    Scenario: A translation without such a line lists nothing
+      Given a string table project with the texts "Alpha", "Bravo"
+      When the book is translated
+      And the lines translated via a supporting source are listed
+      Then the lines translated via a supporting source are (none)
+
+    Scenario: A line that kept the supporting text is not listed
+      Given a string table project with the texts "Alpha", "Bravo"
+      When the book is translated
+      Given batch 1 has the stored warning "line 2: English text kept from "English Translation.xml" (unchanged)"
+      When the lines translated via a supporting source are listed
+      Then the lines translated via a supporting source are (none)
+
+    Scenario: A line that kept its source text is not listed
+      Given a string table project with the texts "Alpha", "Bravo"
+      When the book is translated
+      Given batch 1 has the stored warning "line 2: source text kept (unchanged)"
+      When the lines translated via a supporting source are listed
+      Then the lines translated via a supporting source are (none)
+
+    Scenario: A listed line saved by hand leaves the list
+      Given a string table project with the texts "Das ist ein Test.", "Beta"
+      When the book is translated
+      And batch 1 is edited to "[1] Das ist ein Test.\n[2] my Beta"
+      Given the supporting source "English Translation.xml" in "English" with the texts "This is a test.", "Beta-en"
+      And the model cannot translate "Das ist ein Test."
+      When the open lines are translated again
+      And line 1 of batch 1 is saved as "Ez egy teszt."
+      And the lines translated via a supporting source are listed
+      Then the lines translated via a supporting source are (none)
+
+    Scenario: A chunk saved as a whole leaves the list
+      Given a string table project with the texts "Das ist ein Test.", "Beta"
+      When the book is translated
+      And batch 1 is edited to "[1] Das ist ein Test.\n[2] my Beta"
+      Given the supporting source "English Translation.xml" in "English" with the texts "This is a test.", "Beta-en"
+      And the model cannot translate "Das ist ein Test."
+      When the open lines are translated again
+      And batch 1 is edited to "[1] Ez egy teszt.\n[2] my Beta"
+      And the lines translated via a supporting source are listed
+      Then the lines translated via a supporting source are (none)
+
+    Scenario: A deleted batch is not listed
+      Given a string table project with the texts "Alpha", "Bravo"
+      When the book is translated
+      Given batch 1 has the stored warning "line 2: translated via English "English Translation.xml" (unchanged)"
+      When batch 1 is deleted
+      And the lines translated via a supporting source are listed
+      Then the lines translated via a supporting source are (none)
+
+    Scenario: The list is in batch and line order
+      Given a string table project with the texts "Alpha", "Bravo", "Charlie", "Delta", "Echo", "Foxtrot"
+      And a chunk holds at most 3 words
+      When the book is translated
+      Given batch 2 has the stored warning "line 3: translated via English "English Translation.xml" (unchanged); line 1: translated via English "English Translation.xml" (unchanged)"
+      And batch 1 has the stored warning "line 2: translated via French "French Translation.xml" (unchanged)"
+      When the lines translated via a supporting source are listed
+      Then the lines translated via a supporting source are "0001_0001 line 2: French, French Translation.xml", "0001_0002 line 1: English, English Translation.xml", "0001_0002 line 3: English, English Translation.xml"
+
+    Scenario: An entry for a line outside its batch is left out
+      Given a string table project with the texts "Alpha", "Bravo"
+      When the book is translated
+      Given batch 1 has the stored warning "line 9: translated via English "English Translation.xml" (unchanged)"
+      When the lines translated via a supporting source are listed
+      Then the lines translated via a supporting source are (none)
+
+    Scenario: Changed batches refuse the list
+      Given a string table project with the texts "Alpha", "Bravo"
+      When the book is translated
+      Given a chunk holds at most 1 word
+      When the lines translated via a supporting source are listed
+      Then the check is refused with "The chunks of the source changed since the run started"

@@ -157,6 +157,22 @@ public sealed class StringTableSource : ITranslationSource, ILineRepairer
             .ToList();
     }
 
+    public IReadOnlyList<TranslatedViaLine> FindTranslatedVia(
+        ChunkStore store, IReadOnlyDictionary<string, string> warnings)
+    {
+        TranslationSources.EnsureSameLayout(this, _paths);
+        var found = new List<TranslatedViaLine>();
+        foreach (var (id, texts, lines) in StoredBatches(store))
+            foreach (var entry in LineWarnings.Parse(warnings.GetValueOrDefault(id.ToString()))
+                         .OrderBy(e => e.Line))
+            {
+                if (entry.Line < 1 || entry.Line > texts.Count) continue;
+                if (LineWarnings.ParseTranslatedVia(entry.Text) is not var (language, file)) continue;
+                found.Add(new TranslatedViaLine(id, entry.Line, language, file, texts[entry.Line - 1], lines[entry.Line - 1]));
+            }
+        return found;
+    }
+
     public Task<ChunkRepair> RepairAsync(ChunkJob job, string stored, string? warning, CancellationToken ct)
     {
         var texts = _batches[job.Chunk.Id.Index - 1].Texts;
@@ -475,7 +491,17 @@ public sealed class StringTableSource : ITranslationSource, ILineRepairer
                     answer = new Answer(salvaged.Texts, salvaged.Reason);
                 }
                 if (closed > 0) job.OnNote($"closed {closed} broken {(closed == 1 ? "prefix" : "prefixes")}");
-                return answer;
+                var restored = 0;
+                var lines = new string?[answer.Lines.Count];
+                for (var i = 0; i < lines.Length; i++)
+                {
+                    if (answer.Lines[i] is not { } line) continue;
+                    var (fixedLine, count) = format.RepairTokens(texts[i], line);
+                    lines[i] = fixedLine;
+                    restored += count;
+                }
+                if (restored > 0) job.OnNote($"restored {restored} broken {(restored == 1 ? "token" : "tokens")}");
+                return answer with { Lines = lines };
             };
         }
 

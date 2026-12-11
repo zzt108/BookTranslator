@@ -38,6 +38,46 @@ public sealed partial class Rdr2StringTableFormat : IStringTableFormat
     [GeneratedRegex(@"^~(z|sl:[0-9:.]*|[0-9]+[A-Za-z]*)~$")]
     private static partial Regex StructuralToken();
 
+    /// <summary>
+    /// Restores a lost colon before the closing tilde: <c>~sl:1.0~</c> for <c>~sl:1.0:~</c>. Only when the source proves
+    /// the code (it has more of the colon form than the translation and none of the colonless form), as many as are
+    /// missing, left to right.
+    /// </summary>
+    public (string Text, int Repaired) RepairTokens(string source, string translation)
+    {
+        var inSource = Count(source);
+        var inTranslation = Count(translation);
+        var toRestore = new Dictionary<string, int>(StringComparer.Ordinal);
+        foreach (var (token, wanted) in inSource)
+        {
+            if (!token.EndsWith(":~", StringComparison.Ordinal) || !StructuralToken().IsMatch(token)) continue;
+            var colonless = token[..^2] + "~";
+            inTranslation.TryGetValue(token, out var have);
+            inTranslation.TryGetValue(colonless, out var surplus);
+            if (wanted <= have || surplus == 0 || inSource.ContainsKey(colonless)) continue;
+            toRestore[colonless] = Math.Min(wanted - have, surplus);
+        }
+        if (toRestore.Count == 0) return (translation, 0);
+
+        var repaired = 0;
+        var text = AnyToken().Replace(translation, match =>
+        {
+            if (!toRestore.TryGetValue(match.Value, out var left) || left == 0) return match.Value;
+            toRestore[match.Value] = left - 1;
+            repaired++;
+            return match.Value[..^1] + ":~";
+        });
+        return (text, repaired);
+    }
+
+    private static Dictionary<string, int> Count(string text)
+    {
+        var counts = new Dictionary<string, int>(StringComparer.Ordinal);
+        foreach (Match match in AnyToken().Matches(text))
+            counts[match.Value] = counts.GetValueOrDefault(match.Value) + 1;
+        return counts;
+    }
+
     public StringTableDocument Read(string path)
     {
         var units = new List<StringUnit>();

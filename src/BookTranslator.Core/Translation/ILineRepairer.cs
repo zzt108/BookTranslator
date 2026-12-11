@@ -11,6 +11,10 @@ public sealed record SuspectLine(ChunkId Chunk, int Line, string Reason, string 
     public bool Open => !KeptBefore && !Accepted;
 }
 
+/// <summary>A line that a supporting source translated, from the stored warning of its chunk.</summary>
+public sealed record TranslatedViaLine(ChunkId Chunk, int Line, string Language, string File,
+                                       string Source, string Translation);
+
 /// <summary>
 /// A chunk after its open lines were handled again. <paramref name="Asked"/> counts every handled line, one without a
 /// request too; <paramref name="Failed"/> those still not translated: they kept a source or a supporting text.
@@ -25,6 +29,9 @@ public interface ILineRepairer
 {
     /// <param name="warnings">The chunk warnings of <c>run.json</c>, chunk id to warning text.</param>
     IReadOnlyList<SuspectLine> FindSuspects(ChunkStore store, IReadOnlyDictionary<string, string> warnings);
+
+    /// <summary>The lines whose stored warning says a supporting source translated them, in chunk and line order.</summary>
+    IReadOnlyList<TranslatedViaLine> FindTranslatedVia(ChunkStore store, IReadOnlyDictionary<string, string> warnings);
 
     /// <summary>
     /// Asks the open suspect lines of the stored chunk, each alone; the other lines stay as they are.

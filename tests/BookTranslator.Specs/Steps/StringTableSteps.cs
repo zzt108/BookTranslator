@@ -171,6 +171,24 @@ public sealed class StringTableSteps(TempFolder temp, RunContext context)
         catch (InvalidOperationException ex) { _checkRefusal = ex.Message; }
     }
 
+    private IReadOnlyList<string> _via = [];
+
+    [When("the lines translated via a supporting source are listed")]
+    public void WhenViaListed()
+    {
+        var source = (ILineRepairer)TranslationSources.Load(context.Project, context.Paths);
+        try
+        {
+            _via = source.FindTranslatedVia(new ChunkStore(context.Paths.Chunks), RunManifest.Load(context.Paths)?.Warnings ?? [])
+                .Select(v => $"{v.Chunk} line {v.Line}: {v.Language}, {v.File}")
+                .ToList();
+        }
+        catch (InvalidOperationException ex) { _checkRefusal = ex.Message; }
+    }
+
+    [Then("the lines translated via a supporting source are {}")]
+    public void ThenViaListed(ListArg lines) => _via.Should().Equal(lines.Items);
+
     private IReadOnlyList<SuspectLine> Find(ILineRepairer source) => source
         .FindSuspects(new ChunkStore(context.Paths.Chunks), RunManifest.Load(context.Paths)?.Warnings ?? []);
 
@@ -255,6 +273,15 @@ public sealed class StringTableSteps(TempFolder temp, RunContext context)
 
     [Then(@"the closed answer is ([\s\S]*) with (\d+) closed")]
     public void ThenClosed(LinesArg text, int closed) => _closed.Should().Be((text.Value, closed));
+
+    private (string Text, int Repaired) _repaired;
+
+    [When(@"the tokens of ([\s\S]*) are repaired against ([\s\S]*)")]
+    public void WhenTokensRepaired(LinesArg answer, LinesArg source) =>
+        _repaired = new Rdr2StringTableFormat().RepairTokens(source.Value, answer.Value);
+
+    [Then(@"the repaired answer is ([\s\S]*) with (\d+) repaired")]
+    public void ThenRepaired(LinesArg text, int repaired) => _repaired.Should().Be((text.Value, repaired));
 
     [Then("the kept lines are {}")]
     public void ThenKept(ListArg lines) => (_salvaged?.Texts ?? [])

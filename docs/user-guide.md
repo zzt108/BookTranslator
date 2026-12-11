@@ -150,7 +150,15 @@ suspect line ─┬─ open ───────────────► Tra
 | `given up` | is the source text or a supporting source's text, kept because no translation succeeded |
 
 `Translate open lines again` asks for a `given up` line from the supporting sources only; `Accept` stops that. A line
-it then translates leaves the list, and its chunk gets the warning `translated via <Language>`.
+it then translates leaves the suspect list, and its chunk gets the warning `translated via <Language>`.
+
+### Lines translated from a supporting source
+
+Under the suspect lines, `Translated via a supporting source (n)` lists every line that a supporting source
+translated, whether in the full run or in `Translate open lines again`. It shows the chunk, the line, the language,
+the source text and the translation. The list is built from the chunk warnings, so it is still there after a restart.
+It is not asked again: `Edit` a line you do not like and `Save`, and it leaves the list. Saving a whole chunk also
+removes its lines from the list. A line can be in both lists, for example when it is also `repeated`.
 
 A suspect line is not always wrong. A company name stays as it is, and three different sources can rightly have one
 translation.
@@ -178,6 +186,9 @@ line holds the source text in the output.
   those lines are asked again.
 - The check does not catch everything. Short lines and fragments left in the source language are not listed. Chunks
   marked ⚠ are worth a look too.
+- A model sometimes drops the colon before the closing `~` of a subtitle timing code (`~sl:1.0~` for `~sl:1.0:~`).
+  When the source proves which code was meant, the app puts the colon back and writes `restored n broken tokens` to
+  the run notes. A code dropped altogether is not restored; the line is asked again as before.
 - You can check and accept while the run is still going. `Edit` waits until no job runs for that project.
 
 ## What now?
