@@ -1,42 +1,44 @@
 # Review — Input formats, footnotes and table of contents
 
-Phase 4, 2026-12-11. Branch `feature/input-formats` (commits `e11faa8`, `b81d127`) against `main`.
+Phase 4, 2026-12-11, updated after the follow-up tasks 16–20. Branch `feature/input-formats` (commits `e11faa8`,
+`b81d127`, follow-ups `dce7c68`, docs `26d1188`) against `main`.
 
 ## 1. Summary & verdict
 
 The feature is complete against `spec.md`: all three new readers, footnotes for EPUB / DOCX / Markdown, the source
 TOC in the output EPUB, the label chapter, the book `LayoutHash` and the drift rules are in place, and every rule of
-§5 has scenarios. Build green with 0 warnings, **859 / 859 tests green** (`-c Release`).
+§5 has scenarios. Build green with 0 warnings, **867 / 867 tests green** (`-c Release`; 859 before the follow-ups).
 
 On the local source books (read-only measurement, §4 "Cost of `LayoutHashOf`"), reading takes at most 713 ms (a
 0.6 MB PDF, 778 paragraphs); every EPUB, the 23.9 MB one included, reads in under 70 ms. No cache is needed. The same
 run shows the EPUB footnote detection working on real books: *The Case Against Reality* gives 320 notes with 320
 marks, *Zhuangzi* 97 / 97; the TOC is found in every EPUB (8–130 entries).
 
-**Verdict: ready to merge after the manual check (task 15)**, with two Medium findings recommended as follow-ups
-before merging (R1, R2). Neither breaks existing behaviour; both affect output quality on real books.
+**Verdict: ready to merge after the manual check (task 15).** The two Medium findings (R1, R2) and the Low ones
+R3, R4 (message) and R6 are fixed by tasks 16–20 and re-checked below; R5 is information only. Nothing is open
+except the manual check.
 
 ## 2. Spec compliance checklist
 
 | Spec item | Status | Note |
 |---|---|---|
 | §3.1 `Book.Toc`, `TocEntry` | ✅ | |
-| §3.2 `StrictText`, `PlainTextReader` | ✅ | R6: BOM-less UTF-16 slips through |
-| §3.2 `MarkdownReader`, `FrontMatter` | ✅ | R3: a leading thematic break can swallow text |
-| §3.2 `DocxReader` (styles, text boxes, Word TOC, tracked changes, notes, core.xml) | ✅ | R2: inherited heading styles not found |
+| §3.2 `StrictText`, `PlainTextReader` | ✅ | R6 fixed (task 20) |
+| §3.2 `MarkdownReader`, `FrontMatter` | ✅ | R3 fixed (task 18), see N1 |
+| §3.2 `DocxReader` (styles, text boxes, Word TOC, tracked changes, notes, core.xml) | ✅ | R2 fixed (task 17) |
 | §3.2 `HeadingChapters`, `NoteCollector` | ✅ | |
 | §3.2 `EpubReader`, `XhtmlBlocks` (entities, ids, notes, nav / NCX, fallback) | ✅ | |
 | §3.2 PDF bookmarks | ✅ | |
 | §3.3 label chapter, `IsTargetText`, `LayoutHash` | ✅ | |
 | §3.3 `FootnoteMarkCheck` in `TranslateAsync` and `CheckEdit`, warning only | ✅ | Extra: `[^n] 3 times` wording |
-| §3.3 `EnsureSameLayout` in `CheckEdit` and `OutputBuilder.Write` | ✅ | R4: also reaches Review, Retranslate and metadata save |
-| §3.4 `OutputToc.Resolve` | ✅ as specified | R1: the specified mismatch fallback gives poor labels |
+| §3.3 `EnsureSameLayout` in `CheckEdit` and `OutputBuilder.Write` | ✅ | R4: also reaches Review, Retranslate and metadata save; message improved (task 19) |
+| §3.4 `OutputToc.Resolve` | ✅ | R1 fixed (task 16), §3.4 wording changed with approval |
 | §3.4 `EpubWriter` (nested nav, ids, noteref / aside) and `MarkdownWriter` | ✅ | |
 | §3.5 drift (`RunFingerprint`, `RunRestore`, `LayoutHashOf`) | ✅ | `JobService` unchanged: `LayoutHashOf` itself skips the book without a run layout |
 | §3.6 extensions and messages | ✅ | |
-| §2 file list | ⚠️ | R5: `Chunker.cs` modified, `SourceBlock.cs` and four step files new, not listed |
+| §2 file list | ⚠️ accepted | R5: `Chunker.cs` modified, `SourceBlock.cs` and four step files new, not listed |
 | §4 `LayoutHashOf` cost measured | ✅ | max 713 ms, see §1 |
-| §4 "TOC target in a chunk with a paragraph count mismatch" | ⚠️ | implemented, no scenario (part of R1) |
+| §4 "TOC target in a chunk with a paragraph count mismatch" | ✅ | two scenarios added under `Output.Toc` (task 16) |
 | `docs/user-guide.md` paragraph on old runs | ✅ | |
 | `.doc/rules-overview.md` regenerated, `Meta` green | ✅ | |
 | Task 15 manual check | ⏳ | open, user |
@@ -47,7 +49,7 @@ shared state; the readers are pure functions of the file.
 
 ## 3. Findings
 
-### R1 — Medium: a TOC label can become a whole body paragraph (`OutputToc.cs`)
+### R1 — Medium (fixed, task 16): a TOC label can become a whole body paragraph (`OutputToc.cs`)
 
 `OutputToc.Read` maps a target in a chunk whose translation has another paragraph count to the chunk's first
 translated paragraph, and `Resolve` then uses that paragraph's text as the label of an entry whose label equals its
@@ -72,7 +74,7 @@ Missing tests (same area): the §4 edge case "TOC target in a chunk with a parag
 first paragraph" has no scenario. Add two under `Output.Toc`: mismatch with the target first in the chunk (translated
 label, link to the chunk's first paragraph) and mismatch with the target later in the chunk (source label, same link).
 
-### R2 — Medium: DOCX custom heading styles are not headings (`DocxReader.cs`, `Styles`)
+### R2 — Medium (fixed, task 17): DOCX custom heading styles are not headings (`DocxReader.cs`, `Styles`)
 
 A style is a heading only by its own `w:name` (`heading N`) or its own `w:pPr/w:outlineLvl`. Word writes only the
 properties that differ from the base style, so a custom style such as "Chapter title" **based on** `Heading 1`
@@ -85,7 +87,7 @@ Recommended: resolve the `w:basedOn` chain (with a cycle guard) for the outline 
 covers an inherited level, so only an example row is added to `Reading.HeadingChapters`: style `Chapter` based on
 `Heading1` (named `heading 1`) → new chapter.
 
-### R3 — Low: a Markdown file starting with a thematic break loses text (`FrontMatter.cs`)
+### R3 — Low (fixed, task 18): a Markdown file starting with a thematic break loses text (`FrontMatter.cs`)
 
 (Flagged in task 2.) A file whose first line is `---` and which has another `---` line later (a second thematic
 break, or the underline of a setext `##` heading) is read as front matter: everything up to the second `---` is cut
@@ -96,7 +98,7 @@ of the line, an indented line, a `- item` line, or a `#` comment); otherwise the
 parsed whole. One example row under `Reading.MarkdownParagraphs`: `"---\nintro\n\ntext\n---\nmore"` → `"intro"`,
 `"text"`, `"more"`.
 
-### R4 — Low: the "reset the run" refusal now reaches more places for books
+### R4 — Low (message fixed, task 19; points 2 and 3 accepted): the "reset the run" refusal now reaches more places for books
 
 `EnsureSameLayout` was a no-op for books (`LayoutHash` was null). Now that books have a layout, every existing caller
 applies to them too, so after a chunking change (chunk size, PDF pages per chapter, source language, or a new app
@@ -123,7 +125,7 @@ Recommended: only (1): `EnsureSameLayout` says "…; restore the previous settin
 scenarios check the substring "reset the run" and stay green. (2) and (3) are accepted as they are (same as string
 tables).
 
-### R5 — Info: files changed outside the spec's §2 list
+### R5 — Info (accepted): files changed outside the spec's §2 list
 
 - `src/BookTranslator.Core/Books/Chunker.cs` — `Chunk` gets `Sources` (source paragraph index per chunk paragraph).
   The cut itself is unchanged: the same pieces in the same order. Its only production caller is `BookSource.Load`;
@@ -134,7 +136,7 @@ tables).
 
 No action needed; the deviations are small and documented.
 
-### R6 — Low: a `.txt` saved as UTF-16 without BOM is accepted as garbage (`StrictText.cs`)
+### R6 — Low (fixed, task 20): a `.txt` saved as UTF-16 without BOM is accepted as garbage (`StrictText.cs`)
 
 UTF-16 without a byte order mark is valid UTF-8 (its `00` bytes are valid characters), so it is read as text with a
 NUL after every letter instead of being refused. Notepad always writes the BOM, so it is rare.
@@ -142,18 +144,26 @@ NUL after every letter instead of being refused. Notepad always writes the BOM, 
 Recommended: refuse a text that holds U+0000 with the same message. One row under `Projects.Storage`:
 `41 00 42 00` → refused "not UTF-8 text".
 
-## 4. Recommended follow-ups
+### N1 — Info: new since the follow-ups
 
-| # | Finding | Effort | Recommendation |
-|---|---|---|---|
-| 1 | R1 label fallback + two scenarios | small | do before merge (spec §3.4 wording to approve) |
-| 2 | R2 inherited heading styles | small | do before merge |
-| 3 | R3 stricter front matter | small | do, or park in `plans-issues.md` |
-| 4 | R4 message names "restore settings" | tiny | do |
-| 5 | R6 refuse NUL characters | tiny | do, or park |
-| 6 | Task 15 manual check | user | before merge |
+- Front matter keys must now be plain (`key:`). A quoted key (`"title": x`) or a multi-line value that starts at
+  column 0 makes the block "not YAML", so the file is parsed whole and its title and author are not read. Both are
+  unusual in a book's front matter; accepted, no action.
+- `w:outlineLvl` on a paragraph is read too (`9` = body text), which is slightly more than R2 asked for; it has
+  its own scenario.
 
-Accepted follow-ups go back to Phase 2 as new tasks in `todo.md`.
+## 4. Follow-ups
+
+| # | Finding | Status |
+|---|---|---|
+| 1 | R1 label fallback + two scenarios | done, task 16 (`dce7c68`) |
+| 2 | R2 inherited heading styles | done, task 17 (`dce7c68`) |
+| 3 | R3 stricter front matter | done, task 18 (`dce7c68`) |
+| 4 | R4 message names "restore settings" | done, task 19 (`dce7c68`) |
+| 5 | R6 refuse NUL characters | done, task 20 (`dce7c68`) |
+| 6 | Task 15 manual check | open, user, before merge |
+
+`README.md` and `docs/user-guide.md` were updated for the follow-ups (`26d1188`).
 
 ## 5. Diagrams (as built)
 
@@ -180,8 +190,8 @@ note right of Block : not in spec 2 (R5)
 [NoteCollector] --> [Book]
 [PlainTextReader] --> [Book]
 Pdf --> [Book]
-note bottom of [DocxReader] : R2 - heading only by own\nstyle name or outline level
-note bottom of [FrontMatter] : R3 - leading thematic break\nread as front matter
+note bottom of [DocxReader] : R2 fixed - heading by own or\ninherited (basedOn) style name or outline level
+note bottom of [FrontMatter] : R3 fixed - only a block of\nYAML-like lines is front matter
 @enduml
 ```
 
@@ -200,8 +210,8 @@ if (chunk of the target translated?) then (yes)
     :label = translated target or label chapter line;
   else (no)
     :target = first paragraph of the chunk;
-    :label = first translated paragraph of the chunk;
-    note right: R1 - may be a long body paragraph\nproposed: source label unless the target\nis the chunk's first paragraph
+    :label = first translated paragraph if it is the target,\nelse the source label;
+    note right: R1 fixed - the source label unless\nthe target is the chunk's first paragraph
   endif
 else (no)
   :entry left out;
@@ -223,6 +233,6 @@ skinparam componentStyle rectangle
 [ProjectService.ReviewAsync\n(Review tab)] --> Ensure
 [TranslationRun.RetranslateAsync] --> Ensure
 [ProjectMetadata.Save\n(title, authors)] --> [OutputBuilder.Write\n(rebuild, run end)]
-note right of Ensure : run layout differs ->\n"reset the run"\n(R4: Review, Retranslate and\nmetadata save not named in spec 3.3)
+note right of Ensure : run layout differs ->\n"restore the previous settings\nor reset the run"\n(R4: Review, Retranslate and\nmetadata save not named in spec 3.3)
 @enduml
 ```
