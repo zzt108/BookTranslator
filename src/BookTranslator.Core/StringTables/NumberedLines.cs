@@ -14,12 +14,16 @@ public sealed record SalvagedLines(IReadOnlyList<string?> Texts, string Reason);
 /// <summary>A batch as the model sees it: one <c>[n] text</c> line per string.</summary>
 public static partial class NumberedLines
 {
-    [GeneratedRegex(@"^\s*\[(\d{1,9})\](.*)$")]
+    [GeneratedRegex(@"^\s*\[([0-9]{1,9})\](.*)$")]
     private static partial Regex Line();
 
     // A prefix that lost its ']': whatever follows the number cannot be trusted.
     [GeneratedRegex(@"^\s*\[([0-9]{1,9})(?![0-9\]])")]
     private static partial Regex Unclosed();
+
+    // A prefix whose ']' came out as another character.
+    [GeneratedRegex(@"^\s*\[([0-9]{1,9})([>~|])")]
+    private static partial Regex Bent();
 
     public static string Format(IReadOnlyList<string> texts) =>
         string.Join('\n', texts.Select((text, i) => text.AsSpan().IndexOfAny('\r', '\n') < 0
@@ -83,6 +87,29 @@ public static partial class NumberedLines
             else return null;
         }
         return failures.Count > 0 ? new SalvagedLines(texts, string.Join("; ", failures)) : null;
+    }
+
+    /// <summary>
+    /// The model answer with every provably bent bracket closed, and how many were closed: only in an answer with
+    /// <paramref name="count"/> lines, under the line's own number, and not where a <paramref name="token"/> starts.
+    /// </summary>
+    public static (string Text, int Closed) CloseBentPrefixes(string response, int count, Regex token)
+    {
+        var lines = SplitLines(response);
+        if (lines.Count != count) return (response, 0);
+
+        int closed = 0;
+        for (int i = 0; i < count; i++)
+        {
+            if (Bent().Match(lines[i]) is not { Success: true } bent || !IsNumber(bent.Groups[1].Value, i + 1))
+                continue;
+            int at = bent.Groups[2].Index;
+            // "[34~Z~text": a token starts here, so the bracket is not bent but missing
+            if (token.Match(lines[i], at) is { Success: true } found && found.Index == at) continue;
+            lines[i] = $"{lines[i][..at]}]{lines[i][(at + 1)..]}";
+            closed++;
+        }
+        return closed > 0 ? (string.Join('\n', lines), closed) : (response, 0);
     }
 
     private static List<string> SplitLines(string response) =>

@@ -99,8 +99,14 @@
     <div class="row">
         <button title="Loads the selected model" @onclick="() => Try(() => Engine.StartInBackground(_profileId))">Start the engine</button>
         <button title="Translates one sentence; available when the engine is Ready" @onclick="TestAsync" disabled="@(_testing || (!Settings.Current.FakeModel && Engine.Status.State != EngineState.Ready))">
-            Translate a test sentence into Hungarian
+            Translate a test sentence to
         </button>
+        <select aria-label="Test language" title="Language the test sentence is translated into" @bind="_testLanguage" @bind:after="() => _testResult = null" disabled="@_testing">
+            @foreach (var name in LanguageCodes.Names)
+            {
+                <option value="@name">@name</option>
+            }
+        </select>
     </div>
     @if (_testResult is not null)
     {
@@ -122,6 +128,7 @@
     private string? _externalPath;
     private string? _modelPath;
     private string? _testResult;
+    private string _testLanguage = "Hungarian";
     private bool _checking;
     private bool _testing;
     private EnginePlan? _plan;
@@ -167,7 +174,7 @@
     {
         _testing = true;
         _testResult = null;
-        await Try(async () => _testResult = await Engine.TestTranslationAsync("Hungarian", CancellationToken.None));
+        await Try(async () => _testResult = await Engine.TestTranslationAsync(_testLanguage, CancellationToken.None));
         _testing = false;
     }
 }

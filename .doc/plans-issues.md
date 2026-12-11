@@ -23,26 +23,11 @@ copied (seen on 2026-12-07).
 Open: show the real log folder in the app (Setup page), a log root outside `%LOCALAPPDATA%`, or only a note for
 development. A configurable retention was asked for (minimum 2 days); 14 days is the current fixed value.
 
-### A project created from an empty file (2026-12-07)
-
-Found with "Placeholder title bug": a deleted "Holotropic Mind" project in the Recycle Bin has
-`"sourceSha256": "e3b0c442…b855"`, the SHA-256 of zero bytes. An upload (drag and drop?) produced an empty source
-file and still became a project. Expected: an empty or unreadable book is refused before a project is made.
-
 ### Unsaved changes of the other Source tab fields are not seen by a job (2026-12-07)
 
 Languages, chunk size, PDF pages and profile are saved only by **Save**; a job started without it uses the stored
 values. The translated title and the authors are saved on change since "Title and author".
 Open: warn on unsaved changes when a job is started.
-
-### Setup test button has a fixed target language (2026-12-09)
-
-**Actual:** Setup, section "3. Test": the button reads "Translate a test sentence into Hungarian" and always
-translates into Hungarian (`Setup.razor` calls `Engine.TestTranslationAsync("Hungarian", ...)`).
-**Expected:** the button reads "Translate a test sentence to" with a language selector beside it, and the test uses the
-selected language. Neighbour: the language selectors in `SourceTab.razor` (see the idea "Favorite languages"); the new
-selector should share the same language list.
-(Reported 26-12-09 during the Dashboard profile picker manual check. Not analysed further; no draft yet.)
 
 ### A failed queue row does not show when it failed (2026-12-09)
 
@@ -70,29 +55,6 @@ in place of `[n]`, so the line loses its `]`; the retries repeat the same break,
 asked alone. Fixed in `.doc/26-12-10 Unclosed line prefix bug/` (keep the good lines, ask only the broken ones),
 PR 18; checked on the RDR2 run on 2026-12-11.
 
-### `NumberedLines.Parse` throws on a non-ASCII digit in a line prefix (2026-12-10)
-
-Found in the spec review of `.doc/26-12-10 Unclosed line prefix bug/` (S6). The `Line` regex uses `\d`, which in .NET
-matches every Unicode decimal digit (`１`, `١`, …), but `int.Parse(…, CultureInfo.InvariantCulture)` accepts only
-`0`–`9` and throws `FormatException`. That is not a `BadAnswerException`, so a model answer like `[１] x` would fail the
-run instead of being asked again. Unlikely with the current models. Fix: `[0-9]` in `Line` (or `RegexOptions.ECMAScript`)
-and `int.TryParse`; the new `Salvage` of that bug folder already reads numbers this way.
-
-### A line with a broken `]` is asked again although its text is fine (2026-12-11)
-
-Seen in the RDR2 run of 2026-12-11 (03:36–06:33, batches 0001_1421–0001_1720), from the app log and
-`logs\rejected\`. Since PR 18, `NumberedLines.Salvage` keeps the good lines of a batch and asks only the lines with an
-unclosed prefix again, one by one. In this run that happened 62 times (53 alone, 9 together with a token failure);
-the rejected answers hold 106 such prefixes: `[n>` 60, `[n~` 45, `[n|` 1. The text after the prefix is a normal
-translation, and the broken prefix does not depend on the source line (92 of 104 sources do not start with `~`).
-Idea: accept `[n>`, `[n~` and `[n|` as the prefix of line `n` when the number is exactly the expected one and the
-line count matches, so the line is kept instead of asked again. Keep the other checks (tokens, suspect lines) on it.
-Open: which characters to accept (only these three, or any one non-digit, non-space character in place of `]`), and
-whether such a line still counts in the log or the rejected answers (diagnostics).
-Not to loosen: `missing n`. In batches 1421, 1465, 1488 and 1504 the model dropped a line from the middle and
-renumbered the rest (source `[38]` answered as `[36]`); only the line count shows that, and the batch must be refused.
-Needs its own feature folder (Phase 1).
-
 ### A batch answer refused for its structural tokens is not saved (2026-12-10)
 
 Seen in the RDR2 run of `.doc/26-12-10 Unclosed line prefix bug/` task 5: batch 0001_1383 passed the numbering check,
@@ -105,19 +67,8 @@ the echo (a line that starts with its own source) and keep the translated part, 
 source. Not saved today: rejected answers are saved only for numbering failures (rule `StringTable.RejectedAnswer`).
 Needs its own feature folder (Phase 1).
 
-### String table batches are saved with untranslated or repeated lines, without a warning (2026-12-10)
-
-Measured on the 1407 stored chunks of the RDR2 `german-translation` run. 569 of 36009 dialogue lines (4 words or more)
-are identical to the German source; 511 of them sit in 27 batches with at least 10 such lines. In batch 0001_1093, 22
-lines hold the same German sentence (`Ich hab' dich nicht gefragt.`) in place of different sources. Numbering and
-structural tokens match, so nothing is asked again and no warning is written. 58 more lines repeat the source in front
-of the translation (`<German> -> <Hungarian>`). Implemented in `.doc/26-12-10 Translation check/` (rules
-`StringTable.SuspectLines`, `SuspectRetry`, `StoredCheck`, `Repair`, `Accepted`); the manual check is open (below).
-
 ## Waiting for a manual check
 
-- **Translation check**, `.doc/26-12-10 Translation check/` task 11 (PR #19): on `german-translation`,
-  `Check translation` and `Translate open lines again` on the Review tab.
 - **Atomic write access denied bug**, `.doc/26-12-09 Atomic write access denied bug/` task 6 (rules
   `Files.AtomicWrite`, `Files.SharedRead`; merged, PR #12): a full translation with the Run tab open until at least
   50 chunks are saved; the job does not fail on the manifest save and the log has no "Access to the path is denied".
@@ -332,8 +283,7 @@ Open questions:
 ### Favorite languages (2026-12-09)
 
 The user can mark favorite languages; they are listed at the top of every language selector (the project's From and To
-selectors in `SourceTab.razor`, the Setup test selector once it exists, see the issue "Setup test button has a fixed
-target language"). Needs its own feature folder (Phase 1). Open: where the favorites are stored (app settings, not per
+selectors in `SourceTab.razor` and the test language selector on Setup). Needs its own feature folder (Phase 1). Open: where the favorites are stored (app settings, not per
 project), how they are edited (a Settings section or a star in the selector).
 (Reported 26-12-09 during the Dashboard profile picker manual check.)
 
@@ -341,6 +291,16 @@ project), how they are edited (a Settings section or a star in the selector).
 
 Kept as one-liners; the details live in the feature folders.
 
+- **A project created from an empty file** (2026-12-11): `.doc/26-12-11 Small fixes/`, rule `Projects.Storage`;
+  empty, unreadable and textless books are refused, branch `bug/small-fixes` (PR #20). Upload refusal not checked by hand.
+- **A non-ASCII digit in a line prefix fails the run** (2026-12-11): same folder, rule `StringTable.NumberedLines`.
+- **A line with a broken `]` is asked again** (2026-12-11): same folder, rule `StringTable.BentPrefix`; `[n>`, `[n~`
+  and `[n|` are closed in model answers.
+- **Setup test button has a fixed target language** (2026-12-11): same folder, a language selector. Manual check
+  passed.
+- **String table batches saved with untranslated or repeated lines** (2026-12-11): `.doc/26-12-10 Translation
+  check/`, rules `StringTable.SuspectLines`, `SuspectRetry`, `StoredCheck`, `Repair`, `Accepted`, merged (PR #19).
+  Manual check done (task 11; the counts before a first fix could not be seen any more).
 - **String table runs spend about half their time on retries** (2026-12-10): `.doc/26-12-10 String table retries
   bug/`, rules `Translation.Retry`, `Translation.OutputLimit`, `StringTable.BatchRetry`, `StringTable.Fallback`,
   `Run.RetryLog`, branch `bug/string-table-retries` (PR #16). Manual check passed.

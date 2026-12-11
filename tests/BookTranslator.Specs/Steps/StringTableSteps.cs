@@ -235,6 +235,15 @@ public sealed class StringTableSteps(TempFolder temp, RunContext context)
     [When(@"the response ([\s\S]*) is salvaged as (\d+) numbered lines")]
     public void WhenSalvaged(LinesArg response, int count) => _salvaged = NumberedLines.Salvage(response.Value, count);
 
+    private (string Text, int Closed) _closed;
+
+    [When(@"the bent prefixes of ([\s\S]*) are closed for (\d+) lines")]
+    public void WhenBentClosed(LinesArg response, int count) => _closed =
+        NumberedLines.CloseBentPrefixes(response.Value, count, new Rdr2StringTableFormat().Tokens.Token);
+
+    [Then(@"the closed answer is ([\s\S]*) with (\d+) closed")]
+    public void ThenClosed(LinesArg text, int closed) => _closed.Should().Be((text.Value, closed));
+
     [Then("the kept lines are {}")]
     public void ThenKept(ListArg lines) => (_salvaged?.Texts ?? [])
         .Select((text, i) => text is null ? null : $"{i + 1}: {text}").OfType<string>().Should().Equal(lines.Items);
