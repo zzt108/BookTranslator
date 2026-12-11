@@ -78,6 +78,21 @@ matches every Unicode decimal digit (`１`, `١`, …), but `int.Parse(…, Cult
 run instead of being asked again. Unlikely with the current models. Fix: `[0-9]` in `Line` (or `RegexOptions.ECMAScript`)
 and `int.TryParse`; the new `Salvage` of that bug folder already reads numbers this way.
 
+### A line with a broken `]` is asked again although its text is fine (2026-12-11)
+
+Seen in the RDR2 run of 2026-12-11 (03:36–06:33, batches 0001_1421–0001_1720), from the app log and
+`logs\rejected\`. Since PR 18, `NumberedLines.Salvage` keeps the good lines of a batch and asks only the lines with an
+unclosed prefix again, one by one. In this run that happened 62 times (53 alone, 9 together with a token failure);
+the rejected answers hold 106 such prefixes: `[n>` 60, `[n~` 45, `[n|` 1. The text after the prefix is a normal
+translation, and the broken prefix does not depend on the source line (92 of 104 sources do not start with `~`).
+Idea: accept `[n>`, `[n~` and `[n|` as the prefix of line `n` when the number is exactly the expected one and the
+line count matches, so the line is kept instead of asked again. Keep the other checks (tokens, suspect lines) on it.
+Open: which characters to accept (only these three, or any one non-digit, non-space character in place of `]`), and
+whether such a line still counts in the log or the rejected answers (diagnostics).
+Not to loosen: `missing n`. In batches 1421, 1465, 1488 and 1504 the model dropped a line from the middle and
+renumbered the rest (source `[38]` answered as `[36]`); only the line count shows that, and the batch must be refused.
+Needs its own feature folder (Phase 1).
+
 ### A batch answer refused for its structural tokens is not saved (2026-12-10)
 
 Seen in the RDR2 run of `.doc/26-12-10 Unclosed line prefix bug/` task 5: batch 0001_1383 passed the numbering check,
