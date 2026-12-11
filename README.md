@@ -98,7 +98,7 @@ If the languages, the chunk size, the glossary or the model settings change afte
 lists the differences. Either restore the previous settings, or reset the run: the old chunks move to the
 project's `archive` folder.
 
-Languages: Czech, Danish, Dutch, English, French, German, Hungarian, Italian, Polish, Portuguese, Romanian,
+Languages: Czech, Danish, Dutch, English, French, German, Hungarian, Italian, Polish, Portuguese, Romanian, Russian,
 Slovak, Spanish. Only a few have been tried with the model; judge yours with a trial.
 
 ## The queue and overnight runs

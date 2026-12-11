@@ -18,6 +18,7 @@ public static class LanguageCodes
         ["Polish"] = "pl",
         ["Portuguese"] = "pt",
         ["Romanian"] = "ro",
+        ["Russian"] = "ru",
         ["Slovak"] = "sk",
         ["Spanish"] = "es",
     };
