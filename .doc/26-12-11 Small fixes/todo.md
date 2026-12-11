@@ -78,7 +78,7 @@ regenerates the overview:
 
 ## Manual check (last)
 
-- [ ] **8. Manual check** with the app restarted from the new build (the user runs it):
+- [x] **8. Manual check** with the app restarted from the new build (the user runs it):
   - dropping an empty `.epub` and a renamed text file as `.epub` is refused with the message, and no project appears;
   - an EPUB and a PDF that already are projects are reported as duplicates (so real books pass the check), then
     discarded;
@@ -87,6 +87,10 @@ regenerates the overview:
     a plain `[n>`.
 
   **Verification:** the user confirms each point; the result is noted here.
+
+  Result (user): the Setup test with German (third point) passed; it needs a startable engine. The other points were
+  not checked by hand. Related evidence: the notes of tasks 3 and 6.
+  Closed on the user's decision with those points unchecked by hand.
 
 ## Follow-ups from the test review
 

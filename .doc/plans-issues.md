@@ -69,8 +69,6 @@ Needs its own feature folder (Phase 1).
 
 ## Waiting for a manual check
 
-- **Small fixes**, `.doc/26-12-11 Small fixes/` task 8 (rules `Projects.Storage`, `StringTable.BentPrefix`;
-  PR #20): refusal of a broken upload, real books reported as duplicates, a German test sentence on Setup.
 - **Atomic write access denied bug**, `.doc/26-12-09 Atomic write access denied bug/` task 6 (rules
   `Files.AtomicWrite`, `Files.SharedRead`; merged, PR #12): a full translation with the Run tab open until at least
   50 chunks are saved; the job does not fail on the manifest save and the log has no "Access to the path is denied".
@@ -294,12 +292,12 @@ project), how they are edited (a Settings section or a star in the selector).
 Kept as one-liners; the details live in the feature folders.
 
 - **A project created from an empty file** (2026-12-11): `.doc/26-12-11 Small fixes/`, rule `Projects.Storage`;
-  empty, unreadable and textless books are refused, branch `bug/small-fixes` (PR #20). Manual check pending.
+  empty, unreadable and textless books are refused, branch `bug/small-fixes` (PR #20). Upload refusal not checked by hand.
 - **A non-ASCII digit in a line prefix fails the run** (2026-12-11): same folder, rule `StringTable.NumberedLines`.
 - **A line with a broken `]` is asked again** (2026-12-11): same folder, rule `StringTable.BentPrefix`; `[n>`, `[n~`
   and `[n|` are closed in model answers.
 - **Setup test button has a fixed target language** (2026-12-11): same folder, a language selector. Manual check
-  pending.
+  passed.
 - **String table batches saved with untranslated or repeated lines** (2026-12-11): `.doc/26-12-10 Translation
   check/`, rules `StringTable.SuspectLines`, `SuspectRetry`, `StoredCheck`, `Repair`, `Accepted`, merged (PR #19).
   Manual check done (task 11; the counts before a first fix could not be seen any more).
