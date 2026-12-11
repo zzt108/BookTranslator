@@ -40,10 +40,11 @@ touches a rule or a scenario also regenerates `.doc/rules-overview.md`.
   word. `.doc/plans-issues.md`: "Chinese as a language" moves to Done; new entries for Chinese PDF paragraphs and the
   spurious dialogue dash.
   - Verification: `.doc/rules-overview.md` matches the features (`Meta` scenarios green); both files read through.
-- [ ] **8. Manual check (the user).** Create a project from a Chinese EPUB, look at the word and chunk counts on the
+- [x] **8. Manual check (the user).** Create a project from a Chinese EPUB, look at the word and chunk counts on the
   Source tab, run a trial, then a full run. This is the only check of the wiring in `BookSource`,
   `StringTableSource` and `ProjectService`.
   - Verification: the counts are close to the number of Chinese characters; no chunk is cut off.
+  - Done: the user reported on 2026-12-11 that the check with a Chinese EPUB passed.
 
 ## Review follow-ups (`review.md`, 2026-12-11)
 
