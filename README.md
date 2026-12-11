@@ -4,6 +4,8 @@ A Windows tray app that translates EPUB and PDF books, and game string tables (X
 running on your own computer. It installs and runs [llama.cpp](https://github.com/ggml-org/llama.cpp)'s
 `llama-server`, and you use it in the browser. The book text is not sent to a translation service.
 
+New here? The [user's guide](docs/user-guide.md) walks through a translation and the review.
+
 ![The browser, the tray app and llama-server all run on your computer; the internet is used only to download the engine and the model](docs/images/architecture.svg)
 
 - Long jobs are safe to interrupt: every finished chunk is saved, and a run continues where it stopped.
