@@ -2,14 +2,15 @@
 
 Generated from the feature files. Do not edit by hand: run the tests with UPDATE_RULES_OVERVIEW=1 to regenerate.
 
-✅ 101 · ◐ 1 · ❌ 0 · ⛔ 0 · 🐞 0
+✅ 102 · ◐ 1 · ❌ 0 · ⛔ 0 · 🐞 0
 
 ## Chunking
 
 | ID | Rule | Status | Scenarios | Cases | Gaps | Feature |
 |---|---|---|---|---|---|---|
+| Chunking.WordCount | In Chinese text every Chinese character is one word, a run of other characters with a letter or a digit is one word, and punctuation is none. In every other language words are separated by white space. | ✅ | 1 | 7 |  | Chunking.feature |
 | Chunking.ParagraphBoundaries | A chapter is cut into chunks of at most the chosen number of words, on paragraph boundaries. | ✅ | 1 | 3 |  | Chunking.feature |
-| Chunking.LongParagraph | A paragraph longer than the limit is split after sentence ends; a single sentence longer than the limit stays whole and its chunk is marked oversized. | ✅ | 2 | 2 |  | Chunking.feature |
+| Chunking.LongParagraph | A paragraph longer than the limit is split after sentence ends, in Chinese also after `。！？…` without a space; a single sentence longer than the limit stays whole and its chunk is marked oversized. | ✅ | 4 | 6 |  | Chunking.feature |
 
 ## Diagnostics
 
@@ -73,7 +74,7 @@ Generated from the feature files. Do not edit by hand: run the tests with UPDATE
 | ID | Rule | Status | Scenarios | Cases | Gaps | Feature |
 |---|---|---|---|---|---|---|
 | Output.Epub | The result is a valid EPUB 3: mimetype first and uncompressed, text escaped, one spine item and one table of contents entry per chapter. | ✅ | 3 | 3 |  | Output.feature |
-| Output.LanguageCode | The EPUB carries the ISO 639-1 code of the target language, or "und" for a language the app does not know. | ✅ | 2 | 4 |  | Output.feature |
+| Output.LanguageCode | The EPUB carries the ISO 639-1 code of the target language, or "und" for a language the app does not know. | ✅ | 2 | 5 |  | Output.feature |
 | Output.FileName | The output files are named <language code> - <translated title> (<original title>); the part in brackets is left out when there is no translated title or it equals the original, characters a file name cannot hold are removed, and a name longer than 150 characters loses the bracketed part first. | ✅ | 4 | 10 |  | Output.feature |
 | Output.PathLength | The full path of every file the output is written to, its temporary file included, stays within 240 characters: in a long output folder the name is shortened the same way as a name over 150 characters, but not below 30 characters; when even that does not fit, the files are still written and a warning says the folder is too long. | ✅ | 6 | 8 |  | Output.feature |
 | Output.Metadata | The EPUB's title, and the Markdown heading, is the translated title, or the original title when there is none. | ✅ | 4 | 5 |  | Output.feature |
@@ -137,7 +138,7 @@ Generated from the feature files. Do not edit by hand: run the tests with UPDATE
 | StringTable.FormatTokens | A translation whose formatting tokens, as its format defines them, differ from the source's is kept with a warning. | ✅ | 1 | 2 |  | StringTable.feature |
 | StringTable.TranslateOnce | A text that occurs under several ids is sent once, and every one of those ids gets its translation. | ✅ | 2 | 2 |  | StringTable.feature |
 | StringTable.CopyWithoutLetters | A text with no letter outside its tokens is not sent to the model and appears in the output unchanged. | ✅ | 2 | 2 |  | StringTable.feature |
-| StringTable.BatchLimit | Texts go to the model in source order, in batches of at most the chunk size in words and at most 40 texts; a longer text is a batch of its own. | ✅ | 2 | 4 |  | StringTable.feature |
+| StringTable.BatchLimit | Texts go to the model in source order, in batches of at most the chunk size in words and at most 40 texts; a longer text is a batch of its own. | ✅ | 4 | 6 |  | StringTable.feature |
 | StringTable.NumberedLines | A batch is sent as numbered lines and its response must hold exactly the same numbers, once each and in order, with text the file can hold. A number is written with the digits `0` to `9`. | ✅ | 3 | 19 |  | StringTable.feature |
 | StringTable.Salvage | A batch answer of two or more strings that fails the numbering but has as many lines as were asked, each starting with its own number, keeps its good lines; a line whose prefix lost its `]`, or whose text is empty or cannot be written, is asked alone, and the batch is not asked again. A string asked alone is never salvaged. | ✅ | 5 | 15 |  | StringTable.feature |
 | StringTable.BentPrefix | In a model answer with as many lines as were asked, a line that starts with `[`, its own number and `>`, `~` or `\|` is read as if that character were `]`, unless a token of the string table starts there. The answer as it came is what gets saved when it is refused. An edit on the Review tab and a stored batch are never repaired. | ✅ | 8 | 17 |  | StringTable.feature |
@@ -154,8 +155,8 @@ Generated from the feature files. Do not edit by hand: run the tests with UPDATE
 | StringTable.ReviewSave | An edited batch is saved only if its numbered lines are intact; a token difference is saved with a warning. | ✅ | 4 | 4 |  | StringTable.feature |
 | StringTable.SuspectRetry | In a run, a suspect line of a batch answer is asked again alone and the other lines are kept; a suspect answer to a line asked alone counts as a failed attempt. | ✅ | 5 | 5 |  | StringTable.feature |
 | StringTable.StoredCheck | The check of a stored translation lists every suspect line with its batch, line and reason, and marks an unchanged line that already kept its source text with a warning as translation failed. A line that kept a supporting text is listed as given up; so is a line that kept its source text when the project has a supporting source. A batch that is missing or unreadable is left out, and the check is refused when the batches changed since the run started. | ✅ | 10 | 10 |  | StringTable.feature |
-| StringTable.Repair | Fixing a stored translation asks only its open lines: a suspect line is asked again alone and goes to the supporting sources if it still fails; a given-up line goes to the supporting sources only. A given-up line stays open until it is accepted. The other lines and their warnings stay as they are. A batch that became missing or unreadable since the check is left out. | ✅ | 16 | 16 |  | StringTable.feature |
-| StringTable.SuspectLines | A translated line is suspect when it is its source unchanged although the source has four or more words and ends like a sentence; when it starts with a source of three or more words and goes on; or when it has three or more words and three or more lines of its batch have it. Any run of whitespace counts as one plain space. | ✅ | 6 | 23 |  | StringTable.feature |
+| StringTable.Repair | Fixing a stored translation asks only its open lines: a suspect line is asked again alone and goes to the supporting sources if it still fails; a given-up line goes to the supporting sources only. A given-up line stays open until it is accepted. The other lines and their warnings stay as they are. A batch that became missing or unreadable since the check is left out. | ✅ | 17 | 17 |  | StringTable.feature |
+| StringTable.SuspectLines | A translated line is suspect when it is its source unchanged although the source has four or more words and ends like a sentence (`.!?…。！？`); when it starts with a source of three or more words and goes on; or when it has three or more words and three or more lines of its batch have it. Any run of whitespace counts as one plain space. | ✅ | 7 | 26 |  | StringTable.feature |
 | StringTable.Accepted | A suspect line the user accepted is listed as accepted and is not asked again while its stored translation is the one that was accepted; taking the acceptance back makes it open again. | ✅ | 6 | 6 |  | StringTable.feature |
 | StringTable.LineEdit | A line edited by hand changes only that line and its warning, and a line that cannot be stored is refused. | ✅ | 5 | 8 |  | StringTable.feature |
 | StringTable.SupportingUpload | A string table project accepts a supporting source of its own format in any language, unless the content is the same as the primary's or another supporting source's; the file name does not count. A book project accepts none. | ✅ | 11 | 13 |  | StringTable.feature |
@@ -173,7 +174,7 @@ Generated from the feature files. Do not edit by hand: run the tests with UPDATE
 | Translation.ParagraphCountCheck | A chunk whose translation has a different number of paragraphs than its source gets a warning; it is not translated again. | ✅ | 1 | 3 |  | Translation.feature |
 | Translation.PromptStrategy | For any target language a chat model gets a system and a user message; the system message carries the glossary and, for a Hungarian target only, also the Hungarian dialogue rules. | ✅ | 2 | 3 |  | Translation.feature |
 | Translation.Retry | A failed request is tried up to three times in all; only a failure of the model server waits 10 seconds before the next try, a bad answer is asked again at once. The last error fails the job. A cancelled job is not retried. | ✅ | 5 | 5 |  | Translation.feature |
-| Translation.OutputLimit | A request allows the model at most one and a half times as many tokens as the text to translate has characters, but at least 256; with thinking on it sends no limit. | ✅ | 7 | 10 |  | Translation.feature |
+| Translation.OutputLimit | A request allows the model at most one and a half times as many tokens as the text to translate has characters, a Chinese character counting as four, but at least 256; with thinking on it sends no limit. | ✅ | 8 | 14 |  | Translation.feature |
 | Translation.PreviousContext | Each request carries the last two paragraphs of the previous chunk's translation as context, also when that chunk was translated earlier. | ✅ | 3 | 3 |  | Translation.feature |
 | Translation.TitleLanguage | A translated title belongs to the project's language pair: changing the source or target language, by hand or by restoring a run's settings, clears it. | ✅ | 2 | 4 |  | Translation.feature |
 | Translation.Title | A run that translates at least one chunk, a trial or the full run, first translates the book's title when the project has none yet; an answer that is not a single line, or is much longer than the original, is dropped. A book whose title is still a placeholder (see `Reading.SourceTitle`) gets no title request; the run's title note says to type the title by hand. Re-translations and runs that translate nothing leave the title alone. Retries of the title request are counted with the chunks' retries. | ✅ | 16 | 24 |  | Translation.feature |

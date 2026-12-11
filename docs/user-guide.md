@@ -30,6 +30,23 @@ Add the file ─► Source ─► Glossary ─► Trial ─► Run ─► Review
 | queue | The runs that wait their turn. One job works at a time. |
 | profile | A model with its settings. |
 
+## Languages
+
+Under **Setup**, `Your languages`, record your native language and the other languages you know, each with a level,
+and press `Save`. They head every language selector. You read a language when it is your native one or you know it at
+B2 or higher.
+
+Only a few language pairs have been tried with the model, so judge yours with a trial.
+
+### Translating from Chinese
+
+- Choose `Chinese` as `From` on the Source tab before the first run.
+- Each Chinese character counts as one word, a Latin word or a number as one, punctuation as none. The chunk size and
+  the word count are therefore roughly in characters.
+- Prefer an EPUB. In a Chinese PDF the paragraphs are often not found and merge into page-sized blocks.
+- A very long passage without `。！？…` cannot be cut and goes to the model whole.
+- A glossary helps with names and recurring terms.
+
 ## Get another model
 
 The built-in profile cannot be changed, so a new model needs a profile of its own. The model must be a `.gguf`
@@ -71,6 +88,19 @@ The Review tab shows source and translation side by side, one chunk at a time. `
 list to the chunks marked ⚠. Correct the text and press `Save`, or press `Translate again` to ask the model once
 more. `Translate again` replaces the whole chunk, your edits included.
 
+## Add other languages of a string table
+
+A game often ships the same table in several languages. They help with the lines the model cannot translate from your
+source.
+
+1. **Source** tab, `Supporting sources`: choose a file (same XML format, any language), set its language and press
+   `Add`.
+2. Order the files with `Up` and `Down`; the first one is tried first.
+
+When a line cannot be translated, the app tries in this order: translate it from a supporting source, keep the text of
+a supporting source in a language you read, keep the source text. Each such line gets a warning that says what
+happened. Adding or removing a file does not stop a started run.
+
 ## Review a string table
 
 A game's string table has too many lines to read them all, so let the app find the likely failures:
@@ -95,6 +125,10 @@ suspect line ─┬─ open ───────────────► Tra
 | `unchanged` | is the source text itself (a sentence of four words or more) |
 | `source echoed` | starts with the source text and goes on |
 | `repeated` | is the same sentence as at least two other lines of its chunk |
+| `given up` | is the source text or a supporting source's text, kept because no translation succeeded |
+
+`Translate open lines again` asks for a `given up` line from the supporting sources only; `Accept` stops that. A line
+it then translates leaves the list, and its chunk gets the warning `translated via <Language>`.
 
 A suspect line is not always wrong. A company name stays as it is, and three different sources can rightly have one
 translation.

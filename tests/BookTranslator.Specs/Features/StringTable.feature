@@ -159,6 +159,18 @@ Feature: StringTable
         | "150", "150"     | "2"           | (none)    |
         | "10", "400", "5" | "1", "1", "1" | "2"       |
 
+    Scenario: Chinese texts are cut by their characters
+      Given the string table texts "上善若水。", "水善利万物。", "道可道。"
+      When the batches of "Chinese" texts are planned with 10 words
+      Then the batch sizes are "2", "1"
+
+    Scenario: A Chinese project batches its texts by their characters
+      Given a string table project with the texts "上善若水。", "水善利万物。", "道可道。"
+      And the project is translated from "Chinese"
+      And a chunk holds at most 10 words
+      When the book is translated
+      Then the model was asked 2 times
+
   Rule: StringTable.NumberedLines
     A batch is sent as numbered lines and its response must hold exactly the same numbers, once each and in order, with text the file can hold. A number is written with the digits `0` to `9`.
 
@@ -919,6 +931,18 @@ Feature: StringTable
       Then batch 1 is stored as "[1] hu This is a test.\n[2] my Beta"
       And batch 1 has the warning "line 1: translated via English "English Translation.xml" (unnumbered line 1 of 1: "no idea")"
 
+    Scenario: An answer to a Chinese supporting source is checked as Chinese
+      Given a string table project with the texts "Das ist ein Test.", "Beta"
+      When the book is translated
+      And batch 1 is edited to "[1] Das ist ein Test.\n[2] my Beta"
+      Given the supporting source "zh.xml" in "Chinese" with the texts "这是一个很长的句子。", "贝塔"
+      And the model cannot translate "Das ist ein Test."
+      And the model leaves "这是一个很长的句子。" untranslated
+      When the open lines are translated again
+      Then batch 1 is stored as "[1] Das ist ein Test.\n[2] my Beta"
+      And batch 1 has the warning "line 1: source text kept (unnumbered line 1 of 1: "no idea")"
+      And the model was asked for "这是一个很长的句子。" 3 times
+
     Scenario: A batch deleted during the repair is left out
       Given a string table project with the texts "Das ist ein Test.", "Das ist auch ein Test."
       And a chunk holds at most 1 word
@@ -933,7 +957,7 @@ Feature: StringTable
       And the reported progress is "0/2", "1/2", "2/2", "0/2", "1/2", "1/1"
 
   Rule: StringTable.SuspectLines
-    A translated line is suspect when it is its source unchanged although the source has four or more words and ends like a sentence; when it starts with a source of three or more words and goes on; or when it has three or more words and three or more lines of its batch have it. Any run of whitespace counts as one plain space.
+    A translated line is suspect when it is its source unchanged although the source has four or more words and ends like a sentence (`.!?…。！？`); when it starts with a source of three or more words and goes on; or when it has three or more words and three or more lines of its batch have it. Any run of whitespace counts as one plain space.
 
     Scenario Outline: A suspect line is named with its reason
       When the translations <translations> of the string table texts <texts> are checked
@@ -952,6 +976,16 @@ Feature: StringTable
         | "~z~Ich gehe jetzt."                     | "~z~Ich gehe jetzt. ~z~Most megyek."               | "line 1: source echoed" |
         | "Ich habe es geschworen\u00A0..."        | "Ich habe es geschworen ..."                       | "line 1: unchanged"     |
         | "Ich gehe  jetzt los."                   | "Ich gehe jetzt los. -> Most indulok."             | "line 1: source echoed" |
+
+    Scenario Outline: A Chinese line is judged by its characters
+      When the translations <text> of the texts <text> in "Chinese" are checked
+      Then the suspect lines are <suspects>
+
+      Examples:
+        | text                   | suspects            |
+        | "这是一个很长的句子。" | "line 1: unchanged" |
+        | "上善。"               | (none)              |
+        | "道可道非常道"         | (none)              |
 
     Scenario Outline: A line that is not suspect
       When the translations <translations> of the string table texts <texts> are checked

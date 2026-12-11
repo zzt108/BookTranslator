@@ -67,6 +67,35 @@ the echo (a line that starts with its own source) and keep the translated part, 
 source. Not saved today: rejected answers are saved only for numbering failures (rule `StringTable.RejectedAnswer`).
 Needs its own feature folder (Phase 1).
 
+### The model drops the trailing colon of a subtitle timing code (2026-12-11)
+
+**Actual:** the German RDR2 project keeps 8 lines as `English text kept` after Repair, each with
+`structural tokens differ` for the German and the English text. **Expected:** they are translated.
+Cause, from replaying the 8 English texts once against the engine (Qwen3.6 Q6_K): 4 answers write `~sl:1.0:~` as
+`~sl:1.0~` (once `~sl:~` as `~sl~`), 2 drop a mid-sentence code altogether, 2 pass. Idea: restore a colon the model
+lost when the source has exactly that code, as `StringTable.BentPrefix` does for line prefixes; a code dropped
+altogether stays a failure. Whether German step 1 fails the same way is not measured.
+(Reported 26-12-11 during Supporting sources / task 16.)
+
+### Lines that Repair translates leave the Review list without a trace (2026-12-11)
+
+**Actual:** after Repair a line translated from a supporting source is no longer listed; its
+`translated via <Language>` warning shows only on its chunk, among all other warnings (28 such lines in the German RDR2
+run). **Expected:** the user can see what the last Repair translated. Idea: a list or filter of these lines on the
+Review tab. (Reported 26-12-11 during Supporting sources / task 16.)
+
+### Paragraphs of a Chinese PDF merge into page-sized blocks (2026-12-11)
+
+**Actual:** `BookReader.PdfTextToParagraphs` starts a paragraph only before an upper-case letter, a quote or a dash, and
+ends a sentence only at `. ! ? … : ” " ’`, so in Chinese text only empty lines separate paragraphs. **Expected:** the
+paragraphs of the book. The blocks are still cut at Chinese sentence ends. (Left out of Chinese as a source language.)
+
+### Hungarian output of Chinese text starts with a dialogue dash (2026-12-11)
+
+**Actual:** two of three probe passages of Classical Chinese came back starting with `–` although nothing was speech.
+**Expected:** no dash. An added prompt rule did not change it (4 passages, one run each). (Left out of Chinese as a
+source language.)
+
 ## Waiting for a manual check
 
 - **Atomic write access denied bug**, `.doc/26-12-09 Atomic write access denied bug/` task 6 (rules
@@ -294,6 +323,8 @@ asking the model. Out of scope of the supporting sources feature (D7).
 
 Kept as one-liners; the details live in the feature folders.
 
+- **Chinese as a language** (2026-12-11): `.doc/26-12-11 Chinese source language/`, rules `Chunking.WordCount` and
+  `Chunking.LongParagraph`. Manual check pending (task 8).
 - **Favorite languages** (2026-12-11): `.doc/26-12-11 Supporting sources/`, rule `Languages.SelectorOrder`; the languages of the user's profile head every language selector, branch `feature/supporting-sources` (PR #21).
 - **A project created from an empty file** (2026-12-11): `.doc/26-12-11 Small fixes/`, rule `Projects.Storage`;
   empty, unreadable and textless books are refused, branch `bug/small-fixes` (PR #20). Upload refusal not checked by hand.

@@ -39,6 +39,15 @@ public sealed class RunSteps(RunContext context)
                 Enumerable.Repeat("word", int.Parse(n, CultureInfo.InvariantCulture)))])).ToList());
     }
 
+    /// <summary>One chapter of one paragraph, written as given (the other book steps write English words).</summary>
+    [Given("a book with the paragraph {}")]
+    public void GivenBookParagraph(TextArg paragraph)
+    {
+        Directory.CreateDirectory(context.Paths.SourceFolder);
+        EpubWriter.Write(context.Paths.Source(context.Project.SourceFile), "Book", "en", [],
+            [new Chapter([paragraph.Value!])]);
+    }
+
     [Given("every request takes {int} seconds")]
     public void GivenRequestDuration(int seconds)
     {

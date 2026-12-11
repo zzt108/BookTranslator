@@ -4,7 +4,8 @@ A Windows tray app that translates EPUB and PDF books, and game string tables (X
 running on your own computer. It installs and runs [llama.cpp](https://github.com/ggml-org/llama.cpp)'s
 `llama-server`, and you use it in the browser. The book text is not sent to a translation service.
 
-New here? The [user's guide](docs/user-guide.md) walks through a translation and the review.
+**[User's guide](docs/user-guide.md)**: start here. It walks through a translation, the languages, supporting
+sources and the review.
 
 ![The browser, the tray app and llama-server all run on your computer; the internet is used only to download the engine and the model](docs/images/architecture.svg)
 
@@ -98,8 +99,9 @@ If the languages, the chunk size, the glossary or the model settings change afte
 lists the differences. Either restore the previous settings, or reset the run: the old chunks move to the
 project's `archive` folder.
 
-Languages: Czech, Danish, Dutch, English, French, German, Hungarian, Italian, Polish, Portuguese, Romanian,
-Slovak, Spanish. Only a few have been tried with the model; judge yours with a trial.
+Languages: Chinese, Czech, Danish, Dutch, English, French, German, Hungarian, Italian, Polish, Portuguese, Romanian,
+Russian, Slovak, Spanish. Only a few have been tried with the model; judge yours with a trial. In a Chinese source,
+each Chinese character counts as one word for the chunk size.
 
 ## The queue and overnight runs
 
@@ -216,8 +218,8 @@ to another folder.
 
 - Headings, images, formatting and the source's table of contents are not kept. The table of contents of the
   output lists the beginning of each chapter.
-- The authors of the output come from the source book's metadata and cannot be edited.
 - Scanned PDFs are not supported (no OCR).
+- In a Chinese PDF the paragraphs are often not found and merge into page-sized blocks.
 - Only the RDR2 string table format is supported. A book has one source file; a string table can have supporting
   sources.
 
@@ -235,7 +237,7 @@ dotnet test BookTranslator.slnx
 | `src/BookTranslator.App` | host, tray icon, Windows implementations, Blazor pages |
 | `tests/BookTranslator.Specs` | Reqnroll feature files and step definitions |
 | `.doc` | specifications, task lists and reviews, one folder per feature or bug |
-| `docs/images` | the diagrams of this README |
+| `docs` | the [user's guide](docs/user-guide.md); the diagrams of this README are in `docs/images` |
 | `.version` | one empty `pr-<N>` marker per feature; the highest `N` is the version's feature number |
 
 ## Behaviour-driven development

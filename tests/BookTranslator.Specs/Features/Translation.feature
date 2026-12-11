@@ -96,7 +96,7 @@ Feature: Translation
       Then the result is "Szia." after 2 retries and 10 seconds of waiting
 
   Rule: Translation.OutputLimit
-    A request allows the model at most one and a half times as many tokens as the text to translate has characters, but at least 256; with thinking on it sends no limit.
+    A request allows the model at most one and a half times as many tokens as the text to translate has characters, a Chinese character counting as four, but at least 256; with thinking on it sends no limit.
 
     Scenario Outline: The limit follows the length of the text
       Then the output limit for a text of <characters> characters is <limit>
@@ -107,6 +107,16 @@ Feature: Translation
         | 171        | 256   |
         | 175        | 262   |
         | 2000       | 3000  |
+
+    Scenario Outline: A Chinese character counts as four
+      Then the output limit for a text of <latin> Latin and <chinese> Chinese characters is <limit>
+
+      Examples:
+        | latin | chinese | limit |
+        | 0     | 42      | 256   |
+        | 0     | 43      | 258   |
+        | 0     | 100     | 600   |
+        | 100   | 100     | 750   |
 
     Scenario: With thinking on there is no limit
       Given the profile has thinking on

@@ -118,12 +118,13 @@ public sealed class ProjectService(IProjectStore store, IProfileStore profiles, 
         var source = TranslationSources.Load(project, paths);
         if (source is StringTableSource table) return Analyze(table);
         var book = (BookSource)source;
+        var rules = TextRules.For(project.From);
         var markdown = MarkdownWriter.ToMarkdown(book.Book.Title, book.Book.Chapters);
         AtomicFile.WriteAllText(paths.SourceMarkdown, markdown);
         return new SourceInfo(
             book.Book.Title,
             book.Book.Chapters.Count,
-            book.Book.Chapters.Sum(c => c.Paragraphs.Sum(Chunker.CountWords)),
+            book.Book.Chapters.Sum(c => c.Paragraphs.Sum(rules.CountWords)),
             book.Chunks.Count,
             book.Chunks.Count(c => c.IsOversized),
             markdown.Length > PreviewLength ? markdown[..PreviewLength] + "\n\n[...]" : markdown,
