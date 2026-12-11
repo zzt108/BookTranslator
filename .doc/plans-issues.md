@@ -78,6 +78,21 @@ matches every Unicode decimal digit (`１`, `١`, …), but `int.Parse(…, Cult
 run instead of being asked again. Unlikely with the current models. Fix: `[0-9]` in `Line` (or `RegexOptions.ECMAScript`)
 and `int.TryParse`; the new `Salvage` of that bug folder already reads numbers this way.
 
+### A line with a broken `]` is asked again although its text is fine (2026-12-11)
+
+Seen in the RDR2 run of 2026-12-11 (03:36–06:33, batches 0001_1421–0001_1720), from the app log and
+`logs\rejected\`. Since PR 18, `NumberedLines.Salvage` keeps the good lines of a batch and asks only the lines with an
+unclosed prefix again, one by one. In this run that happened 62 times (53 alone, 9 together with a token failure);
+the rejected answers hold 106 such prefixes: `[n>` 60, `[n~` 45, `[n|` 1. The text after the prefix is a normal
+translation, and the broken prefix does not depend on the source line (92 of 104 sources do not start with `~`).
+Idea: accept `[n>`, `[n~` and `[n|` as the prefix of line `n` when the number is exactly the expected one and the
+line count matches, so the line is kept instead of asked again. Keep the other checks (tokens, suspect lines) on it.
+Open: which characters to accept (only these three, or any one non-digit, non-space character in place of `]`), and
+whether such a line still counts in the log or the rejected answers (diagnostics).
+Not to loosen: `missing n`. In batches 1421, 1465, 1488 and 1504 the model dropped a line from the middle and
+renumbered the rest (source `[38]` answered as `[36]`); only the line count shows that, and the batch must be refused.
+Needs its own feature folder (Phase 1).
+
 ### A batch answer refused for its structural tokens is not saved (2026-12-10)
 
 Seen in the RDR2 run of `.doc/26-12-10 Unclosed line prefix bug/` task 5: batch 0001_1383 passed the numbering check,
@@ -96,10 +111,13 @@ Measured on the 1407 stored chunks of the RDR2 `german-translation` run. 569 of 
 are identical to the German source; 511 of them sit in 27 batches with at least 10 such lines. In batch 0001_1093, 22
 lines hold the same German sentence (`Ich hab' dich nicht gefragt.`) in place of different sources. Numbering and
 structural tokens match, so nothing is asked again and no warning is written. 58 more lines repeat the source in front
-of the translation (`<German> -> <Hungarian>`). Specified in `.doc/26-12-10 Translation check/` (Phase 1).
+of the translation (`<German> -> <Hungarian>`). Implemented in `.doc/26-12-10 Translation check/` (rules
+`StringTable.SuspectLines`, `SuspectRetry`, `StoredCheck`, `Repair`, `Accepted`); the manual check is open (below).
 
 ## Waiting for a manual check
 
+- **Translation check**, `.doc/26-12-10 Translation check/` task 11 (PR #19): on `german-translation`,
+  `Check translation` and `Translate open lines again` on the Review tab.
 - **Atomic write access denied bug**, `.doc/26-12-09 Atomic write access denied bug/` task 6 (rules
   `Files.AtomicWrite`, `Files.SharedRead`; merged, PR #12): a full translation with the Run tab open until at least
   50 chunks are saved; the job does not fail on the manifest save and the log has no "Access to the path is denied".
@@ -122,6 +140,28 @@ of the translation (`<German> -> <Hungarian>`). Specified in `.doc/26-12-10 Tran
   Qwen Q6_K, 29.3 GB).
 
 ## Ideas
+
+### Subtitle translation: SRT and other subtitle formats (2026-12-11)
+
+User idea: translate subtitle files, `.srt` first, other subtitle types too.
+
+Not part of any current spec. Needs its own feature folder (Phase 1).
+
+Current state: a string table (`.xml`) is already translated as numbered lines in batches, behind
+`IStringTableFormat`, with token checks, the suspect line check and line editing. A subtitle cue is a short text with an
+id, so this path is the likely base.
+
+Open questions:
+- Formats: SRT only at first, or also WebVTT (`.vtt`), ASS/SSA, MicroDVD (`.sub`), TTML? Image subtitles (VobSub, PGS)
+  would need OCR.
+- Context: a sentence often runs over several cues. Translate whole sentences and split them back, or cue by cue with
+  neighbouring cues as context?
+- A cue can hold line breaks and tags (`<i>`, ASS `{\an8}`); the numbered lines allow neither a line break nor a
+  changed tag.
+- Layout limits: characters per line, lines per cue, reading speed (the Hungarian text can get longer). Warn, wrap or
+  shorten? Timings stay as they are.
+- Same text in different cues: a string table translates each distinct text once; for subtitles the context may differ.
+- Text encoding of old `.srt` files (UTF-8 only, or detect?), and the output name (`<name>.hu.srt`).
 
 ### Analyze a book translation run for defects (2026-12-10)
 

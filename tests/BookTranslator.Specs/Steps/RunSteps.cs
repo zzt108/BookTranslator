@@ -147,6 +147,37 @@ public sealed class RunSteps(RunContext context)
         catch (InvalidOperationException ex) { _retranslateRefusal = ex.Message; }
     }
 
+    [When("the open lines are translated again")]
+    public Task WhenRepaired() => RepairAsync(limit: null);
+
+    private string? _repairRefusal;
+
+    [When("a repair is tried")]
+    public Task WhenRepairTried() => TryRepairAsync(limit: null);
+
+    [When("a repair of a trial is tried")]
+    public Task WhenTrialRepairTried() => TryRepairAsync(limit: 1);
+
+    [Then("the repair is refused with {}")]
+    public void ThenRepairRefused(TextArg reason) => _repairRefusal.Should().Contain(reason.Value);
+
+    [When("run.json is deleted")]
+    public void WhenRunDeleted() => File.Delete(context.Paths.RunJson);
+
+    [Then("there is no run.json")]
+    public void ThenNoRun() => File.Exists(context.Paths.RunJson).Should().BeFalse();
+
+    private Task RepairAsync(int? limit) =>
+        new TranslationRun(_llm, new RetryPolicy(new SkippingTimeProvider()), _clock).RepairAsync(
+            new RunPlan(context.Project, context.Paths, context.Profile, limit), new Collect(_progress),
+            CancellationToken.None, Note, Rejected);
+
+    private async Task TryRepairAsync(int? limit)
+    {
+        try { await RepairAsync(limit); }
+        catch (InvalidOperationException ex) { _repairRefusal = ex.Message; }
+    }
+
     [Then("translating again is refused with {}")]
     public void ThenRetranslateRefused(TextArg reason) => _retranslateRefusal.Should().Contain(reason.Value);
 

@@ -1,0 +1,113 @@
+# User's guide
+
+How to get a translation out of BookTranslator, and what to do when something looks odd. Installation, the first
+start and all settings are in the [README](../README.md).
+
+## The short version
+
+```text
+Add the file ─► Source ─► Glossary ─► Trial ─► Run ─► Review ─► Output
+                           optional                     optional
+```
+
+1. **Projects**: `Add books`, or drop an EPUB, PDF or XML file on the page. Open the new project.
+2. **Source**: choose `From`, `To` and the `Profile` (the model), press `Save`, and check that the text was read
+   correctly.
+3. **Glossary** (optional): names and recurring terms, one `Source = Target` per line.
+4. **Trial**: `Run trial` translates the first chunks only. Not happy? Change the glossary or the profile and
+   `Re-run from scratch`.
+5. **Run**: `Add to queue`, or pick a time and `Schedule`.
+6. **Review** (optional): fix what is wrong.
+7. **Output**: download the files. After any correction press `Rebuild from the chunks` first.
+
+## Five words you will meet
+
+| Word | Meaning |
+|---|---|
+| chunk | The piece of text sent to the model in one request. For a string table: a batch of numbered lines. |
+| run | The translation of the whole file. Every finished chunk is saved. |
+| trial | A translation of the first chunks, kept apart from the run. |
+| queue | The runs that wait their turn. One job works at a time. |
+| profile | A model with its settings. |
+
+## While it runs
+
+- Closing the browser tab stops nothing. `Exit` in the tray menu stops everything.
+- The `Dashboard` shows what is running. `Pause` stops the running book and pauses the queue; `Resume` continues.
+- A stopped or interrupted run continues where it was. Only the chunk in progress is lost.
+- The computer is kept awake while a job waits or runs, but closing a laptop lid can still suspend it.
+
+## Review a book
+
+The Review tab shows source and translation side by side, one chunk at a time. `Only with warnings` narrows the
+list to the chunks marked ⚠. Correct the text and press `Save`, or press `Translate again` to ask the model once
+more. `Translate again` replaces the whole chunk, your edits included.
+
+## Review a string table
+
+A game's string table has too many lines to read them all, so let the app find the likely failures:
+
+1. Press `Check translation`. The list shows the **suspect lines**: lines that are probably not translated. It
+   changes nothing.
+2. Press `Translate open lines again`. The model is asked again for the open lines, one by one.
+3. Deal with what is left, line by line (see below).
+4. On the Output tab press `Rebuild from the chunks`.
+
+```text
+suspect line ─┬─ open ───────────────► Translate open lines again ─┬─► gone from the list
+              │                                                    └─► translation failed
+              ├─ translation failed ─► Edit it yourself, or Accept it
+              └─ accepted ───────────► nothing to do
+```
+
+### Why a line is listed
+
+| Reason | The translation |
+|---|---|
+| `unchanged` | is the source text itself (a sentence of four words or more) |
+| `source echoed` | starts with the source text and goes on |
+| `repeated` | is the same sentence as at least two other lines of its chunk |
+
+A suspect line is not always wrong. A company name stays as it is, and three different sources can rightly have one
+translation.
+
+### What the last column says
+
+| State | Meaning | What you can do |
+|---|---|---|
+| (empty) | **Open**: the next `Translate open lines again` asks for it. | Wait for that button, or `Edit` or `Accept`. |
+| `translation failed` | The model was asked and gave the source back. It is not asked again. | `Edit` and type the translation, or `Accept` if the source is right as it is. |
+| `accepted` | You said it is fine. | `Undo` takes that back. |
+
+`Edit` changes that one line: type the translation (without the `[n]` number) and `Save`.
+
+### You are done when
+
+The summary above the list says `0 open`, and every `translation failed` line is one you can live with. Such a
+line holds the source text in the output.
+
+### Good to know
+
+- `Translate open lines again` replaces an open line even if you typed it yourself. If your text is listed and you
+  want to keep it, `Accept` it first.
+- Prefer `Edit` in the list to `Save` of a whole chunk: saving a chunk removes its `translation failed` marks, so
+  those lines are asked again.
+- The check does not catch everything. Short lines and fragments left in the source language are not listed. Chunks
+  marked ⚠ are worth a look too.
+- You can check and accept while the run is still going. `Edit` waits until no job runs for that project.
+
+## What now?
+
+| You see | Do this |
+|---|---|
+| `Translate open lines again` is grey | Press `Check translation` first. If the summary says `0 open`, there is nothing to ask. Otherwise another request is still running: wait. |
+| `Edit` or `Save` is grey | A job runs for this project. Wait, or pause it on the Dashboard. |
+| The output still shows old text | Output tab: `Rebuild from the chunks`. |
+| "These settings changed since the run started" | `Restore previous settings` to continue, or `Reset run` to start over (the old chunks move to the `archive` folder). |
+| A book is marked failed in the queue | Read the message, fix the cause, then `Retry` in the row's menu on the Dashboard. |
+| The engine does not start | Look at `Logs`; see also Troubleshooting in the [README](../README.md#troubleshooting). |
+
+## Where your work is
+
+`Documents\BookTranslator\<project>\` holds the source, the glossary, the translated chunks and the output.
+`Delete project…` moves the folder to the Recycle Bin.

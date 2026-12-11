@@ -4,6 +4,8 @@ A Windows tray app that translates EPUB and PDF books, and game string tables (X
 running on your own computer. It installs and runs [llama.cpp](https://github.com/ggml-org/llama.cpp)'s
 `llama-server`, and you use it in the browser. The book text is not sent to a translation service.
 
+New here? The [user's guide](docs/user-guide.md) walks through a translation and the review.
+
 ![The browser, the tray app and llama-server all run on your computer; the internet is used only to download the engine and the model](docs/images/architecture.svg)
 
 - Long jobs are safe to interrupt: every finished chunk is saved, and a run continues where it stopped.
@@ -82,7 +84,8 @@ by name and sorted by name or creation date. Then go through the project's tabs 
 4. **Run.** Translates the whole book: `Add to queue`, or `Schedule` it for a clock time. Finished chunks are
    saved, so a paused or interrupted run continues where it was.
 5. **Review** (optional). Source and translation side by side, chunk by chunk. Edit and `Save`, or
-   `Translate again`. Chunks with a different number of paragraphs are flagged.
+   `Translate again`. Chunks with a different number of paragraphs are flagged. A string table also has
+   `Check translation` and `Translate open lines again`, see [String tables](#string-tables-xml).
 6. **Output.** The EPUB and a Markdown file, written at the end of a run and named after the language and the
    title. `Rebuild from the chunks` writes them again after corrections, or for an unfinished run.
 
@@ -135,8 +138,20 @@ the same way, with these differences:
   only where needed (when only some lines lost their number, those are asked alone and the rest of the batch is
   kept), and a string that keeps failing keeps its source text with a warning; the run never fails
   on one string. Every retry is logged with its reason.
+- A line that passes these checks can still be untranslated, so a run also asks a suspect line again alone: one left
+  as its source (four words or more, ending like a sentence), one with the source in front of the translation, or
+  one of three or more lines of a batch with the same translation.
 - The Source tab has no title, author or PDF fields. Put the game's names and setting into the glossary.
 - The Review tab shows numbered lines and checks them on `Save`.
+- On the Review tab, `Check translation` lists the suspect lines of what is already translated, and
+  `Translate open lines again` asks only those again, each alone; the other lines stay as they are. A full run waits until
+  the repair ends, and `Stop` keeps what is fixed. A line that stays the same as its source keeps it with a warning,
+  is listed as `translation failed` and is not asked again. `Edit` in a row changes that one line without opening its chunk. Rebuild the output
+  afterwards.
+- A listed line that is right as it is, for example a company name, can be kept with `Accept`: it stays on the list,
+  marked `accepted`, and is not asked again while its translation stays the same. `Undo` takes the mark back. The
+  acceptances are in `accepted.json` of the project folder. The check treats every run of whitespace, a no-break
+  space included, as one plain space.
 - The output is one `.xml` with exactly the source's ids, order and formatting; strings not translated yet keep
   their source text.
 

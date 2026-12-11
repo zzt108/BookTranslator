@@ -81,14 +81,28 @@ public static class TranslationSources
     public static ChunkCheck SaveEdit(ITranslationSource source, ProjectPaths paths, ChunkId id, string text)
     {
         var check = source.CheckEdit(source.Chunks.Single(c => c.Id == id), text);
-        new ChunkStore(paths.Chunks).Write(id, check.Text);
-        if (RunManifest.Load(paths) is { } run)
-        {
-            if (check.Warning is null) run.Warnings.Remove(id.ToString());
-            else run.Warnings[id.ToString()] = check.Warning;
-            run.Save(paths);
-        }
+        Store(paths, id, check);
         return check;
+    }
+
+    /// <summary>Replaces one line of a stored chunk by an edit and stores the chunk and its warning.</summary>
+    public static ChunkCheck SaveLine(ITranslationSource source, ProjectPaths paths, ChunkId id, int line, string text)
+    {
+        var repairer = source as ILineRepairer
+                       ?? throw new InvalidOperationException("Only a string table can be edited line by line.");
+        var check = repairer.CheckLine(source.Chunks.Single(c => c.Id == id), new ChunkStore(paths.Chunks).Read(id),
+            RunManifest.Load(paths)?.Warnings.GetValueOrDefault(id.ToString()), line, text);
+        Store(paths, id, check);
+        return check;
+    }
+
+    private static void Store(ProjectPaths paths, ChunkId id, ChunkCheck check)
+    {
+        new ChunkStore(paths.Chunks).Write(id, check.Text);
+        if (RunManifest.Load(paths) is not { } run) return;
+        if (check.Warning is null) run.Warnings.Remove(id.ToString());
+        else run.Warnings[id.ToString()] = check.Warning;
+        run.Save(paths);
     }
 
     /// <summary>The source's <see cref="ITranslationSource.LayoutHash"/>; a book has none, so it is not read.</summary>

@@ -135,6 +135,90 @@ public sealed class StringTableSteps(TempFolder temp, RunContext context)
         _batches.Select((b, i) => (b, i)).Where(x => x.b.IsOversized)
             .Select(x => (x.i + 1).ToString(CultureInfo.InvariantCulture)).Should().Equal(numbers.Items);
 
+    private List<string> _suspects = [];
+
+    [When("the translations {} of the string table texts {} are checked")]
+    public void WhenSuspectsChecked(ListArg translations, ListArg texts) => _suspects = SuspectLines
+        .Check(Rdr2Tokens, texts.Items, translations.Items)
+        .Select((reason, i) => reason is null ? null : $"line {i + 1}: {reason}")
+        .OfType<string>().ToList();
+
+    private string? _checkRefusal;
+
+    [When("the stored translation is checked")]
+    public void WhenStoredChecked()
+    {
+        var source = (ILineRepairer)TranslationSources.Load(context.Project, context.Paths);
+        try
+        {
+            _suspects = Find(source)
+                .Select(s => $"{s.Chunk} line {s.Line}: {s.Reason}" +
+                             (s.Accepted ? ", accepted" : s.KeptBefore ? ", translation failed" : ""))
+                .ToList();
+        }
+        catch (InvalidOperationException ex) { _checkRefusal = ex.Message; }
+    }
+
+    private IReadOnlyList<SuspectLine> Find(ILineRepairer source) => source
+        .FindSuspects(new ChunkStore(context.Paths.Chunks), RunManifest.Load(context.Paths)?.Warnings ?? []);
+
+    private SuspectLine Listed(int batch, int line) =>
+        Find((ILineRepairer)TranslationSources.Load(context.Project, context.Paths))
+            .Single(s => s.Chunk == new ChunkId(1, batch) && s.Line == line);
+
+    private string? _acceptRefusal;
+
+    [When("suspect line {int} of batch {int} is accepted")]
+    public void WhenAccepted(int line, int batch)
+    {
+        var suspect = Listed(batch, line);
+        try { AcceptedLines.Accept(context.Paths, suspect.Source, suspect.Translation); }
+        catch (InvalidOperationException ex) { _acceptRefusal = ex.Message; }
+    }
+
+    [When("the acceptance of line {int} of batch {int} is taken back")]
+    public void WhenAcceptanceTakenBack(int line, int batch) =>
+        AcceptedLines.Undo(context.Paths, Listed(batch, line).Source);
+
+    [Given("the accepted lines file holds {}")]
+    public void GivenAcceptedFile(LinesArg text) => File.WriteAllText(context.Paths.AcceptedJson, text.Value);
+
+    [Then("the acceptance is refused with {}")]
+    public void ThenAcceptRefused(TextArg reason) => _acceptRefusal.Should().Contain(reason.Value);
+
+    [Then("the accepted lines file is still {}")]
+    public void ThenAcceptedFile(LinesArg text) => File.ReadAllText(context.Paths.AcceptedJson).Should().Be(text.Value);
+
+    private string? _lineRefusal;
+
+    [When("line {int} of batch {int} is saved as {}")]
+    public void WhenLineSaved(int line, int batch, LinesArg text)
+    {
+        try
+        {
+            TranslationSources.SaveLine(TranslationSources.Load(context.Project, context.Paths), context.Paths,
+                new ChunkId(1, batch), line, text.Value);
+        }
+        catch (InvalidOperationException ex) { _lineRefusal = ex.Message; }
+    }
+
+    [Then("the line is refused with {}")]
+    public void ThenLineRefused(TextArg reason) => _lineRefusal.Should().Contain(reason.Value);
+
+    [Then("the check is refused with {}")]
+    public void ThenCheckRefused(TextArg reason) => _checkRefusal.Should().Contain(reason.Value);
+
+    [Given("batch {int} has the stored warning {}")]
+    public void GivenStoredWarning(int number, TextArg warning)
+    {
+        var run = RunManifest.Load(context.Paths)!;
+        run.Warnings[new ChunkId(1, number).ToString()] = warning.Value!;
+        run.Save(context.Paths);
+    }
+
+    [Then("the suspect lines are {}")]
+    public void ThenSuspects(ListArg lines) => _suspects.Should().Equal(lines.Items);
+
     private IReadOnlyList<string> _numbered = [];
     private Exception? _badAnswer;
 
@@ -212,6 +296,21 @@ public sealed class StringTableSteps(TempFolder temp, RunContext context)
     [Given("batch {int} is stored as {}")]
     public void GivenStoredBatch(int number, LinesArg text) =>
         new ChunkStore(context.Paths.Chunks).Write(new ChunkId(1, number), text.Value);
+
+    [When("batch {int} is deleted")]
+    public void WhenBatchDeleted(int number) => File.Delete(BatchFile(number));
+
+    [Given("while the model answers, batch {int} is stored as {}")]
+    public void GivenStoredMeanwhile(int number, LinesArg text) =>
+        context.Llm.OnEveryCall = () => GivenStoredBatch(number, text);
+
+    [Given("while the model answers, batch {int} is deleted")]
+    public void GivenDeletedMeanwhile(int number) => context.Llm.OnEveryCall = () => WhenBatchDeleted(number);
+
+    [Then("batch {int} is not stored")]
+    public void ThenNotStored(int number) => File.Exists(BatchFile(number)).Should().BeFalse();
+
+    private string BatchFile(int number) => Path.Combine(context.Paths.Chunks, new ChunkId(1, number).FileName);
 
     private string? _editRefusal;
 

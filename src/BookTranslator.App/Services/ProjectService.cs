@@ -142,6 +142,34 @@ public sealed class ProjectService(IProjectStore store, IProfileStore profiles, 
             .ToList();
     });
 
+    /// <summary>The suspect lines of the stored translation of a string table.</summary>
+    public Task<IReadOnlyList<SuspectLine>> SuspectsAsync(TranslationProject project) => Task.Run(() =>
+    {
+        var paths = Paths(project.Slug);
+        var source = TranslationSources.Load(project, paths) as ILineRepairer
+                     ?? throw new InvalidOperationException("Only a string table can be checked line by line.");
+        return source.FindSuspects(new ChunkStore(paths.Chunks), RunManifest.Load(paths)?.Warnings ?? []);
+    });
+
+    /// <summary>Keeps a suspect line as it is translated. No job writes the file, so this works while one runs.</summary>
+    public void Accept(string slug, SuspectLine line) =>
+        AcceptedLines.Accept(Paths(slug), line.Source, line.Translation);
+
+    public void Undo(string slug, SuspectLine line) => AcceptedLines.Undo(Paths(slug), line.Source);
+
+    /// <summary>Saves one listed line as the user edited it; refused while a job runs, as a chunk's Save is.</summary>
+    public Task<ChunkCheck> SaveLineAsync(string slug, SuspectLine line, string text)
+    {
+        EnsureIdle(slug);
+        return Task.Run(() =>
+        {
+            var paths = Paths(slug);
+            var project = store.Load(slug) ?? throw new InvalidOperationException($"Project not found: {slug}");
+            return TranslationSources.SaveLine(TranslationSources.Load(project, paths), paths, line.Chunk, line.Line,
+                text);
+        });
+    }
+
     /// <summary>Saves an edited translation and checks it again, as the kind of the source says.</summary>
     public ReviewItem SaveTranslation(string slug, ReviewItem item, string text)
     {
