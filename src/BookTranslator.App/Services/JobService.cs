@@ -106,6 +106,12 @@ public sealed class JobService : BackgroundService
         get { lock (_lock) return _pending is not null || _current is { Kind: not JobKind.Full }; }
     }
 
+    /// <summary>A repair of this book waits for the current chunk to end.</summary>
+    public bool IsRepairPending(string slug)
+    {
+        lock (_lock) return _pending is { Kind: JobKind.Repair } pending && pending.Slug == slug;
+    }
+
     /// <summary>What an exit would interrupt, as a question for the user; null when nothing.</summary>
     public string? ExitQuestion
     {
@@ -474,7 +480,8 @@ public sealed class JobService : BackgroundService
                         LogNote, SaveRejected);
                     return (fix.Chunks == 0
                         ? "Nothing to fix."
-                        : $"Fixed {fix.Chunks} chunks: {fix.Lines} lines asked again, {fix.Failed} kept their source text.",
+                        : $"Fixed {Plural.Of(fix.Chunks, "chunk")}: {Plural.Of(fix.Lines, "line")} asked again, " +
+                          $"{fix.Failed} kept {(fix.Failed == 1 ? "its" : "their")} source text.",
                         null);
                 }
                 var result = await _run.ExecuteAsync(plan, new Report(p => Update(s => s with { Progress = p })), ct,

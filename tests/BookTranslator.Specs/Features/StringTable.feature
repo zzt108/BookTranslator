@@ -594,6 +594,13 @@ Feature: StringTable
       And the notes are "0001_0001: retry 1 (unchanged)", "0001_0001: retry 2 (unchanged)"
       And the run counts 2 retries
 
+    Scenario: A note names each reason once
+      Given a string table project with the texts "Das ist ein Test.", "~1~ Beta"
+      And the model then answers 1 time with the lines "[1] Das ist ein Test.\n[2] hu Beta"
+      When the book is translated
+      Then the model was asked 3 times
+      And the notes are "0001_0001: asking 2 strings one by one (structural tokens differ; unchanged)"
+
   Rule: StringTable.StoredCheck
     The check of a stored translation lists every suspect line with its batch, line and reason, and marks an unchanged line that already kept its source text with a warning as translation failed; a batch that is missing or unreadable is left out, and the check is refused when the batches changed since the run started.
 
@@ -616,6 +623,14 @@ Feature: StringTable
       When the stored translation is checked
       Then the suspect lines are (none)
 
+    Scenario: A deleted batch is left out
+      Given a string table project with the texts "Das ist ein Test.", "Beta"
+      When the book is translated
+      And batch 1 is edited to "[1] Das ist ein Test.\n[2] hu Beta"
+      And batch 1 is deleted
+      And the stored translation is checked
+      Then the suspect lines are (none)
+
     Scenario: A line that kept its source text before is marked
       Given a string table project with the texts "Das ist ein Test.", "Beta"
       When the book is translated
@@ -632,7 +647,7 @@ Feature: StringTable
       Then the check is refused with "The batches changed since the run started"
 
   Rule: StringTable.Repair
-    Fixing a stored translation asks only its suspect lines that are neither marked translation failed nor accepted, each alone; the other lines and their warnings stay as they are, and a line that still fails keeps its source text with a warning.
+    Fixing a stored translation asks only its suspect lines that are neither marked translation failed nor accepted, each alone; the other lines and their warnings stay as they are, and a line that still fails keeps its source text with a warning. A batch that became missing or unreadable since the check is left out.
 
     Scenario: Only the suspect line is asked again
       Given a string table project with the texts "Das ist ein Test.", "Beta"
@@ -695,6 +710,54 @@ Feature: StringTable
       And the open lines are translated again
       Then the model was asked 1 time
 
+    Scenario: A trial is not fixed
+      Given a string table project with the texts "Das ist ein Test.", "Beta"
+      When the book is translated
+      And batch 1 is edited to "[1] Das ist ein Test.\n[2] my Beta"
+      And a repair of a trial is tried
+      Then the repair is refused with "Only the full run can be fixed"
+      And the model was asked 1 time
+
+    Scenario: A book is not fixed line by line
+      Given a book of 1 chunks
+      When a repair is tried
+      Then the repair is refused with "Only a string table can be fixed"
+
+    Scenario: Without run.json the line is fixed
+      Given a string table project with the texts "Das ist ein Test.", "Beta"
+      When the book is translated
+      And batch 1 is edited to "[1] Das ist ein Test.\n[2] my Beta"
+      And run.json is deleted
+      And the open lines are translated again
+      Then batch 1 is stored as "[1] hu Das ist ein Test.\n[2] my Beta"
+      And there is no run.json
+
+    Scenario: A batch broken during the repair is left out
+      Given a string table project with the texts "Das ist ein Test.", "Das ist auch ein Test."
+      And a chunk holds at most 1 word
+      When the book is translated
+      And batch 1 is edited to "[1] Das ist ein Test."
+      And batch 2 is edited to "[1] Das ist auch ein Test."
+      Given while the model answers, batch 2 is stored as "broken"
+      When the open lines are translated again
+      Then batch 1 is stored as "[1] hu Das ist ein Test."
+      And batch 2 is stored as "broken"
+      And the model was asked 3 times
+      And the reported progress is "0/2", "1/2", "2/2", "0/2", "1/2", "1/1"
+
+    Scenario: A batch deleted during the repair is left out
+      Given a string table project with the texts "Das ist ein Test.", "Das ist auch ein Test."
+      And a chunk holds at most 1 word
+      When the book is translated
+      And batch 1 is edited to "[1] Das ist ein Test."
+      And batch 2 is edited to "[1] Das ist auch ein Test."
+      Given while the model answers, batch 2 is deleted
+      When the open lines are translated again
+      Then batch 1 is stored as "[1] hu Das ist ein Test."
+      And batch 2 is not stored
+      And the model was asked 3 times
+      And the reported progress is "0/2", "1/2", "2/2", "0/2", "1/2", "1/1"
+
   Rule: StringTable.SuspectLines
     A translated line is suspect when it is its source unchanged although the source has four or more words and ends like a sentence; when it starts with a source of three or more words and goes on; or when it has three or more words and three or more lines of its batch have it. Any run of whitespace counts as one plain space.
 
@@ -713,7 +776,7 @@ Feature: StringTable
         | "Ein sammelbares Vogelei."               | "Ein sammelbares Vogelei. -> Gyűjthető tojás."     | "line 1: source echoed" |
         | "Komm mit mir."                          | "Komm mit mir. -> Gyere velem."                    | "line 1: source echoed" |
         | "~z~Ich gehe jetzt."                     | "~z~Ich gehe jetzt. ~z~Most megyek."               | "line 1: source echoed" |
-        | "Ich habe es geschworen ..."        | "Ich habe es geschworen ..."                       | "line 1: unchanged"     |
+        | "Ich habe es geschworen\u00A0..."        | "Ich habe es geschworen ..."                       | "line 1: unchanged"     |
         | "Ich gehe  jetzt los."                   | "Ich gehe jetzt los. -> Most indulok."             | "line 1: source echoed" |
 
     Scenario Outline: A line that is not suspect
@@ -733,8 +796,12 @@ Feature: StringTable
       When the translations "Ich nem kérdeztelek téged.", "Ich nem kérdeztelek téged.", "Ich nem kérdeztelek téged." of the string table texts "Eins.", "Zwei.", "Drei." are checked
       Then the suspect lines are "line 1: repeated", "line 2: repeated", "line 3: repeated"
 
+    Scenario: Three words are enough to be repeated
+      When the translations "Nem hiszem el.", "Nem hiszem el.", "Nem hiszem el." of the string table texts "Eins.", "Zwei.", "Drei." are checked
+      Then the suspect lines are "line 1: repeated", "line 2: repeated", "line 3: repeated"
+
     Scenario: A no-break space does not part equal sentences
-      When the translations "Ich nem kérdeztelek téged.", "Ich nem kérdeztelek téged.", "Ich nem kérdeztelek téged." of the string table texts "Eins.", "Zwei.", "Drei." are checked
+      When the translations "Ich nem kérdeztelek téged.", "Ich nem\u00A0kérdeztelek téged.", "Ich nem kérdeztelek téged." of the string table texts "Eins.", "Zwei.", "Drei." are checked
       Then the suspect lines are "line 1: repeated", "line 2: repeated", "line 3: repeated"
 
     Scenario Outline: A few or short equal translations are not repeated
@@ -745,6 +812,7 @@ Feature: StringTable
         | texts                    | translations                                         |
         | "Eins.", "Zwei."         | "Ich nem kérdeztelek téged.", "Ich nem kérdeztelek téged." |
         | "Eins.", "Zwei.", "Drei." | "Nem.", "Nem.", "Nem."                              |
+        | "Eins.", "Zwei.", "Drei." | "Nem hiszem.", "Nem hiszem.", "Nem hiszem."         |
 
   Rule: StringTable.Accepted
     A suspect line the user accepted is listed as accepted and is not asked again while its stored translation is the one that was accepted; taking the acceptance back makes it open again.
@@ -800,6 +868,7 @@ Feature: StringTable
       Given the accepted lines file holds "x"
       When suspect line 1 of batch 1 is accepted
       Then the acceptance is refused with "accepted.json cannot be read"
+      And the accepted lines file is still "x"
 
   Rule: StringTable.LineEdit
     A line edited by hand changes only that line and its warning, and a line that cannot be stored is refused.
@@ -828,10 +897,24 @@ Feature: StringTable
       And line 1 of batch 1 is saved as "Ez ~s~ teszt."
       Then batch 1 has the warning "line 1: format tokens differ; line 2: structural tokens differ"
 
-    Scenario: An empty line is refused
+    Scenario Outline: A line that cannot be stored is refused
       Given a string table project with the texts "Das ist ein Test.", "~1~ Beta"
       When the book is translated
       And batch 1 is edited to "[1] Das ist ein Test.\n[2] y"
-      And line 1 of batch 1 is saved as " "
+      And line 1 of batch 1 is saved as <text>
       Then the line is refused with "Not saved"
       And batch 1 is stored as "[1] Das ist ein Test.\n[2] y"
+
+      Examples:
+        | text             |
+        | ""               |
+        | " "              |
+        | "Ez egy\\nteszt." |
+        | "Ez\u0001"       |
+
+    Scenario: Changed batches refuse a saved line
+      Given a string table project with the texts "Das ist ein Test.", "~1~ Beta"
+      When the book is translated
+      Given a chunk holds at most 1 word
+      When line 1 of batch 1 is saved as "Ez egy teszt."
+      Then the line is refused with "The batches changed since the run started"

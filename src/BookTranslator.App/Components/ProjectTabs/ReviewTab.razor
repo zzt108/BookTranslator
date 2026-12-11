@@ -143,7 +143,7 @@ else
     private string? Status =>
         _doing
         ?? (Jobs.Current is { Kind: JobKind.Repair } job && job.Slug == Project.Slug ? Describe(job)
-            : Jobs.IsInteractiveBusy ? "Waiting for its turn: a request runs or finishes its chunk…"
+            : Jobs.IsRepairPending(Project.Slug) ? "Waiting for its turn: a request runs or finishes its chunk…"
             : _outcome);
 
     private static string Describe(JobState job) => job switch
@@ -265,7 +265,7 @@ else
         var failed = suspects.Count(s => s.KeptBefore && !s.Accepted);
         var accepted = suspects.Count(s => s.Accepted);
         var open = suspects.Count(s => s.Open);
-        return $"{suspects.Count} suspect lines in {chunks} chunks ({open} open, {failed} translation failed" +
+        return $"{Plural.Of(suspects.Count, "suspect line")} in {Plural.Of(chunks, "chunk")} ({open} open, {failed} translation failed" +
                (accepted > 0 ? $", {accepted} accepted)" : ")");
     }
 

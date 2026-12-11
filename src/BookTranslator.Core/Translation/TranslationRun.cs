@@ -261,11 +261,13 @@ public sealed class TranslationRun(ILlmClient llm, RetryPolicy retry, TimeProvid
             var id = group.Key;
             var chunk = source.Chunks.Single(c => c.Id == id);
             var warning = RunManifest.Load(plan.Paths)?.Warnings.GetValueOrDefault(id.ToString());
-            var result = await repairer.RepairAsync(
-                Job(plan, glossary, chunk, null, notes, rejected, () => retries++), store.Read(id), warning, ct);
+            var result = store.Exists(id)
+                ? await repairer.RepairAsync(
+                    Job(plan, glossary, chunk, null, notes, rejected, () => retries++), store.Read(id), warning, ct)
+                : new ChunkRepair("", warning, 0, 0); // deleted since the check
             pending -= group.Count();
             if (result.Asked == 0)
-                total--; // its lines were accepted or edited since the repair started
+                total--; // nothing to ask any more: accepted, edited, broken or gone since the repair started
             else
             {
                 store.Write(id, result.Text);

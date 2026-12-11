@@ -140,7 +140,12 @@ public sealed class StringTableSource : ITranslationSource, ILineRepairer
     public Task<ChunkRepair> RepairAsync(ChunkJob job, string stored, string? warning, CancellationToken ct)
     {
         var texts = _batches[job.Chunk.Id.Index - 1].Texts;
-        var lines = NumberedLines.Parse(stored, texts.Count);
+        IReadOnlyList<string> lines;
+        try { lines = NumberedLines.Parse(stored, texts.Count); }
+        catch (Exception ex) when (ex is NumberedLinesException or EmptyResponseException)
+        {
+            return Task.FromResult(new ChunkRepair(stored, warning, 0, 0)); // broken since the check: left alone
+        }
         var open = Suspects(job.Chunk.Id, texts, lines, warning, AcceptedLines.Load(_paths))
             .Where(s => s.Open)
             .ToList();

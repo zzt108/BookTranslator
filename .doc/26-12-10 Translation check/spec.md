@@ -37,6 +37,7 @@ Core:
 - `src/BookTranslator.Core/Translation/TranslationRun.cs` — **modify**: `RepairAsync`.
 - `src/BookTranslator.Core/StringTables/AcceptedLines.cs` — **new** (D8): the accepted translations of a project.
 - `src/BookTranslator.Core/Projects/ProjectPaths.cs` — **modify** (D8): `AcceptedJson`.
+- `src/BookTranslator.Core/Translation/TranslationSource.cs` — **modify** (D12): `TranslationSources.SaveLine`.
 
 App:
 - `src/BookTranslator.App/Services/JobService.cs` — **modify**: `JobKind.Repair`, `Repair(slug)`, the branch in
@@ -44,6 +45,8 @@ App:
 - `src/BookTranslator.App/Services/ProjectService.cs` — **modify**: `SuspectsAsync(project)`.
 - `src/BookTranslator.App/Components/ProjectTabs/ReviewTab.razor` — **modify**: the two buttons and the list.
 - `src/BookTranslator.App/Components/Shared/JobPanel.razor` — **modify**: the yielding text names the repair.
+- `src/BookTranslator.App/Services/Plural.cs` — **new** (review F7): singular and plural counts.
+- `src/BookTranslator.App/wwwroot/app.css` — **modify** (D13): the sticky error box and the height of the list.
 
 Tests:
 - `tests/BookTranslator.Specs/Features/StringTable.feature` — **modify**: four new rules (§5).
@@ -55,6 +58,7 @@ Tests:
 Docs:
 - `README.md` — the string table section and the Review step.
 - `docs/images/string-table.svg` — the check box of the flow.
+- `docs/user-guide.md` — **new**: the user's guide (a docs commit of its own).
 - `.doc/plans-issues.md` — the backlog entry points to this folder.
 
 ## 3. Architecture & Data Flow
@@ -139,7 +143,8 @@ the mark and is asked again by the next fix.
 
 `RepairAsync` parses the stored text, asks each open suspect line (neither kept before nor accepted, §3.5) with `AskAloneAsync`, puts the
 answer (or, after 3 failed attempts, the source text) in its place and returns the whole chunk. Other lines are not
-changed (D1).
+changed (D1). A stored text whose numbered lines no longer parse is returned with `Asked` 0, and so is a chunk whose
+file is gone: neither is written or counted, and the total shrinks with it.
 
 `LineWarnings`:
 
@@ -243,6 +248,8 @@ implement it; `TranslationRun` keeps owning files and the manifest, the string t
 - **Missing run.json** (deleted by hand): the chunks are fixed, no warning is stored; no line is kept before.
 - **Settings drift**: the repair is refused like `Translate again`.
 - **Changed batch plan**: the check and the repair are refused (`EnsureSameLayout`).
+- **A chunk broken or deleted during a repair** (only an edit outside the app can do it): it is left out, as the check
+  leaves it out, and the repair goes on.
 - **Engine failure mid-repair**: the existing restart calls the repair again, which checks again.
 - **Reading while a run writes**: chunk writes are atomic, the check sees a snapshot.
 - **A `; ` inside a warning** (a quoted model excerpt): `LineWarnings.Parse` splits only before `line <n>: `.
@@ -345,6 +352,7 @@ Rule wording (proposed; the user owns it):
 | texts "Das ist ein Test.", "Beta"; batch 1 stored as `"[1] Das ist ein Test.\n[2] Beta"` with the warning `line 2: source text kept (unnumbered line 1 of 1: "a; b")` | line 1 fixed; warning stays `line 2: source text kept (unnumbered line 1 of 1: "a; b")` |
 | a line kept before (as in Stored check row 4) | the model is not asked; text and warning unchanged |
 | nothing suspect | the model is not asked |
+| two batches; batch 2 is broken, or deleted, while the model answers for batch 1 | batch 1 fixed; batch 2 neither written nor counted |
 
 Wording for D8 (proposed; the user owns it):
 
@@ -355,6 +363,13 @@ Wording for D8 (proposed; the user owns it):
 ```diff
 -Fixing a stored translation asks only its suspect lines that are not kept before, each alone;
 +Fixing a stored translation asks only its suspect lines that are neither marked translation failed nor accepted, each alone;
+```
+
+- `StringTable.Repair` (review F2, approved by the user 2026-12-11):
+
+```diff
+-and a line that still fails keeps its source text with a warning.
++and a line that still fails keeps its source text with a warning. A batch that became missing or unreadable since the check is left out.
 ```
 
 - `StringTable.SuspectLines` (D10):

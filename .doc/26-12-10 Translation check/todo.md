@@ -95,7 +95,7 @@ regenerates the overview:
 
 - [x] **12. Whitespace in the check (D10).** `SuspectLines.Check` compares source and translation, and groups
   translations for `repeated`, with every run of whitespace (U+00A0 included) made one plain space and trimmed (§3.1).
-  Stored and listed texts are not changed. `Unescape` in `BookArgumentTransformations.cs` learns ` `. Rule
+  Stored and listed texts are not changed. `Unescape` in `BookArgumentTransformations.cs` learns `\u00A0`. Rule
   `StringTable.SuspectLines`: the three D10 rows of the "Suspect lines" table and the added sentence of the wording
   (§5).
   **Verification:** the new rows fail before the change and pass after it; full suite green; overview regenerated.
@@ -167,10 +167,62 @@ regenerates the overview:
   Seen: `Starting…`, `Starting the engine…`, the chunk count, `Checking…`, the outcome, the check time; the table's
   chunk button focused the chunk and scrolled to it. `Saving…` and the waiting text were too short or never occurred.
 
+## Review follow-ups (`review.md` F2, F5–F8; `test-quality.md` T1–T5)
+
+Not planned: F3 (`Stop` keeps what is fixed at chunk level, as the spec says) and F4 (only if task 11 shows a delay of
+more than a second or two before `Starting the engine…`).
+
+- [x] **22. Honest cells and names (T1, T2).** `StringTable.feature`: the two literal U+00A0 characters (the
+  `"Ich habe es geschworen ..."` outline row and "A no-break space does not part equal sentences") become `\u00A0`.
+  "An unreadable accepted lines file is not overwritten" also checks the file, with the new step
+  `the accepted lines file is still {}`.
+  **Verification:** the feature file holds no U+00A0; the `StringTable.SuspectLines` and `StringTable.Accepted`
+  scenarios pass.
+
+- [x] **23. Line edit refusals (T3, F5).** Rule `StringTable.LineEdit`: "An empty line is refused" becomes an outline
+  over `""`, `" "`, a line break and a character XML cannot hold (all `Not saved`, text unchanged). A new scenario: a
+  save after a changed chunk size is refused with `The batches changed since the run started`.
+  **Verification:** the `StringTable.LineEdit` scenarios pass; overview regenerated.
+
+- [x] **24. Check boundaries (T4, T5, F5).** `StringTable.SuspectLines`: three lines with one 3-word sentence are
+  repeated, three with one 2-word sentence are not. `StringTable.StoredCheck`: a batch whose file is gone is left out
+  (new step `batch {int} is deleted`). `StringTable.SuspectRetry`: a batch answer with a token mismatch and an
+  unchanged line notes `asking 2 strings one by one (structural tokens differ; unchanged)`.
+  **Verification:** the new rows and scenarios pass; overview regenerated.
+
+- [x] **25. Repair refusals and a missing `run.json` (F5).** `StringTable.Repair`: fixing a trial is refused with
+  `Only the full run can be fixed`, fixing a book with `Only a string table can be fixed`, and without `run.json` the
+  line is fixed and no `run.json` appears. New steps only where none exists (`the repair is refused with {}`, a trial
+  form of `the open lines are translated again`, deleting `run.json`); the existing repair step keeps throwing, so an
+  unexpected refusal still fails.
+  **Verification:** the `StringTable.Repair` scenarios pass; overview regenerated.
+
+- [x] **26. A chunk that changed during a repair is skipped (F2).** `StringTableSource.RepairAsync` returns an empty
+  `ChunkRepair` (`Asked` 0) for a stored text whose numbered lines do not parse; `TranslationRun.RepairAsync` treats a
+  chunk whose file is gone the same way, so both take the existing path: not written, not counted, total reduced.
+  `StringTable.Repair`: two batches, the second one broken (and, in a second row, deleted) while the model answers for
+  the first, with a new step for that; the first is fixed and the repair ends without an error. Add to the rule wording
+  (the user owns it): "A batch that became missing or unreadable since the check is left out." `spec.md` §3.3 and §4
+  say the same.
+  **Verification:** the new scenarios fail before the change and pass after it; full suite green; overview regenerated.
+
+- [x] **27. Status of other jobs (F6).** `JobService.IsRepairPending(slug)`; `ReviewTab.Status` shows
+  `Waiting for its turn…` only while this project's repair is pending, otherwise the last outcome.
+  **Verification:** build and full suite green; on an isolated copy of the app: while another project's trial runs, the
+  tab shows no waiting text.
+
+- [x] **28. Singular counts (F7).** `ReviewTab.Summary` and the repair outcome in `JobService.RunAsync` write
+  `1 suspect line in 1 chunk`, `Fixed 1 chunk: 1 line asked again`.
+  **Verification:** build and full suite green; on an isolated copy of the app with one suspect line, both texts are
+  singular.
+
+- [x] **29. Spec §2 (F8).** Add `TranslationSource.cs`, `app.css` and `docs/user-guide.md`.
+  **Verification:** every file of `git diff --name-only main...HEAD` outside `.doc/` and `.version/` is in §2.
+
 ## Manual check (last)
 
-- [ ] **11. Manual check** on `german-translation`, after tasks 12–17, with the app restarted from the new build (the
-  user runs it, Claude watches the log):
+- [ ] **11. Manual check** on `german-translation`, after all the other tasks, with the app restarted from the new build
+  (the user runs it, Claude watches the log):
   - before a fix, `Check translation` lists about 86 `unchanged` and 8 `source echoed` lines among the others, among
     them `0001_0260` line 30 (D10);
   - `Translate open lines again` runs with progress and `Stop` visible;
@@ -182,6 +234,8 @@ regenerates the overview:
 
   - a line edited in its row is saved and leaves the list (D12);
   - `Check translation` and `Translate open lines again` say what they do (D13), and a chunk button shows its chunk
-    (D14).
+    (D14);
+  - the time from `Translate open lines again` to `Starting the engine…` is noted (F4);
+  - a refused action shows its error on the tab, and `Accept` works while a job runs (`review.md` F1).
 
   **Verification:** the user confirms each point; the result is noted here.

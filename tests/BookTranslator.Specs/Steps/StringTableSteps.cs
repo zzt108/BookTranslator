@@ -186,6 +186,9 @@ public sealed class StringTableSteps(TempFolder temp, RunContext context)
     [Then("the acceptance is refused with {}")]
     public void ThenAcceptRefused(TextArg reason) => _acceptRefusal.Should().Contain(reason.Value);
 
+    [Then("the accepted lines file is still {}")]
+    public void ThenAcceptedFile(LinesArg text) => File.ReadAllText(context.Paths.AcceptedJson).Should().Be(text.Value);
+
     private string? _lineRefusal;
 
     [When("line {int} of batch {int} is saved as {}")]
@@ -293,6 +296,21 @@ public sealed class StringTableSteps(TempFolder temp, RunContext context)
     [Given("batch {int} is stored as {}")]
     public void GivenStoredBatch(int number, LinesArg text) =>
         new ChunkStore(context.Paths.Chunks).Write(new ChunkId(1, number), text.Value);
+
+    [When("batch {int} is deleted")]
+    public void WhenBatchDeleted(int number) => File.Delete(BatchFile(number));
+
+    [Given("while the model answers, batch {int} is stored as {}")]
+    public void GivenStoredMeanwhile(int number, LinesArg text) =>
+        context.Llm.OnEveryCall = () => GivenStoredBatch(number, text);
+
+    [Given("while the model answers, batch {int} is deleted")]
+    public void GivenDeletedMeanwhile(int number) => context.Llm.OnEveryCall = () => WhenBatchDeleted(number);
+
+    [Then("batch {int} is not stored")]
+    public void ThenNotStored(int number) => File.Exists(BatchFile(number)).Should().BeFalse();
+
+    private string BatchFile(int number) => Path.Combine(context.Paths.Chunks, new ChunkId(1, number).FileName);
 
     private string? _editRefusal;
 
