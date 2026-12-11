@@ -371,15 +371,19 @@ public sealed class StringTableSource : ITranslationSource, ILineRepairer
                 usage.Requests++;
                 var result = await job.Llm.ChatAsync(messages, job.Profile.Request, limit, token);
                 usage.Add(result);
-                try { return new Answer(NumberedLines.Parse(result.Text, texts.Count), null); }
+                var (text, closed) = NumberedLines.CloseBentPrefixes(result.Text, texts.Count, format.Tokens.Token);
+                Answer answer;
+                try { answer = new Answer(NumberedLines.Parse(text, texts.Count), null); }
                 catch (NumberedLinesException ex)
                 {
-                    var salvaged = salvage ? NumberedLines.Salvage(result.Text, texts.Count) : null;
+                    var salvaged = salvage ? NumberedLines.Salvage(text, texts.Count) : null;
                     HandOver(job, new RejectedAnswer(
                         job.Chunk.Id, attempt, RetryPolicy.Attempts, salvaged?.Reason ?? ex.Message, numbered, result.Text));
                     if (salvaged is null) throw;
-                    return new Answer(salvaged.Texts, salvaged.Reason);
+                    answer = new Answer(salvaged.Texts, salvaged.Reason);
                 }
+                if (closed > 0) job.OnNote($"closed {closed} broken {(closed == 1 ? "prefix" : "prefixes")}");
+                return answer;
             };
         }
 

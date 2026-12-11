@@ -11,35 +11,43 @@ regenerates the overview:
 
 ## Line numbers (F2)
 
-- [ ] **1. ASCII digits only.** `NumberedLines.Line()` reads `[0-9]{1,9}` instead of `\d{1,9}`. Rule
+- [x] **1. ASCII digits only.** `NumberedLines.Line()` reads `[0-9]{1,9}` instead of `\d{1,9}`. Rule
   `StringTable.NumberedLines` (`Features/StringTable.feature`): the added sentence of the wording (§5) and the rows
   `[１] A` and `[١] A` → refused "unnumbered line". Rule `StringTable.Salvage`: a not salvaged row with `[２]` at
   line 2.
   **Verification:** the new rows fail before the change and pass after it; the full-width and Arabic digits are in the
   file as characters, not as `\u` text; full suite green; overview regenerated.
 
+  Done: 597 tests green. The salvage row with `[２]` passed already before the change (`Salvage` reads the number with `TryParse`).
+
 ## Book check at upload (F1)
 
-- [ ] **2. Real test books.** `Steps/ProjectSteps.cs`: the upload steps build a minimal EPUB (fixed entry dates) or PDF
+- [x] **2. Real test books.** `Steps/ProjectSteps.cs`: the upload steps build a minimal EPUB (fixed entry dates) or PDF
   (`PdfDocumentBuilder`) by extension, holding the content word; other extensions get bytes as today. No production
   code and no feature file changes.
   **Verification:** full suite green; `Projects.Duplicate` still passes (same content, same hash); a short throwaway
   check shows `BookReader.Read` gives one chapter for both the built EPUB and the built PDF.
-- [ ] **3. Refuse empty, unreadable and textless books.** `FileProjectStore.ReceiveAsync`: the length check and
+
+  Done: 597 tests green. A temporary probe in the step showed `BookReader.Read` gives one chapter for both the built EPUB and PDF; removed. The builders are in `ProjectSteps.cs`, no new file.
+- [x] **3. Refuse empty, unreadable and textless books.** `FileProjectStore.ReceiveAsync`: the length check and
   `EnsureBook` (§3). Rule `Projects.Storage` (`Features/Projects.feature`): the added sentence of the wording and the
   examples of §5; one new step, `the book <file> without text is uploaded` (reason: no existing step can build a valid
   zip).
   **Verification:** the new scenarios fail before the change and pass after it; every refusal leaves no project and
   nothing in the temporary place; full suite green; overview regenerated.
 
+  Done: 604 tests green; the 7 new rows failed before the change. New step `the book <file> without text is uploaded`: no existing step can build a valid zip.
+
 ## Bent prefixes (F4)
 
-- [ ] **4. `NumberedLines.CloseBentPrefixes`.** The pure function of §3 with its token guard. New rule
+- [x] **4. `NumberedLines.CloseBentPrefixes`.** The pure function of §3 with its token guard. New rule
   `StringTable.BentPrefix` (`Features/StringTable.feature`) with the table of §5 and the two new steps in
   `Steps/StringTableSteps.cs` (reason: no existing step reaches the function).
   **Verification:** all nine rows pass; `Parse` and `Salvage` and their rows are unchanged; full suite green; overview
   regenerated.
-- [ ] **5. Use it on model answers.** `BatchTranslator.Request` closes the prefixes before `Parse` and `Salvage`; the
+
+  Done: 613 tests green, the nine rows included. `Parse` and `Salvage` unchanged.
+- [x] **5. Use it on model answers.** `BatchTranslator.Request` closes the prefixes before `Parse` and `Salvage`; the
   rejected answer keeps the answer as it came; a used answer writes the note `closed n broken prefix(es)`.
   `Features/StringTable.feature`: the translation scenarios of §5 under `StringTable.BentPrefix`; the eleven step lines
   with `[2~y`, `[1~y`, `[1~x` become `[2 y`, `[1 y`, `[1 x`.
@@ -47,20 +55,26 @@ regenerates the overview:
   expectations; the edit scenario "An edit that loses the bracket of a prefix is refused" is untouched and passes; full
   suite green; overview regenerated.
 
+  Done: 618 tests green; the 5 new scenarios failed before the change, the 11 changed step lines passed before and after. Replaying the 71 saved rejected answers through `CloseBentPrefixes` closes 100 prefixes, as in spec §1; 59 of the answers now parse whole.
+
 ## Setup test language (F3)
 
-- [ ] **6. Language selector.** `Setup.razor`: `_testLanguage` (default Hungarian), the selector over
+- [x] **6. Language selector.** `Setup.razor`: `_testLanguage` (default Hungarian), the selector over
   `LanguageCodes.Names` beside "Translate a test sentence to", the result cleared on a change, the selector disabled
   while a test runs. No rule, no scenario.
   **Verification:** build and suite green; in the running app the Setup page shows the selector with Hungarian
   selected, and the selected language reaches `TestTranslationAsync`.
 
+  Done: 618 tests green. Checked on an isolated copy of the app (own mutex, port and data folder): the selector shows with Hungarian selected. The fake model cannot start the engine, so a German test sentence is left to task 8. The same copy refused an empty `.epub` and a broken `.pdf` on the Projects page, and a read-only `BookReader` run over the 8 existing EPUB/PDF sources would refuse none.
+
 ## Backlog
 
-- [ ] **7. `.doc/plans-issues.md`.** Move to Done, as one-liners: the issues behind F1, F2, F4, the Setup test button
+- [x] **7. `.doc/plans-issues.md`.** Move to Done, as one-liners: the issues behind F1, F2, F4, the Setup test button
   issue, the "untranslated or repeated lines" issue; remove the translation check entry from "Waiting for a manual
   check". Add the manual check of task 8 there if it is not done by then.
   **Verification:** the diff touches only these entries.
+
+  Done: Five issues and the translation check entry moved; the manual check of task 8 added to "Waiting for a manual check"; the "Favorite languages" idea no longer points to the moved issue.
 
 ## Manual check (last)
 

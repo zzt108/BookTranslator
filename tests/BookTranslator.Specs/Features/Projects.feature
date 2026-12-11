@@ -51,7 +51,7 @@ Feature: Projects
       Then the book is already in the projects "the-hobbit", "the-hobbit-2"
 
   Rule: Projects.Storage
-    A project lives in a folder named after its slug and keeps the uploaded book under a safe file name: no folder part, no invalid characters, only `.epub`, `.pdf` or an `.xml` string table, which is checked when it is received. A project loaded from a folder takes that folder's name. An upload is received into a temporary place first and becomes a project only when it is moved into its folder; an upload that is refused, discarded or left over from an earlier run leaves nothing behind.
+    A project lives in a folder named after its slug and keeps the uploaded book under a safe file name: no folder part, no invalid characters, only `.epub`, `.pdf` or an `.xml` string table, which is checked when it is received. An empty file is refused, and so is a book that cannot be read or holds no text. A project loaded from a folder takes that folder's name. An upload is received into a temporary place first and becomes a project only when it is moved into its folder; an upload that is refused, discarded or left over from an earlier run leaves nothing behind.
 
     Scenario Outline: The uploaded file name is made safe
       When the file <file> is uploaded
@@ -106,6 +106,40 @@ Feature: Projects
       And another project is asked for
       Then the projects are "the-hobbit"
       And there is no folder "the-hobbit-2"
+
+    Scenario Outline: An empty file is refused
+      When the file <file> is uploaded with the content ""
+      Then the upload is refused and there is no project
+      And the refusal names "The file is empty."
+      And nothing is left in the temporary place
+
+      Examples:
+        | file     |
+        | "a.epub" |
+        | "a.pdf"  |
+        | "a.xml"  |
+
+    Scenario Outline: A book that cannot be read is refused
+      When the file <file> is uploaded with the content "not a book"
+      Then the upload is refused and there is no project
+      And the refusal names "The book cannot be read"
+      And nothing is left in the temporary place
+
+      Examples:
+        | file     |
+        | "a.epub" |
+        | "a.pdf"  |
+
+    Scenario Outline: A book without text is refused
+      When the book <file> without text is uploaded
+      Then the upload is refused and there is no project
+      And the refusal names "No text found in the book"
+      And nothing is left in the temporary place
+
+      Examples:
+        | file     |
+        | "a.epub" |
+        | "a.pdf"  |
 
   Rule: Projects.Delete
     Deleting a project moves its whole folder to the Recycle Bin under its own name, and the project is gone from the list; a project with a file in use, one that does not exist, or one whose folder from an earlier failed delete is in the way, is refused and nothing is moved.

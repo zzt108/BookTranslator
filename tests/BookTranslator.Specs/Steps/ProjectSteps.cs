@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json.Nodes;
@@ -7,6 +8,10 @@ using BookTranslator.Core.Projects;
 using Microsoft.Extensions.Time.Testing;
 using Reqnroll;
 using SpecCatalog;
+using UglyToad.PdfPig.Content;
+using UglyToad.PdfPig.Core;
+using UglyToad.PdfPig.Fonts.Standard14Fonts;
+using UglyToad.PdfPig.Writer;
 
 namespace BookTranslator.Specs.Steps;
 
@@ -25,7 +30,11 @@ public sealed class ProjectSteps(TempFolder temp)
     [When("the file {} is uploaded")]
     public async Task WhenUploaded(TextArg fileName)
     {
-        try { await Store.CreateAsync(fileName.Value!, new MemoryStream([1, 2, 3]), CancellationToken.None); }
+        try
+        {
+            await Store.CreateAsync(fileName.Value!, new MemoryStream(BookBytes(fileName.Value!, "a book")),
+                CancellationToken.None);
+        }
         catch (NotSupportedException ex) { _refusal = ex; }
     }
 
@@ -35,6 +44,17 @@ public sealed class ProjectSteps(TempFolder temp)
         try
         {
             await Store.CreateAsync(fileName.Value!, new MemoryStream(Encoding.UTF8.GetBytes(content.Value)),
+                CancellationToken.None);
+        }
+        catch (NotSupportedException ex) { _refusal = ex; }
+    }
+
+    [When("the book {} without text is uploaded")]
+    public async Task WhenUploadedWithoutText(TextArg fileName)
+    {
+        try
+        {
+            await Store.CreateAsync(fileName.Value!, new MemoryStream(BookBytes(fileName.Value!, "")),
                 CancellationToken.None);
         }
         catch (NotSupportedException ex) { _refusal = ex; }
@@ -51,8 +71,8 @@ public sealed class ProjectSteps(TempFolder temp)
     [When("the book {} with content {word} is uploaded")]
     public async Task WhenUploadedWithContent(TextArg fileName, string content)
     {
-        _pending = _lastReceived =
-            await Store.ReceiveAsync(fileName.Value!, new MemoryStream(Bytes(content)), CancellationToken.None);
+        _pending = _lastReceived = await Store.ReceiveAsync(fileName.Value!,
+            new MemoryStream(BookBytes(fileName.Value!, Content(content))), CancellationToken.None);
         _alreadyIn = Store.FindBySource(_pending.Sha256);
         if (_alreadyIn.Count > 0) return;
         Store.CreateFrom(_pending);
@@ -95,9 +115,51 @@ public sealed class ProjectSteps(TempFolder temp)
 
     [Then("the project {} records the content {word}")]
     public void ThenRecords(TextArg slug, string content) =>
-        Store.Load(slug.Value!)!.SourceSha256.Should().Be(Convert.ToHexStringLower(SHA256.HashData(Bytes(content))));
+        Store.Load(slug.Value!)!.SourceSha256.Should()
+            .Be(Convert.ToHexStringLower(SHA256.HashData(Epub(Content(content)))));
 
-    private static byte[] Bytes(string letter) => Encoding.UTF8.GetBytes("content " + letter);
+    private static string Content(string letter) => "content " + letter;
+
+    /// <summary>A real book holding the text, so the upload check lets it in; other kinds get plain bytes.</summary>
+    private static byte[] BookBytes(string fileName, string text) =>
+        Path.GetExtension(fileName).ToLowerInvariant() switch
+        {
+            ".epub" => Epub(text),
+            ".pdf" => Pdf(text),
+            _ => Encoding.UTF8.GetBytes(text),
+        };
+
+    /// <summary>The same text gives the same bytes: the entry dates are fixed.</summary>
+    private static byte[] Epub(string text)
+    {
+        var stream = new MemoryStream();
+        using (var zip = new ZipArchive(stream, ZipArchiveMode.Create, leaveOpen: true))
+        {
+            Add(zip, "META-INF/container.xml",
+                "<container><rootfiles><rootfile full-path=\"content.opf\"/></rootfiles></container>");
+            Add(zip, "content.opf",
+                "<package><manifest><item id=\"c\" href=\"c.xhtml\"/></manifest>" +
+                "<spine><itemref idref=\"c\"/></spine></package>");
+            Add(zip, "c.xhtml", $"<html><body><p>{text}</p></body></html>");
+        }
+        return stream.ToArray();
+    }
+
+    private static void Add(ZipArchive zip, string name, string content)
+    {
+        var entry = zip.CreateEntry(name);
+        entry.LastWriteTime = new DateTimeOffset(2000, 1, 1, 0, 0, 0, TimeSpan.Zero);
+        using var writer = new StreamWriter(entry.Open());
+        writer.Write(content);
+    }
+
+    private static byte[] Pdf(string text)
+    {
+        var builder = new PdfDocumentBuilder();
+        var font = builder.AddStandard14Font(Standard14Font.Helvetica);
+        builder.AddPage(PageSize.A4).AddText(text, 12, new PdfPoint(25, 700), font);
+        return builder.Build();
+    }
 
     [Given("a file of the project {} is open")]
     public void GivenFileOpen(TextArg slug)

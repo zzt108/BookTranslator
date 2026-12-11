@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using BookTranslator.Core.Books;
 using BookTranslator.Core.Platform;
 using BookTranslator.Core.StringTables;
 using BookTranslator.Core.Translation;
@@ -52,8 +53,12 @@ public sealed class FileProjectStore(Func<string> projectsRoot, IFolderRecycler 
                     await target.WriteAsync(buffer.AsMemory(0, read), ct);
                 }
             }
+            var received = Path.Combine(folder, safeName);
+            if (new FileInfo(received).Length == 0) throw new NotSupportedException("The file is empty.");
             if (TranslationSources.IsStringTable(safeName))
-                await Task.Run(() => EnsureStringTable(Path.Combine(folder, safeName)), ct);
+                await Task.Run(() => EnsureStringTable(received), ct);
+            else
+                await Task.Run(() => EnsureBook(received), ct);
             return new ReceivedBook(id, safeName, Convert.ToHexStringLower(hash.GetHashAndReset()));
         }
         catch
@@ -68,6 +73,20 @@ public sealed class FileProjectStore(Func<string> projectsRoot, IFolderRecycler 
     {
         try { StringTableFormats.Detect(path).Read(path); }
         catch (InvalidStringTableException ex) { throw new NotSupportedException(ex.Message, ex); }
+    }
+
+    /// <summary>A book that cannot be read, or holds no text, is refused before it can become a project.</summary>
+    private static void EnsureBook(string path)
+    {
+        Book book;
+        try { book = BookReader.Read(path, pdfPagesPerChapter: 1); }
+        // a locked file or a full disk is not a broken book
+        catch (Exception ex) when (ex is not (IOException or UnauthorizedAccessException or OutOfMemoryException))
+        {
+            throw new NotSupportedException($"The book cannot be read: {ex.Message}", ex);
+        }
+        if (book.Chapters.Count == 0)
+            throw new NotSupportedException("No text found in the book (a scanned PDF needs OCR first).");
     }
 
     /// <summary>
