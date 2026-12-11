@@ -7,7 +7,7 @@ using BookTranslator.Core.Translation;
 
 namespace BookTranslator.App.Services;
 
-public enum JobKind { Full, Trial, Retranslate }
+public enum JobKind { Full, Trial, Retranslate, Repair }
 
 public enum JobPhase { StartingEngine, Translating, Yielding, Stopping }
 
@@ -23,7 +23,7 @@ public sealed record JobOutcome(string Slug, string Title, JobKind Kind, bool Su
 
 /// <summary>
 /// Runs one job at a time, away from any browser circuit: a closed tab stops nothing. Full runs come from the
-/// queue; a trial or a retranslation is not queued: the running full run steps aside for it.
+/// queue; a trial, a retranslation or a repair is not queued: the running full run steps aside for it.
 /// </summary>
 public sealed class JobService : BackgroundService
 {
@@ -64,7 +64,7 @@ public sealed class JobService : BackgroundService
         new BoundedChannelOptions(1) { FullMode = BoundedChannelFullMode.DropWrite });
     private readonly TranslationQueue _queue;
     private readonly string _queuePath;
-    private Job? _pending; // the one trial or retranslation that waits for its turn
+    private Job? _pending; // the one trial, retranslation or repair that waits for its turn
     private Running? _running;
     private JobState? _current;
     private bool _exiting;
@@ -100,7 +100,7 @@ public sealed class JobService : BackgroundService
         get { lock (_lock) return new QueueSnapshot(_queue.Entries.ToList(), _queue.Paused, _queue.StartAt); }
     }
 
-    /// <summary>A trial or retranslation runs or waits for the current chunk.</summary>
+    /// <summary>A trial, retranslation or repair runs or waits for the current chunk.</summary>
     public bool IsInteractiveBusy
     {
         get { lock (_lock) return _pending is not null || _current is { Kind: not JobKind.Full }; }
@@ -200,7 +200,16 @@ public sealed class JobService : BackgroundService
         Request(new Job(slug, project.Title, JobKind.Retranslate, project.ProfileId, Chunk: chunk));
     }
 
-    /// <summary>Stops the running trial or retranslation; the queue goes on.</summary>
+    /// <summary>Asks the flagged lines of the stored translation again.</summary>
+    public void Repair(string slug)
+    {
+        var project = Load(slug);
+        EnsureNoDrift(slug); // here, so the Review tab shows the refusal at the button
+        Profile(project.ProfileId);
+        Request(new Job(slug, project.Title, JobKind.Repair, project.ProfileId));
+    }
+
+    /// <summary>Stops the running trial, retranslation or repair; the queue goes on.</summary>
     public void Stop()
     {
         lock (_lock)
@@ -411,10 +420,15 @@ public sealed class JobService : BackgroundService
         var project = Load(job.Slug);
         var plan = new RunPlan(project, _projects.PathsFor(job.Slug), Profile(job.ProfileId ?? project.ProfileId),
             job.Limit, job.FromScratch);
-        if (job.Kind is JobKind.Full or JobKind.Retranslate) EnsureNoDrift(job.Slug);
+        if (job.Kind is JobKind.Full or JobKind.Retranslate or JobKind.Repair) EnsureNoDrift(job.Slug);
 
         using var inside = _gate.Enter();
-        bool needsModel = job.Kind == JobKind.Retranslate || TranslationRun.NeedsModel(plan);
+        bool needsModel = job.Kind switch
+        {
+            JobKind.Retranslate => true,
+            JobKind.Repair => TranslationRun.NeedsRepair(plan), // a stale list must not start the engine
+            _ => TranslationRun.NeedsModel(plan),
+        };
         bool usesEngine = needsModel && !_settings.Current.FakeModel;
 
         void LogNote(RetryNote note) =>
@@ -453,6 +467,15 @@ public sealed class JobService : BackgroundService
                 {
                     await _run.RetranslateAsync(plan, chunk, ct, LogNote, SaveRejected);
                     return ($"Chunk {chunk} translated again.", null);
+                }
+                if (job.Kind == JobKind.Repair)
+                {
+                    var fix = await _run.RepairAsync(plan, new Report(p => Update(s => s with { Progress = p })), ct,
+                        LogNote, SaveRejected);
+                    return (fix.Chunks == 0
+                        ? "Nothing to fix."
+                        : $"Fixed {fix.Chunks} chunks: {fix.Lines} lines asked again, {fix.Failed} kept their source text.",
+                        null);
                 }
                 var result = await _run.ExecuteAsync(plan, new Report(p => Update(s => s with { Progress = p })), ct,
                     yieldAt, LogNote, SaveRejected);
@@ -499,7 +522,7 @@ public sealed class JobService : BackgroundService
         {
             if (_exiting) throw new InvalidOperationException("The app is exiting.");
             if (_pending is not null || _current is { Kind: not JobKind.Full })
-                throw new InvalidOperationException("A trial or retranslation is already running.");
+                throw new InvalidOperationException("A trial, retranslation or repair is already running.");
             _pending = job;
             if (_current is not null)
             {

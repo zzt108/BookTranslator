@@ -147,6 +147,12 @@ public sealed class RunSteps(RunContext context)
         catch (InvalidOperationException ex) { _retranslateRefusal = ex.Message; }
     }
 
+    [When("the flagged lines are fixed")]
+    public Task WhenRepaired() =>
+        new TranslationRun(_llm, new RetryPolicy(new SkippingTimeProvider()), _clock).RepairAsync(
+            new RunPlan(context.Project, context.Paths, context.Profile), new Collect(_progress),
+            CancellationToken.None, Note, Rejected);
+
     [Then("translating again is refused with {}")]
     public void ThenRetranslateRefused(TextArg reason) => _retranslateRefusal.Should().Contain(reason.Value);
 

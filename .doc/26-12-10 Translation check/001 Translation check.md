@@ -41,3 +41,18 @@ Translating a bad chunk again works: chunks 186 and 433, sent to the engine agai
 - **D7.** All round 2 findings of `spec-review.md` (T1–T9) are taken over. T1 option (a): a line that is repeated again
   after a fix stays on the list and is not marked. T2: `kept before` covers source text kept with a warning in a run
   or a fix, and the rule `StringTable.StoredCheck` says so.
+
+## Decisions during the manual check (user, 2026-12-11)
+
+> how may I unflag lines?
+
+- **D8.** A suspect line can be accepted on the Review tab and taken back (`Accept` / `Undo`). Acceptances are stored in
+  `accepted.json` of the project as source text → accepted translation, so a changed translation is suspect again.
+  An accepted line stays on the list, marked `accepted`, and `Fix flagged lines` skips it. Example Mapping: yes.
+- **D9.** The label `kept before` is unclear. What the user reads is `translation failed`: on the list, in the summary
+  and in the rule wording. The code name `KeptBefore` stays.
+- **D10.** The check compares source and translation with every run of whitespace as one plain space. Evidence: 4516
+  of the 49365 stored source lines hold a no-break space (U+00A0, often before `...`); the model answers with a plain
+  space, so a line left in German was not equal to its source. With spaces made equal, the stored chunks hold 86
+  `unchanged` lines instead of 44, and 8 `source echoed` lines instead of 0. Lines whose quotation marks were swapped
+  do not translate reliably either (`»…«` 2 of 3, `"…"`, `'…'` and `\"…\"` 0 of 3), so no such swap is made.

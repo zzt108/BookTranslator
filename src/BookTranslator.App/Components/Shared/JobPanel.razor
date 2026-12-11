@@ -6,7 +6,7 @@
     <div class="card">
         <strong>@job.Kind job: <a title="Open this project" href="projects/@job.Slug">@job.Title</a></strong>
         <span class="hint">
-            @(job.Phase == JobPhase.Yielding ? "Pauses after this chunk for a trial or retranslation" : job.Phase.ToString())
+            @(job.Phase == JobPhase.Yielding ? "Pauses after this chunk for a trial, retranslation or repair" : job.Phase.ToString())
         </span>
         @if (job.Progress is { } p)
         {

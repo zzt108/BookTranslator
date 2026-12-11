@@ -555,3 +555,188 @@ Feature: StringTable
       And batch 1 is edited to "[1] ~sl:0.2~x\n[2] y"
       Then batch 1 has the warning (null)
 
+  Rule: StringTable.SuspectRetry
+    In a run, a suspect line of a batch answer is asked again alone and the other lines are kept; a suspect answer to a line asked alone counts as a failed attempt.
+
+    Scenario: A line left in the source language is asked alone
+      Given a string table project with the texts "Das ist ein Test.", "Beta"
+      And the model then answers 1 time with the lines "[1] Das ist ein Test.\n[2] hu Beta"
+      When the book is translated
+      Then the model was asked 2 times
+      And batch 1 is stored as "[1] hu Das ist ein Test.\n[2] hu Beta"
+      And the notes are "0001_0001: asking 1 string one by one (unchanged)"
+      And batch 1 has the warning (null)
+      And the run counts 0 retries
+
+    Scenario: A line with the source echoed is asked alone
+      Given a string table project with the texts "Das ist ein Test.", "Beta"
+      And the model then answers 1 time with the lines "[1] Das ist ein Test. -> Ez teszt.\n[2] hu Beta"
+      When the book is translated
+      Then the model was asked 2 times
+      And batch 1 is stored as "[1] hu Das ist ein Test.\n[2] hu Beta"
+      And the notes are "0001_0001: asking 1 string one by one (source echoed)"
+
+    Scenario: One sentence for three sources is asked line by line
+      Given a string table project with the texts "Eins zwei drei vier", "Fünf sechs sieben acht", "Neun zehn elf zwölf"
+      And the model then answers 1 time with the lines "[1] Ich nem kérdeztelek téged.\n[2] Ich nem kérdeztelek téged.\n[3] Ich nem kérdeztelek téged."
+      When the book is translated
+      Then the model was asked 4 times
+      And batch 1 is stored as "[1] hu Eins zwei drei vier\n[2] hu Fünf sechs sieben acht\n[3] hu Neun zehn elf zwölf"
+      And the notes are "0001_0001: asking 3 strings one by one (repeated)"
+
+    Scenario: A line that stays unchanged alone keeps its source text
+      Given a string table project with the texts "Das ist ein Test."
+      And the model then answers 3 times with the lines "[1] Das ist ein Test."
+      When the book is translated
+      Then the model was asked 3 times
+      And batch 1 is stored as "[1] Das ist ein Test."
+      And batch 1 has the warning "line 1: source text kept (unchanged)"
+      And the notes are "0001_0001: retry 1 (unchanged)", "0001_0001: retry 2 (unchanged)"
+      And the run counts 2 retries
+
+  Rule: StringTable.StoredCheck
+    The check of a stored translation lists every suspect line with its batch, line and reason, and marks an unchanged line that already kept its source text with a warning as kept before; a batch that is missing or unreadable is left out, and the check is refused when the batches changed since the run started.
+
+    Scenario: A suspect line is listed with its batch and line
+      Given a string table project with the texts "Das ist ein Test.", "Beta"
+      When the book is translated
+      And batch 1 is edited to "[1] Das ist ein Test.\n[2] hu Beta"
+      And the stored translation is checked
+      Then the suspect lines are "0001_0001 line 1: unchanged"
+
+    Scenario: A good translation has no suspect line
+      Given a string table project with the texts "Das ist ein Test.", "Beta"
+      When the book is translated
+      And the stored translation is checked
+      Then the suspect lines are (none)
+
+    Scenario: A batch with a line missing is left out
+      Given a string table project with the texts "Das ist ein Test.", "Beta"
+      And batch 1 is stored as "[1] Das ist ein Test."
+      When the stored translation is checked
+      Then the suspect lines are (none)
+
+    Scenario: A line that kept its source text before is marked
+      Given a string table project with the texts "Das ist ein Test.", "Beta"
+      When the book is translated
+      Given batch 1 is stored as "[1] Das ist ein Test.\n[2] hu Beta"
+      And batch 1 has the stored warning "line 1: source text kept (unchanged)"
+      When the stored translation is checked
+      Then the suspect lines are "0001_0001 line 1: unchanged, kept before"
+
+    Scenario: Changed batches refuse the check
+      Given a string table project with the texts "Das ist ein Test.", "Beta"
+      When the book is translated
+      Given a chunk holds at most 1 word
+      When the stored translation is checked
+      Then the check is refused with "The batches changed since the run started"
+
+  Rule: StringTable.Repair
+    Fixing a stored translation asks only its suspect lines that are not kept before, each alone; the other lines and their warnings stay as they are, and a line that still fails keeps its source text with a warning.
+
+    Scenario: Only the suspect line is asked again
+      Given a string table project with the texts "Das ist ein Test.", "Beta"
+      When the book is translated
+      And batch 1 is edited to "[1] Das ist ein Test.\n[2] my Beta"
+      And the flagged lines are fixed
+      Then the model was asked 2 times
+      And batch 1 is stored as "[1] hu Das ist ein Test.\n[2] my Beta"
+      And batch 1 has the warning (null)
+      And the notes are "0001_0001: asking 1 string one by one (unchanged)"
+
+    Scenario: The warning of another line stays
+      Given a string table project with the texts "Das ist ein Test.", "~1~ Beta"
+      When the book is translated
+      And batch 1 is edited to "[1] Das ist ein Test.\n[2] y"
+      And the flagged lines are fixed
+      Then batch 1 is stored as "[1] hu Das ist ein Test.\n[2] y"
+      And batch 1 has the warning "line 2: structural tokens differ"
+
+    Scenario: The warning of a fixed line goes
+      Given a string table project with the texts "Das ist ein Test.", "Beta"
+      When the book is translated
+      And batch 1 is edited to "[1] Das ist ein Test. ~s~ Ez teszt.\n[2] my Beta"
+      And the flagged lines are fixed
+      Then batch 1 is stored as "[1] hu Das ist ein Test.\n[2] my Beta"
+      And batch 1 has the warning (null)
+
+    Scenario: A line that still fails keeps its source text
+      Given a string table project with the texts "Das ist ein Test.", "~1~ Beta"
+      When the book is translated
+      And batch 1 is edited to "[1] Das ist ein Test.\n[2] y"
+      Given the model then answers 3 times with the lines "[1] Das ist ein Test."
+      When the flagged lines are fixed
+      Then the model was asked 4 times
+      And batch 1 is stored as "[1] Das ist ein Test.\n[2] y"
+      And batch 1 has the warning "line 1: source text kept (unchanged); line 2: structural tokens differ"
+
+    Scenario: A semicolon inside a warning does not split it
+      Given a string table project with the texts "Das ist ein Test.", "Beta"
+      When the book is translated
+      Given batch 1 is stored as "[1] Das ist ein Test.\n[2] Beta"
+      And batch 1 has the stored warning "line 2: source text kept (unnumbered line 1 of 1: "a; b")"
+      When the flagged lines are fixed
+      Then batch 1 is stored as "[1] hu Das ist ein Test.\n[2] Beta"
+      And batch 1 has the warning "line 2: source text kept (unnumbered line 1 of 1: "a; b")"
+
+    Scenario: A line kept before is not asked
+      Given a string table project with the texts "Das ist ein Test.", "Beta"
+      When the book is translated
+      Given batch 1 is stored as "[1] Das ist ein Test.\n[2] hu Beta"
+      And batch 1 has the stored warning "line 1: source text kept (unchanged)"
+      When the flagged lines are fixed
+      Then the model was asked 1 time
+      And batch 1 is stored as "[1] Das ist ein Test.\n[2] hu Beta"
+      And batch 1 has the warning "line 1: source text kept (unchanged)"
+
+    Scenario: Nothing suspect asks nothing
+      Given a string table project with the texts "Das ist ein Test.", "Beta"
+      When the book is translated
+      And the flagged lines are fixed
+      Then the model was asked 1 time
+
+  Rule: StringTable.SuspectLines
+    A translated line is suspect when it is its source unchanged although the source has four or more words and ends like a sentence; when it starts with a source of three or more words and goes on; or when it has three or more words and three or more lines of its batch have it.
+
+    Scenario Outline: A suspect line is named with its reason
+      When the translations <translations> of the string table texts <texts> are checked
+      Then the suspect lines are <suspects>
+
+      Examples:
+        | texts                                    | translations                                       | suspects                |
+        | "Steige in den Zug."                     | "Steige in den Zug."                               | "line 1: unchanged"     |
+        | "~z~Du bist betrunken, Morgan."          | "~z~Du bist betrunken, Morgan."                    | "line 1: unchanged"     |
+        | "Er sagte: „Komm sofort mit mir.“"       | "Er sagte: „Komm sofort mit mir.“"                 | "line 1: unchanged"     |
+        | "Er rief: »Lauf jetzt sofort!«"          | "Er rief: »Lauf jetzt sofort!«"                    | "line 1: unchanged"     |
+        | "~z~Lass uns jetzt gehen ...~sl:1.0~"    | "~z~Lass uns jetzt gehen ...~sl:1.0~"              | "line 1: unchanged"     |
+        | " Ich bin gleich zurück. "               | "Ich bin gleich zurück."                           | "line 1: unchanged"     |
+        | "Ein sammelbares Vogelei."               | "Ein sammelbares Vogelei. -> Gyűjthető tojás."     | "line 1: source echoed" |
+        | "Komm mit mir."                          | "Komm mit mir. -> Gyere velem."                    | "line 1: source echoed" |
+        | "~z~Ich gehe jetzt."                     | "~z~Ich gehe jetzt. ~z~Most megyek."               | "line 1: source echoed" |
+
+    Scenario Outline: A line that is not suspect
+      When the translations <translations> of the string table texts <texts> are checked
+      Then the suspect lines are (none)
+
+      Examples:
+        | texts                         | translations                      |
+        | "Shady Belle, Bayou Nwa, LE"  | "Shady Belle, Bayou Nwa, LE"      |
+        | "Das ist gut."                | "Das ist gut."                    |
+        | "Nein, danke."                | "Nein, danke."                    |
+        | "Hütte der hungernden Kinder" | "Die Hütte der hungernden Kinder" |
+        | "Das ist ein Test."           | "Ein Test. Das ist ein Test."     |
+        | "Nein, danke."                | "Nein, danke. -> Nem, köszönöm."  |
+
+    Scenario: Three lines with one sentence are repeated
+      When the translations "Ich nem kérdeztelek téged.", "Ich nem kérdeztelek téged.", "Ich nem kérdeztelek téged." of the string table texts "Eins.", "Zwei.", "Drei." are checked
+      Then the suspect lines are "line 1: repeated", "line 2: repeated", "line 3: repeated"
+
+    Scenario Outline: A few or short equal translations are not repeated
+      When the translations <translations> of the string table texts <texts> are checked
+      Then the suspect lines are (none)
+
+      Examples:
+        | texts                    | translations                                         |
+        | "Eins.", "Zwei."         | "Ich nem kérdeztelek téged.", "Ich nem kérdeztelek téged." |
+        | "Eins.", "Zwei.", "Drei." | "Nem.", "Nem.", "Nem."                              |
+

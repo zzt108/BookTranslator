@@ -52,6 +52,28 @@ public sealed class TranslationRun(ILlmClient llm, RetryPolicy retry, TimeProvid
         return chunks.Take(plan.Limit ?? chunks.Count).Any(c => plan.FromScratch || !store.Exists(c.Id));
     }
 
+    /// <summary>True when a repair of the run still has a line to ask the model for.</summary>
+    public static bool NeedsRepair(RunPlan plan)
+    {
+        var (_, repairer) = LoadRepairable(plan);
+        return OpenSuspects(plan, repairer).Count > 0;
+    }
+
+    private static (ITranslationSource Source, ILineRepairer Repairer) LoadRepairable(RunPlan plan)
+    {
+        if (plan.IsTrial) throw new InvalidOperationException("Only the full run can be fixed, not a trial.");
+        var source = TranslationSources.Load(plan.Project, plan.Paths);
+        return source is ILineRepairer repairer
+            ? (source, repairer)
+            : throw new InvalidOperationException("Only a string table can be fixed line by line.");
+    }
+
+    /// <summary>The suspect lines a repair asks for: those not kept before.</summary>
+    private static List<SuspectLine> OpenSuspects(RunPlan plan, ILineRepairer repairer) => repairer
+        .FindSuspects(new ChunkStore(plan.ChunkFolder), RunManifest.Load(plan.Paths)?.Warnings ?? [])
+        .Where(s => !s.KeptBefore)
+        .ToList();
+
     /// <param name="yieldAt">Checked only before a chunk that needs the model, so a running request is never cut.</param>
     /// <param name="notes">Told of every retry and of every switch to asking strings one by one.</param>
     /// <param name="rejected">Given every string table answer refused or salvaged for its numbering.</param>
@@ -213,6 +235,49 @@ public sealed class TranslationRun(ILlmClient llm, RetryPolicy retry, TimeProvid
             SetWarning(manifest.Warnings, id, result.Warning);
             manifest.Save(plan.Paths);
         }
+    }
+
+    /// <summary>
+    /// Asks the suspect lines of the stored translation again and writes each chunk as soon as it is done, so a
+    /// stopped repair continues by checking again. The run's retry count stays as it is.
+    /// </summary>
+    public async Task<RepairResult> RepairAsync(RunPlan plan, IProgress<RunProgress>? progress, CancellationToken ct,
+                                                Action<RetryNote>? notes = null, Action<RejectedAnswer>? rejected = null)
+    {
+        var (source, repairer) = LoadRepairable(plan);
+        var store = new ChunkStore(plan.ChunkFolder);
+        var found = OpenSuspects(plan, repairer);
+        var chunks = found.GroupBy(s => s.Chunk).ToList();
+        if (chunks.Count == 0) return new RepairResult(0, 0, 0);
+
+        var glossary = plan.ReadGlossary();
+        int completed = 0, asked = 0, failed = 0, retries = 0;
+        var started = time.GetTimestamp();
+        progress?.Report(new RunProgress(0, chunks.Count, "", null, null, 0));
+        foreach (var group in chunks)
+        {
+            ct.ThrowIfCancellationRequested();
+            var id = group.Key;
+            var chunk = source.Chunks.Single(c => c.Id == id);
+            var warning = RunManifest.Load(plan.Paths)?.Warnings.GetValueOrDefault(id.ToString());
+            var result = await repairer.RepairAsync(
+                Job(plan, glossary, chunk, null, notes, rejected, () => retries++), store.Read(id), warning, ct);
+            store.Write(id, result.Text);
+            // read again: the request took a while
+            if (RunManifest.Load(plan.Paths) is { } manifest)
+            {
+                SetWarning(manifest.Warnings, id, result.Warning);
+                manifest.Save(plan.Paths);
+            }
+
+            completed++;
+            asked += result.Asked;
+            failed += result.Failed;
+            // the lines take about the same time each, the chunks do not hold the same number of them
+            var remaining = asked > 0 ? time.GetElapsedTime(started) / asked * (found.Count - asked) : (TimeSpan?)null;
+            progress?.Report(new RunProgress(completed, chunks.Count, id.ToString(), null, remaining, retries));
+        }
+        return new RepairResult(completed, asked, failed);
     }
 
     private ChunkJob Job(RunPlan plan, string? glossary, SourceChunk chunk, string? previous, Action<RetryNote>? notes,

@@ -1,13 +1,17 @@
 # Todo — Translation check
 
-Spec: `spec.md` (both spec review rounds applied, D5–D7). Branch: `feature/translation-check`, cut from `main` after PR 18 is
-merged. Rules go to `tests/BookTranslator.Specs/Features/StringTable.feature`.
+Spec: `spec.md` (both spec review rounds applied, D5–D7; D8–D10 from the manual check). Branch:
+`feature/translation-check`, cut from `main` after PR 18 is merged. Draft PR: #19. Rules go to
+`tests/BookTranslator.Specs/Features/StringTable.feature`.
 
-Every task ends with a green `dotnet build BookTranslator.slnx` and `dotnet test BookTranslator.slnx`.
+Every task ends with a green `dotnet build BookTranslator.slnx` and `dotnet test BookTranslator.slnx` (add
+`-c Release` while the app is running: it holds the Debug DLLs). A task that changes a rule or its scenarios also
+regenerates the overview:
+`$env:UPDATE_RULES_OVERVIEW=1; try { dotnet test tests/BookTranslator.Specs } finally { Remove-Item Env:UPDATE_RULES_OVERVIEW }`.
 
 ## Core
 
-- [ ] **1. `SuspectLines` check.** Add `src/BookTranslator.Core/StringTables/SuspectLines.cs` (§3.1: `Unchanged`,
+- [x] **1. `SuspectLines` check.** Add `src/BookTranslator.Core/StringTables/SuspectLines.cs` (§3.1: `Unchanged`,
   `SourceEchoed`, `Repeated`, the sentence-end character set, trimmed ordinal compare, null translations skipped).
   Add the rule `StringTable.SuspectLines` with every row of the "Suspect lines" table, and the steps
   `the translations {} of the string table texts {} are checked` and `the suspect lines are {}` in
@@ -15,13 +19,13 @@ Every task ends with a green `dotnet build BookTranslator.slnx` and `dotnet test
   **Verification:** the `StringTable.SuspectLines` scenarios pass
   (`dotnet test tests/BookTranslator.Specs --filter "Description=StringTable"`, count > 0); full suite green.
 
-- [ ] **2. `LineWarnings`.** Add `src/BookTranslator.Core/StringTables/LineWarnings.cs` with `Format`, `Parse` (split
+- [x] **2. `LineWarnings`.** Add `src/BookTranslator.Core/StringTables/LineWarnings.cs` with `Format`, `Parse` (split
   only at `; ` followed by `line <n>: `) and `Merge` (§3.3). `BatchTranslator.TranslateAsync` uses `Format`; behaviour
   unchanged.
   **Verification:** full suite green with no scenario changed (refactor); `Parse` and `Merge` get their behaviour
   checks through the `StringTable.Repair` scenarios of task 6.
 
-- [ ] **3. Suspect lines in a batch answer.** `AskBatchAsync`: `again` = gaps ∪ token mismatches ∪ suspect lines; the
+- [x] **3. Suspect lines in a batch answer.** `AskBatchAsync`: `again` = gaps ∪ token mismatches ∪ suspect lines; the
   suspect check only looks at lines that are neither (null for them, so they do not count toward `repeated`); the
   note joins the salvage reason, `structural tokens differ`
   and the distinct suspect reasons in §3.1 order (§3.2). Rule `StringTable.SuspectRetry`, Run rows 1–3.
@@ -29,13 +33,13 @@ Every task ends with a green `dotnet build BookTranslator.slnx` and `dotnet test
   `batch {int} is stored as {}`, `the notes are {}`, `batch {int} has the warning {}`, `the run counts {int} retries`);
   the existing `StringTable.BatchRetry` and `StringTable.Fallback` scenarios stay green.
 
-- [ ] **4. Suspect answer to a line asked alone.** `AskAloneAsync`: after the token check, an unchanged or echoed
+- [x] **4. Suspect answer to a line asked alone.** `AskAloneAsync`: after the token check, an unchanged or echoed
   answer throws `NumberedLinesException(reason)`; not handed to `OnRejected`. Rule `StringTable.SuspectRetry`, Run
   row 4 (`line 1: source text kept (unchanged)`, the notes `retry 1 (unchanged)` and `retry 2 (unchanged)`,
   2 retries).
   **Verification:** the row passes; full suite green.
 
-- [ ] **5. Stored check.** Add `src/BookTranslator.Core/Translation/ILineRepairer.cs` (`SuspectLine` with
+- [x] **5. Stored check.** Add `src/BookTranslator.Core/Translation/ILineRepairer.cs` (`SuspectLine` with
   `KeptBefore`, `ChunkRepair`, `RepairResult`, `ILineRepairer`). `StringTableSource.FindSuspects(store, warnings)`:
   `EnsureSameLayout` first, skip missing or unreadable batches, mark kept before (reason `unchanged` and a warning
   entry starting with `source text kept (`). Rule `StringTable.StoredCheck`, all five rows; step
@@ -43,7 +47,10 @@ Every task ends with a green `dotnet build BookTranslator.slnx` and `dotnet test
   `batch {int} has the stored warning {}` (an edit would clear the other lines' warnings, spec §3.3 and §5).
   **Verification:** the `StringTable.StoredCheck` scenarios pass; full suite green.
 
-- [ ] **6. Repair.** `StringTableSource.RepairAsync(job, stored, warning, ct)` asks each suspect line that is not kept
+  Done: `the check is refused with {}` is a new step too (no step reported a refused check). Builds and tests
+  ran with `-c Release`: the running app held the Debug DLLs.
+
+- [x] **6. Repair.** `StringTableSource.RepairAsync(job, stored, warning, ct)` asks each suspect line that is not kept
   before with `AskAloneAsync` and merges the warning with `LineWarnings.Merge`.
   `TranslationRun.RepairAsync(plan, progress, ct, notes, rejected)`: refuse a trial plan and a source that is not an
   `ILineRepairer`, `FindSuspects`, then per chunk repair → write → save the warning in `run.json` → progress; retry
@@ -53,19 +60,19 @@ Every task ends with a green `dotnet build BookTranslator.slnx` and `dotnet test
   **Verification:** the `StringTable.Repair` scenarios pass (rows 3–5 check `Merge`'s drop, order and `Parse`'s
   `; ` rule); full suite green.
 
-- [ ] **7. Rules overview.** Regenerate:
+- [x] **7. Rules overview.** Regenerate:
   `$env:UPDATE_RULES_OVERVIEW=1; try { dotnet test tests/BookTranslator.Specs } finally { Remove-Item Env:UPDATE_RULES_OVERVIEW }`.
   **Verification:** `.doc/rules-overview.md` lists the four new rules; the `Meta` scenarios are green.
 
 ## App
 
-- [ ] **8. Repair job.** `JobService`: `JobKind.Repair`, `Repair(slug)` (drift check at the button, as `Retranslate`),
+- [x] **8. Repair job.** `JobService`: `JobKind.Repair`, `Repair(slug)` (drift check at the button, as `Retranslate`),
   the branch in `RunAsync` inside the engine-restart loop, `needsModel` true only when a suspect line is not kept
   before, the messages `Fixed … chunks: … lines asked again, … kept their source text.` and `Nothing to fix.`, the
   "already running" message naming the repair. `JobPanel.razor`: the yielding text names the repair.
   **Verification:** build green; full suite green (App layer has no specs, as for `Translate again`).
 
-- [ ] **9. Review tab.** `ProjectService.SuspectsAsync(project)` (reads `run.json` warnings, `FindSuspects` on a worker
+- [x] **9. Review tab.** `ProjectService.SuspectsAsync(project)` (reads `run.json` warnings, `FindSuspects` on a worker
   thread). `ReviewTab.razor`, string tables only: `Check translation` with the summary
   `<n> suspect lines in <m> chunks (<k> kept before)` and the list (chunk, line, reason, source, translation, kept
   before; clicking a chunk selects it); `Fix flagged lines` disabled when every finding is kept before, there is none,
@@ -74,15 +81,72 @@ Every task ends with a green `dotnet build BookTranslator.slnx` and `dotnet test
   **Verification:** build green; the app starts and the Review tab of a string table project shows both buttons (a
   book project does not).
 
-## Docs and manual check
+  Checked on a seeded project in an isolated copy of the app (own mutex name, port, data folder, fake model): both
+  buttons show, the list names the two seeded lines, `Fix flagged lines` fixes them and the list empties. A book
+  project without the buttons was not opened.
 
-- [ ] **10. Docs.** `README.md` (string table section and the Review step), `docs/images/string-table.svg` (the check box
+## Docs
+
+- [x] **10. Docs.** `README.md` (string table section and the Review step), `docs/images/string-table.svg` (the check box
   of the flow), `.doc/plans-issues.md` (the backlog entry points to this folder).
   **Verification:** the README describes both buttons and the run-time check; the SVG opens in a browser.
 
-- [ ] **11. Manual check** on `german-translation` (the user runs it, Claude watches the log):
-  `Check translation` lists about 760 lines; `Fix flagged lines` runs with progress and `Stop` visible; a second check
-  lists only lines marked kept before (and, rarely, repeated lines whose alone answers are again the same), and with
-  only kept-before lines `Fix flagged lines` is disabled; a resumed run logs `(unchanged)` or
-  `(repeated)` notes when it meets one.
+## Whitespace, label and accepted lines (D8–D10, from the manual check)
+
+- [ ] **12. Whitespace in the check (D10).** `SuspectLines.Check` compares source and translation, and groups
+  translations for `repeated`, with every run of whitespace (U+00A0 included) made one plain space and trimmed (§3.1).
+  Stored and listed texts are not changed. `Unescape` in `BookArgumentTransformations.cs` learns ` `. Rule
+  `StringTable.SuspectLines`: the three D10 rows of the "Suspect lines" table and the added sentence of the wording
+  (§5).
+  **Verification:** the new rows fail before the change and pass after it; full suite green; overview regenerated.
+
+- [ ] **13. Label `translation failed` (D9).** The listed line in `StringTableSteps.cs` ends with
+  `, translation failed`; the rules `StringTable.StoredCheck` and `StringTable.Repair` say `translation failed` where
+  they said `kept before`; the Review tab (summary, list, button title) and `README.md` too. The code name
+  `KeptBefore` stays.
+  **Verification:** the `StringTable.StoredCheck` and `StringTable.Repair` scenarios pass; a search for `kept before`
+  finds only code comments and identifiers; overview regenerated.
+
+- [ ] **14. Accepted lines in the stored check (D8).** Add `src/BookTranslator.Core/StringTables/AcceptedLines.cs`
+  (§3.5: `Load`, `Contains`, `Accept`, `Undo`; one lock, `Json.Write`; an unreadable file counts as empty for `Load`,
+  while `Accept` and `Undo` refuse with `accepted.json cannot be read; repair or delete it.`) and
+  `ProjectPaths.AcceptedJson`. `SuspectLine` gets `Accepted` and `Open`; `FindSuspects` sets `Accepted`. Rule
+  `StringTable.Accepted` (new): the "Accepted" rows of §5 except "the flagged lines are fixed"; new steps
+  `suspect line {int} of batch {int} is accepted`, `the acceptance of line {int} of batch {int} is taken back`,
+  `the accepted lines file holds {}`, `the acceptance is refused with {}`; a listed accepted line ends with
+  `, accepted` (also when its translation failed).
+  **Verification:** the `StringTable.Accepted` scenarios pass; full suite green; overview regenerated.
+
+- [ ] **15. Repair skips accepted lines (D8).** `StringTableSource.RepairAsync` loads the accepted lines and asks only
+  `Open` ones; `TranslationRun` counts open suspects by `Open` (`NeedsRepair` follows). A chunk with nothing left to ask
+  when its turn comes is not written and not counted (the progress total shrinks with it). Rule `StringTable.Accepted`:
+  the row "the flagged lines are fixed"; rule `StringTable.Repair`: the D8 wording (§5).
+  **Verification:** the scenarios of both rules pass; full suite green; overview regenerated. Accepting during a
+  running repair has no scenario in §5: it is checked by reading the code in Phase 4.
+
+- [ ] **16. Accept and Undo on the Review tab (D8).** `ProjectService.Accept` and `ProjectService.Undo`. `ReviewTab.razor`:
+  `Accept` or `Undo` in each row, also while a job runs; a click changes its row only, without a new check; an accepted
+  row reads `accepted`; the summary reads `<n> suspect lines in <m> chunks (<k> translation failed, <a> accepted)`,
+  without the accepted part when none is, and an accepted line is not counted as translation failed;
+  `Fix flagged lines` is disabled when no line is open; a refusal is shown as an error.
+  **Verification:** build green; full suite green; on a seeded project in an isolated copy of the app: `Accept`, `Undo`,
+  the summary and the disabled button behave as above.
+
+- [ ] **17. Docs (D8–D10).** `README.md`: `Accept` / `Undo`, `accepted.json`, the whitespace rule.
+  `.doc/plans-issues.md`: the rule `StringTable.Accepted` in the list. `spec.md` header: decisions D1–D10.
+  **Verification:** the README describes what the Review tab shows after task 16.
+
+## Manual check (last)
+
+- [ ] **11. Manual check** on `german-translation`, after tasks 12–17, with the app restarted from the new build (the
+  user runs it, Claude watches the log):
+  - before a fix, `Check translation` lists about 86 `unchanged` and 8 `source echoed` lines among the others, among
+    them `0001_0260` line 30 (D10);
+  - `Fix flagged lines` runs with progress and `Stop` visible;
+  - a second check lists only lines marked `translation failed` or `accepted` (and, rarely, repeated lines whose alone
+    answers are again the same); with no open line `Fix flagged lines` is disabled;
+  - a resumed run logs `(unchanged)` or `(repeated)` notes when it meets one;
+  - `Accept` on the `Wheeler, Rawson & Co.` line marks it `accepted` and survives a restart of the app; `Undo` takes
+    the mark back (D8).
+
   **Verification:** the user confirms each point; the result is noted here.

@@ -135,6 +135,44 @@ public sealed class StringTableSteps(TempFolder temp, RunContext context)
         _batches.Select((b, i) => (b, i)).Where(x => x.b.IsOversized)
             .Select(x => (x.i + 1).ToString(CultureInfo.InvariantCulture)).Should().Equal(numbers.Items);
 
+    private List<string> _suspects = [];
+
+    [When("the translations {} of the string table texts {} are checked")]
+    public void WhenSuspectsChecked(ListArg translations, ListArg texts) => _suspects = SuspectLines
+        .Check(Rdr2Tokens, texts.Items, translations.Items)
+        .Select((reason, i) => reason is null ? null : $"line {i + 1}: {reason}")
+        .OfType<string>().ToList();
+
+    private string? _checkRefusal;
+
+    [When("the stored translation is checked")]
+    public void WhenStoredChecked()
+    {
+        var source = (ILineRepairer)TranslationSources.Load(context.Project, context.Paths);
+        try
+        {
+            _suspects = source
+                .FindSuspects(new ChunkStore(context.Paths.Chunks), RunManifest.Load(context.Paths)?.Warnings ?? [])
+                .Select(s => $"{s.Chunk} line {s.Line}: {s.Reason}{(s.KeptBefore ? ", kept before" : "")}")
+                .ToList();
+        }
+        catch (InvalidOperationException ex) { _checkRefusal = ex.Message; }
+    }
+
+    [Then("the check is refused with {}")]
+    public void ThenCheckRefused(TextArg reason) => _checkRefusal.Should().Contain(reason.Value);
+
+    [Given("batch {int} has the stored warning {}")]
+    public void GivenStoredWarning(int number, TextArg warning)
+    {
+        var run = RunManifest.Load(context.Paths)!;
+        run.Warnings[new ChunkId(1, number).ToString()] = warning.Value!;
+        run.Save(context.Paths);
+    }
+
+    [Then("the suspect lines are {}")]
+    public void ThenSuspects(ListArg lines) => _suspects.Should().Equal(lines.Items);
+
     private IReadOnlyList<string> _numbered = [];
     private Exception? _badAnswer;
 

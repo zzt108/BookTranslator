@@ -142,6 +142,15 @@ public sealed class ProjectService(IProjectStore store, IProfileStore profiles, 
             .ToList();
     });
 
+    /// <summary>The suspect lines of the stored translation of a string table.</summary>
+    public Task<IReadOnlyList<SuspectLine>> SuspectsAsync(TranslationProject project) => Task.Run(() =>
+    {
+        var paths = Paths(project.Slug);
+        var source = TranslationSources.Load(project, paths) as ILineRepairer
+                     ?? throw new InvalidOperationException("Only a string table can be checked line by line.");
+        return source.FindSuspects(new ChunkStore(paths.Chunks), RunManifest.Load(paths)?.Warnings ?? []);
+    });
+
     /// <summary>Saves an edited translation and checks it again, as the kind of the source says.</summary>
     public ReviewItem SaveTranslation(string slug, ReviewItem item, string text)
     {

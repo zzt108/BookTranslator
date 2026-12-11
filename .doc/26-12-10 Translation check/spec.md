@@ -15,6 +15,9 @@ Goal: one pure check that names such **suspect lines**, used in two places:
 - **For stored chunks:** the Review tab of a string table project lists the suspect lines (`Check translation`) and
   asks only those again (`Fix flagged lines`).
 
+A suspect line can be right (a company name, one sentence that several sources rightly share). The user can
+**accept** such a line (D8): it stays on the list, marked, and is not asked again while its translation stays the same.
+
 Not changed: the prompt, the run fingerprint, the stored chunk format, the batch plan (no drift for a started run),
 book projects.
 
@@ -32,6 +35,8 @@ Core:
 - `src/BookTranslator.Core/StringTables/StringTableSource.cs` — **modify**: implements `ILineRepairer`;
   `BatchTranslator` uses the check in `AskBatchAsync` and `AskAloneAsync`, and `LineWarnings` in `TranslateAsync`.
 - `src/BookTranslator.Core/Translation/TranslationRun.cs` — **modify**: `RepairAsync`.
+- `src/BookTranslator.Core/StringTables/AcceptedLines.cs` — **new** (D8): the accepted translations of a project.
+- `src/BookTranslator.Core/Projects/ProjectPaths.cs` — **modify** (D8): `AcceptedJson`.
 
 App:
 - `src/BookTranslator.App/Services/JobService.cs` — **modify**: `JobKind.Repair`, `Repair(slug)`, the branch in
@@ -44,6 +49,7 @@ Tests:
 - `tests/BookTranslator.Specs/Features/StringTable.feature` — **modify**: four new rules (§5).
 - `tests/BookTranslator.Specs/Steps/StringTableSteps.cs`, `tests/BookTranslator.Specs/Steps/RunSteps.cs` —
   **modify**: the new steps.
+- `tests/BookTranslator.Specs/Steps/BookArgumentTransformations.cs` — **modify** (D10): `Unescape` knows `\u00A0`.
 - `.doc/rules-overview.md` — regenerated.
 
 Docs:
@@ -68,7 +74,9 @@ public static class SuspectLines
 }
 ```
 
-Source and translation are compared trimmed and ordinal. Words are counted by `TokenCheck.CountWords` (tokens do not
+Source and translation are compared trimmed and ordinal, with every run of whitespace (a no-break space U+00A0
+included) made one plain space (D10): the RDR2 source holds no-break spaces that the model gives back as plain ones.
+The same holds when translations are grouped for **repeated**. Words are counted by `TokenCheck.CountWords` (tokens do not
 count). A line gets the first reason that applies, in this order:
 
 1. **Unchanged:** translation equals source, the source has 4 or more words, and it ends like a sentence: after
@@ -102,7 +110,11 @@ note and the final warning are its only trace.
 ```csharp
 /// <summary>KeptBefore: the line is its source and already kept its source text with a warning, in a run or a fix.</summary>
 public sealed record SuspectLine(ChunkId Chunk, int Line, string Reason, string Source, string Translation,
-                                 bool KeptBefore);
+                                 bool KeptBefore, bool Accepted)
+{
+    /// <summary>A repair asks for it.</summary>
+    public bool Open => !KeptBefore && !Accepted;
+}
 
 public sealed record ChunkRepair(string Text, string? Warning, int Asked, int Failed);
 
@@ -125,7 +137,7 @@ is `unchanged` and its warning entry starts with `source text kept (`: a run or 
 Saving a hand edit replaces the chunk's warning with the token findings of the edit, so every line of that chunk loses
 the mark and is asked again by the next fix.
 
-`RepairAsync` parses the stored text, asks each suspect line that is not kept before with `AskAloneAsync`, puts the
+`RepairAsync` parses the stored text, asks each open suspect line (neither kept before nor accepted, §3.5) with `AskAloneAsync`, puts the
 answer (or, after 3 failed attempts, the source text) in its place and returns the whole chunk. Other lines are not
 changed (D1).
 
@@ -140,7 +152,7 @@ changed (D1).
 
 `TranslationRun.RepairAsync(plan, progress, ct, notes, rejected)`: refuses a trial plan (`run.json` and its warnings
 belong to the full run), loads the source (refuses one that is not an `ILineRepairer`), runs `FindSuspects` (which checks the layout), then for each chunk with suspect lines that are not
-kept before, in order: repair, write the chunk, update and save its warning in `run.json`, report progress (completed
+kept before and not accepted, in order: repair, write the chunk, update and save its warning in `run.json`, report progress (completed
 and total count those chunks). It does not change the run's retry count, like `RetranslateAsync`. With nothing to fix
 it returns at once with an empty result. The note of a chunk reads as in a run: `asking 2 strings one by one
 (unchanged)`. Each chunk is saved as soon as it is done, so a stopped or restarted repair continues by checking again:
@@ -151,16 +163,45 @@ no state of its own.
 - `JobService.Repair(slug)` requests a `JobKind.Repair` job through the same slot as `Translate again`: it is not
   queued, a running full run steps aside after its current chunk and continues after the whole repair (for ~760
   lines, 20–30 minutes), and `Stop` stops it. The button's title says so.
-- `needsModel` for `Repair` is true only when there is a suspect line that is not kept before, so a stale list does not
+- `needsModel` for `Repair` is true only when there is an open suspect line, so a stale list does not
   start the engine for nothing.
 - The outcome message: `Fixed 58 chunks: 761 lines asked again, 12 kept their source text.`; with nothing to fix:
   `Nothing to fix.`
 - `ProjectService.SuspectsAsync(project)` reads the warnings of `run.json` and runs `FindSuspects` on a worker thread.
-- Review tab, string tables only: `Check translation` shows `761 suspect lines in 58 chunks (12 kept before)` and a
-  list (chunk, line, reason, source, translation, `kept before`); clicking a chunk selects it. `Fix flagged lines` is
-  disabled when every finding is kept before or there is none, or while an interactive job runs. When the job ends the
+- Review tab, string tables only: `Check translation` shows `761 suspect lines in 58 chunks (12 translation failed)` and a
+  list (chunk, line, reason, source, translation, `translation failed`); clicking a chunk selects it. `Fix flagged lines` is
+  disabled when no line is open (§3.5), or while an interactive job runs. When the job ends the
   list is computed again. The tab's hint already says to rebuild the output; a repair does not write it, like
   `Translate again`.
+
+### 3.5 Accepted lines (D8)
+
+```csharp
+/// <summary>accepted.json: source text to the translation the user accepted for it.</summary>
+public sealed class AcceptedLines
+{
+    public static AcceptedLines Load(ProjectPaths paths);
+    public bool Contains(string source, string translation);   // both ordinal, as stored
+    public static void Accept(ProjectPaths paths, string source, string translation);
+    public static void Undo(ProjectPaths paths, string source);
+}
+```
+
+- The key is the source text: a string table translates each distinct text once, so it is unique and independent of the
+  batch plan. The value makes the acceptance stop applying when the translation changes (hand edit, `Translate again`),
+  and a hand `Save` of another line of the chunk does not touch it.
+- It is a file of its own, not part of `run.json`: a running full run rewrites `run.json` from memory, which would
+  lose a click, and a hand `Save` replaces a chunk's warning.
+- `FindSuspects` and `RepairAsync` load it and set `SuspectLine.Accepted`. `RepairAsync` loads it for each chunk, so a
+  line accepted during a repair is skipped if its chunk is not done yet. A chunk with nothing left to ask when its turn
+  comes is not written and not counted.
+- `Accept` and `Undo` read, change and write the whole file under one lock, with the atomic write of `Json.Write`.
+- App: `ProjectService.Accept` and `ProjectService.Undo` call them, also while a job runs (no job writes the file).
+  Review tab: each row has `Accept` or `Undo`; an accepted row reads `accepted` (also when its translation failed); the
+  summary reads `761 suspect lines in 58 chunks (12 translation failed, 3 accepted)`, and an accepted line is not counted as
+  translation failed. What §3 and §4 call `kept before` is what the user reads as `translation failed` (D9). `Fix flagged lines` is disabled when no line is open. A click changes its row only; the list is not
+  computed again.
+- A run does not read the file: it translates only chunks that have no stored translation.
 
 SOLID: the check is one pure function with one job; `ILineRepairer` is separate so that book sources need not
 implement it; `TranslationRun` keeps owning files and the manifest, the string table source owns lines and prompts;
@@ -192,19 +233,34 @@ implement it; `TranslationRun` keeps owning files and the manifest, the string t
 - **Engine failure mid-repair**: the existing restart calls the repair again, which checks again.
 - **Reading while a run writes**: chunk writes are atomic, the check sees a snapshot.
 - **A `; ` inside a warning** (a quoted model excerpt): `LineWarnings.Parse` splits only before `line <n>: `.
+- **`accepted.json` unreadable** (edited by hand): the check and the repair treat it as empty, and `Accept` and `Undo`
+  refuse with `accepted.json cannot be read; repair or delete it.`, so nothing in it is overwritten.
+- **Reset run**: `accepted.json` stays in the project. An acceptance applies again only if the new run stores the very
+  same translation for the same source.
+- **Stale list**: accepting a line whose stored translation changed since the check stores the old pair; the next
+  check lists the line as open.
+- **`Translate again`** on a chunk with an accepted line: the run's check does not know about acceptances, so a suspect
+  answer is asked again alone, as for any line.
+- **Chunk warning**: accepting a line does not change the chunk's warning or its ⚠ mark.
+- **Other whitespace in the source** (D10): a no-break space, a tab or two spaces count as one plain space, so a German
+  line the model gave back with plain spaces is found. A translation is never changed by the check.
+- **German rewritten into German** (for example `Belastbare` → `Strapazierfähige`): not equal to the source, so not
+  found. Detecting it needs a language check; out of scope.
 - **Null safety**: salvaged gaps are null translations and are skipped by the check.
 
 ## 5. Verification Strategy — Rules & Examples
 
-Example Mapping: yes (D4). All rules go to `tests/BookTranslator.Specs/Features/StringTable.feature`. No existing rule
+Example Mapping: yes (D4, D8, D10). All rules go to `tests/BookTranslator.Specs/Features/StringTable.feature`. D8
+adds one rule and changes the wording of `StringTable.Repair`; D10 adds examples to `StringTable.SuspectLines` and
 changes its wording.
 
 | Rule ID | New / Changed | Examples (input → expected) | Open questions | Feature file |
 |---|---|---|---|---|
-| `StringTable.SuspectLines` | New | Table "Suspect lines" | — | `StringTable.feature` |
+| `StringTable.SuspectLines` | New, wording changed by D10 | Table "Suspect lines" | — | `StringTable.feature` |
 | `StringTable.SuspectRetry` | New | Table "Run" | — | `StringTable.feature` |
-| `StringTable.StoredCheck` | New | Table "Stored check" | — | `StringTable.feature` |
-| `StringTable.Repair` | New | Table "Repair" | — | `StringTable.feature` |
+| `StringTable.StoredCheck` | New, wording changed by D9 | Table "Stored check" | — | `StringTable.feature` |
+| `StringTable.Repair` | New, wording changed by D8 | Table "Repair" | — | `StringTable.feature` |
+| `StringTable.Accepted` | New (D8) | Table "Accepted" | — | `StringTable.feature` |
 
 Rule wording (proposed; the user owns it):
 
@@ -230,6 +286,8 @@ Rule wording (proposed; the user owns it):
 | `Er rief: »Lauf jetzt sofort!«` | the same | unchanged |
 | `~z~Lass uns jetzt gehen ...~sl:1.0~` | the same | unchanged |
 | ` Ich bin gleich zurück. ` (edge spaces) | `Ich bin gleich zurück.` | unchanged (compared trimmed) |
+| `Ich habe es geschworen ...` with a no-break space before `...` | the same with a plain space | unchanged (D10) |
+| `Ich gehe  jetzt los.` (two spaces) | `Ich gehe jetzt los. -> Most indulok.` | source echoed (D10) |
 | `Shady Belle, Bayou Nwa, LE` | the same | (none): not a sentence |
 | `Das ist gut.` | the same | (none): 3 words |
 | `Nein, danke.` | the same | (none): 2 words |
@@ -240,6 +298,7 @@ Rule wording (proposed; the user owns it):
 | `Das ist ein Test.` | `Ein Test. Das ist ein Test.` | (none): does not start with the source |
 | `Nein, danke.` | `Nein, danke. -> Nem, köszönöm.` | (none): 2 words |
 | three texts | `Ich nem kérdeztelek téged.` for all three | repeated, repeated, repeated |
+| three texts | `Ich nem kérdeztelek téged.`, the second with a no-break space | repeated, repeated, repeated (D10) |
 | two texts | the same 4-word translation for both | (none) |
 | three texts | `Nem.` for all three | (none): 1 word |
 
@@ -259,7 +318,7 @@ Rule wording (proposed; the user owns it):
 | translated, batch 1 edited to `"[1] Das ist ein Test.\n[2] hu Beta"` | `0001_0001 line 1: unchanged` |
 | translated, nothing edited | (none) |
 | batch 1 stored with one line missing | (none) |
-| batch 1 stored as `"[1] Das ist ein Test.\n[2] hu Beta"` with the warning `line 1: source text kept (unchanged)` | `0001_0001 line 1: unchanged, kept before` |
+| batch 1 stored as `"[1] Das ist ein Test.\n[2] hu Beta"` with the warning `line 1: source text kept (unchanged)` | `0001_0001 line 1: unchanged, translation failed` |
 | translated, then the chunk size changed | refused with `The batches changed since the run started` |
 
 **Repair**
@@ -273,6 +332,52 @@ Rule wording (proposed; the user owns it):
 | texts "Das ist ein Test.", "Beta"; batch 1 stored as `"[1] Das ist ein Test.\n[2] Beta"` with the warning `line 2: source text kept (unnumbered line 1 of 1: "a; b")` | line 1 fixed; warning stays `line 2: source text kept (unnumbered line 1 of 1: "a; b")` |
 | a line kept before (as in Stored check row 4) | the model is not asked; text and warning unchanged |
 | nothing suspect | the model is not asked |
+
+Wording for D8 (proposed; the user owns it):
+
+- `StringTable.Accepted` — "A suspect line the user accepted is listed as accepted and is not asked again while its
+  stored translation is the one that was accepted; taking the acceptance back makes it open again."
+- `StringTable.Repair`:
+
+```diff
+-Fixing a stored translation asks only its suspect lines that are not kept before, each alone;
++Fixing a stored translation asks only its suspect lines that are neither marked translation failed nor accepted, each alone;
+```
+
+- `StringTable.SuspectLines` (D10):
+
+```diff
+-or when it has three or more words and three or more lines of its batch have it.
++or when it has three or more words and three or more lines of its batch have it. Any run of whitespace counts as one plain space.
+```
+
+- `StringTable.StoredCheck` (D9):
+
+```diff
+-with a warning as kept before;
++with a warning as translation failed;
+```
+
+**Accepted** (texts "Das ist ein Test.", "Beta"; batch edited to `"[1] Das ist ein Test.\n[2] my Beta"`, line 1 accepted)
+
+| Then | Expected |
+|---|---|
+| the stored translation is checked | `0001_0001 line 1: unchanged, accepted` |
+| the flagged lines are fixed | the model is not asked; text unchanged |
+| batch edited to `"[1] Das ist ein Test.\n[2] other Beta"`, checked | `0001_0001 line 1: unchanged, accepted` |
+| batch edited to `"[1] Das ist ein Test. -> Ez teszt.\n[2] my Beta"`, checked | `0001_0001 line 1: source echoed` |
+| the acceptance is taken back, checked | `0001_0001 line 1: unchanged` |
+| `accepted.json` holds `"x"`, then line 1 is accepted | refused with `accepted.json cannot be read` |
+
+For the last row the acceptance comes after the broken file, not before it.
+
+In the D10 rows of "Suspect lines" a cell writes the no-break space as `\u00A0`, as `StringTable.NumberedLines` already
+writes `\u0001`. `Unescape` in `tests/BookTranslator.Specs/Steps/BookArgumentTransformations.cs` knows only `\u0001`
+today, so it learns `\u00A0` too (that file joins §2).
+
+New steps for D8, each because no step does it: `suspect line {int} of batch {int} is accepted`,
+`the acceptance of line {int} of batch {int} is taken back`, `the accepted lines file holds {}`,
+`the acceptance is refused with {}`. The listed line ends with `, accepted`.
 
 Steps: existing vocabulary for the run examples. New phrases, each with a reason:
 `the translations {} of the string table texts {} are checked` (no step runs the check alone),
@@ -289,9 +394,12 @@ the run's requests too, so "one more request" is written as a total.
 Not covered by specs (App layer, as for `Translate again`): the job slot, `needsModel` and the Review tab.
 
 Manual check (Phase 3, last task): on `german-translation`, `Check translation` lists about 760 lines; `Fix flagged
-lines` runs with the progress and `Stop` visible; a second check lists only lines marked kept before (and, rarely,
+lines` runs with the progress and `Stop` visible; a second check lists only lines marked `translation failed` (and, rarely,
 repeated lines whose alone answers are again the same), and with only kept-before lines `Fix flagged lines` is
-disabled; a resumed run logs `(unchanged)` or `(repeated)` notes when it meets one.
+disabled; a resumed run logs `(unchanged)` or `(repeated)` notes when it meets one. D8: `Accept` on the
+`Wheeler, Rawson & Co.` line marks it `accepted` and survives a restart of the app; `Undo` takes the mark back.
+D10: `Check translation` lists about 86 `unchanged` and 8 `source echoed` lines before the next fix (measured
+2026-12-11), among them `0001_0260` line 30.
 
 ## 6. Diagrams
 
@@ -333,15 +441,15 @@ User -> UI : Check translation
 UI -> Source : FindSuspects (via ProjectService)
 Source -> Source : EnsureSameLayout
 Source -> Store : read stored chunks
-Source --> UI : suspect lines, kept before marked
+Source --> UI : suspect lines, kept before and accepted marked
 User -> UI : Fix flagged lines
 UI -> Jobs : Repair(slug)
 Jobs -> Run : RepairAsync(plan)
 Run -> Source : FindSuspects (checks the layout)
-loop each chunk with suspect lines not kept before
+loop each chunk with open suspect lines
   Run -> Store : read
   Run -> Source : RepairAsync(stored, warning)
-  loop each suspect line not kept before
+  loop each open suspect line
     Source -> Llm : the line alone
     Llm --> Source : translation
   end
@@ -350,5 +458,27 @@ loop each chunk with suspect lines not kept before
   Run -> Run : save warning in run.json
 end
 Run --> Jobs : RepairResult
+@enduml
+```
+
+Accepting a line (D8):
+
+```plantuml
+@startuml
+actor User
+participant "Review tab" as UI
+participant "AcceptedLines" as Accepted
+database "accepted.json" as File
+participant "StringTableSource" as Source
+
+User -> UI : Accept a listed line
+UI -> Accepted : Accept(source, translation)
+Accepted -> File : read, change, write
+UI -> UI : the row reads "accepted"
+User -> UI : Fix flagged lines
+UI -> Source : FindSuspects, RepairAsync (via the repair job)
+Source -> Accepted : Load
+Accepted -> File : read
+Source -> Source : ask only open lines
 @enduml
 ```

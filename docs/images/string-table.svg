@@ -34,10 +34,11 @@
 
   <!-- check -->
   <rect x="666" y="56" width="218" height="96" rx="8" fill="#fff7ed" stroke="#ea580c" stroke-width="1.5"/>
-  <text x="775" y="82" font-size="13" font-weight="600" fill="#7c2d12" text-anchor="middle">Strict check</text>
-  <text x="775" y="104" font-size="11" fill="#475569" text-anchor="middle">numbering complete?</text>
-  <text x="775" y="122" font-size="11" fill="#475569" text-anchor="middle">game tokens (~1~, ~z~) kept?</text>
-  <text x="775" y="140" font-size="11" fill="#475569" text-anchor="middle">answer not cut off?</text>
+  <text x="775" y="78" font-size="13" font-weight="600" fill="#7c2d12" text-anchor="middle">Strict check</text>
+  <text x="775" y="98" font-size="11" fill="#475569" text-anchor="middle">numbering complete?</text>
+  <text x="775" y="114" font-size="11" fill="#475569" text-anchor="middle">game tokens (~1~, ~z~) kept?</text>
+  <text x="775" y="130" font-size="11" fill="#475569" text-anchor="middle">answer not cut off?</text>
+  <text x="775" y="146" font-size="11" fill="#475569" text-anchor="middle">line really translated?</text>
 
   <!-- outcomes -->
   <rect x="246" y="206" width="200" height="88" rx="8" fill="#ecfdf5" stroke="#059669" stroke-width="1.5"/>
@@ -49,7 +50,7 @@
   <rect x="560" y="206" width="324" height="88" rx="8" fill="#ffffff" stroke="#94a3b8"/>
   <text x="722" y="230" font-size="12" font-weight="600" fill="#334155" text-anchor="middle">A bad answer costs only part of a batch</text>
   <text x="574" y="252" font-size="11" fill="#475569">broken line → alone; else batch again, then one by one</text>
-  <text x="574" y="268" font-size="11" fill="#475569">cut off or token differs → those strings one by one</text>
+  <text x="574" y="268" font-size="11" fill="#475569">cut off, token differs, untranslated → one by one</text>
   <text x="574" y="284" font-size="11" fill="#475569">still failing → source text kept, with a warning</text>
 
   <path d="M720,154 L720,204" stroke="#475569" stroke-width="1.4" fill="none" marker-end="url(#a)"/>

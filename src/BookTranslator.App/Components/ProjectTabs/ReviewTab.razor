@@ -15,6 +15,41 @@ else
         @_items.Count(i => i.Translation is not null) of @_items.Count chunks translated.
         <label title="Lists only chunks with a warning, for example @(IsStringTable ? "changed control codes" : "a different number of paragraphs")"><input type="checkbox" @bind="_onlyFlagged" /> Only with warnings</label>
     </p>
+    @if (IsStringTable)
+    {
+        <div class="row center">
+            <button title="Lists the lines that are most likely not translated: left unchanged, with the source in front, or one sentence for many lines" @onclick="() => Try(CheckAsync)">Check translation</button>
+            <button title="Asks the model again for the listed lines that are not kept before; a running full run waits until the repair ends" @onclick="() => Try(() => Jobs.Repair(Project.Slug))"
+                    disabled="@(_suspects?.Any(s => !s.KeptBefore) != true || Jobs.IsInteractiveBusy)">Fix flagged lines</button>
+            @if (_suspects is not null)
+            {
+                <span>@_suspects.Count suspect lines in @_suspects.Select(s => s.Chunk).Distinct().Count() chunks (@_suspects.Count(s => s.KeptBefore) kept before)</span>
+            }
+        </div>
+        @if (_suspects is { Count: > 0 })
+        {
+            <div class="chunk-list">
+                <table class="list">
+                    <thead>
+                        <tr><th>Chunk</th><th>Line</th><th>Reason</th><th>Source</th><th>Translation</th><th></th></tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var suspect in _suspects)
+                        {
+                            <tr @key="(suspect.Chunk, suspect.Line)">
+                                <td><button class="small" title="Show this chunk" @onclick="() => Show(suspect.Chunk)">@suspect.Chunk</button></td>
+                                <td>@suspect.Line</td>
+                                <td>@suspect.Reason</td>
+                                <td>@suspect.Source</td>
+                                <td>@suspect.Translation</td>
+                                <td>@(suspect.KeptBefore ? "kept before" : "")</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    }
     <div class="chunk-list">
         @foreach (var item in _items.Where(i => !_onlyFlagged || i.Warning is not null || i.Oversized))
         {
@@ -63,12 +98,15 @@ else
     private string _text = "";
     private bool _onlyFlagged;
     private bool _wasBusy;
+    private IReadOnlyList<SuspectLine>? _suspects; // null until "Check translation" is pressed
+    private JobOutcome? _seenOutcome;
 
     private bool IsStringTable => TranslationSources.IsStringTable(Project.SourceFile);
 
     protected override async Task OnInitializedAsync()
     {
         _wasBusy = Jobs.IsBusyWith(Project.Slug);
+        _seenOutcome = Jobs.LastOutcome;
         Watch(Jobs.Changes);
         await LoadAsync();
     }
@@ -76,8 +114,16 @@ else
     protected override async Task OnChangedAsync()
     {
         var busy = Jobs.IsBusyWith(Project.Slug);
-        if (_wasBusy && !busy) await LoadAsync();
+        // a repair can step in and out of a full run of this book, which stays busy all along
+        var repaired = Jobs.LastOutcome is { Kind: JobKind.Repair } last && last != _seenOutcome && last.Slug == Project.Slug;
+        _seenOutcome = Jobs.LastOutcome;
+        var ended = repaired || (_wasBusy && !busy);
         _wasBusy = busy;
+        if (ended)
+        {
+            await LoadAsync();
+            if (_suspects is not null) await Try(CheckAsync);
+        }
         StateHasChanged();
     }
 
@@ -86,6 +132,17 @@ else
         await Try(async () => _items = await ProjectsService.ReviewAsync(Project));
         _items ??= [];
         if (_selected is not null && _items.FirstOrDefault(i => i.Id == _selected.Id) is { } fresh) Select(fresh);
+    }
+
+    private async Task CheckAsync()
+    {
+        _suspects = null; // a refused check must not leave an old list to fix
+        _suspects = await ProjectsService.SuspectsAsync(Project);
+    }
+
+    private void Show(ChunkId id)
+    {
+        if (_items!.FirstOrDefault(i => i.Id == id) is { } item) Select(item);
     }
 
     private void Select(ReviewItem item)

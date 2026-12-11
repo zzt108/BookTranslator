@@ -96,10 +96,13 @@ Measured on the 1407 stored chunks of the RDR2 `german-translation` run. 569 of 
 are identical to the German source; 511 of them sit in 27 batches with at least 10 such lines. In batch 0001_1093, 22
 lines hold the same German sentence (`Ich hab' dich nicht gefragt.`) in place of different sources. Numbering and
 structural tokens match, so nothing is asked again and no warning is written. 58 more lines repeat the source in front
-of the translation (`<German> -> <Hungarian>`). Specified in `.doc/26-12-10 Translation check/` (Phase 1).
+of the translation (`<German> -> <Hungarian>`). Implemented in `.doc/26-12-10 Translation check/` (rules
+`StringTable.SuspectLines`, `SuspectRetry`, `StoredCheck`, `Repair`); the manual check is open (below).
 
 ## Waiting for a manual check
 
+- **Translation check**, `.doc/26-12-10 Translation check/` task 11 (PR #19): on `german-translation`,
+  `Check translation` and `Fix flagged lines` on the Review tab.
 - **Atomic write access denied bug**, `.doc/26-12-09 Atomic write access denied bug/` task 6 (rules
   `Files.AtomicWrite`, `Files.SharedRead`; merged, PR #12): a full translation with the Run tab open until at least
   50 chunks are saved; the job does not fail on the manifest save and the log has no "Access to the path is denied".
