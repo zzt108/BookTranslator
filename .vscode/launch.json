@@ -1,0 +1,15 @@
+{
+    "version": "0.2.0",
+    "configurations": [
+        {
+            "name": "BookTranslator",
+            "type": "coreclr",
+            "request": "launch",
+            "preLaunchTask": "build app",
+            "program": "${workspaceFolder}/src/BookTranslator.App/bin/Debug/net10.0-windows/BookTranslator.dll",
+            "cwd": "${workspaceFolder}/src/BookTranslator.App",
+            "console": "internalConsole",
+            "stopAtEntry": false
+        }
+    ]
+}
