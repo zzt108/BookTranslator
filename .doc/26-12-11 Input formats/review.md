@@ -14,9 +14,9 @@ On the local source books (read-only measurement, §4 "Cost of `LayoutHashOf`"),
 run shows the EPUB footnote detection working on real books: *The Case Against Reality* gives 320 notes with 320
 marks, *Zhuangzi* 97 / 97; the TOC is found in every EPUB (8–130 entries).
 
-**Verdict: ready to merge after the manual check (task 15).** The two Medium findings (R1, R2) and the Low ones
-R3, R4 (message) and R6 are fixed by tasks 16–20 and re-checked below; R5 is information only. Nothing is open
-except the manual check.
+**Verdict: ready to merge; the manual check (task 15) was skipped by the user.** The two Medium findings (R1, R2) and the Low ones
+R3, R4 (message) and R6 are fixed by tasks 16–20 and re-checked below; R5 is information only. Nothing is open;
+the app was not tried by hand with a DOCX, Markdown, text or footnoted EPUB book.
 
 ## 2. Spec compliance checklist
 
@@ -41,7 +41,7 @@ except the manual check.
 | §4 "TOC target in a chunk with a paragraph count mismatch" | ✅ | two scenarios added under `Output.Toc` (task 16) |
 | `docs/user-guide.md` paragraph on old runs | ✅ | |
 | `.doc/rules-overview.md` regenerated, `Meta` green | ✅ | |
-| Task 15 manual check | ⏳ | open, user |
+| Task 15 manual check | ⏭️ | skipped by the user |
 
 Security and resources: DOCX parts load with the default `XmlReader` settings (DTD prohibited); EPUB pages with
 `DtdProcessing.Ignore` and no resolver, so no external entity is ever fetched. Every zip and stream is disposed. No
@@ -161,7 +161,7 @@ Recommended: refuse a text that holds U+0000 with the same message. One row unde
 | 3 | R3 stricter front matter | done, task 18 (`dce7c68`) |
 | 4 | R4 message names "restore settings" | done, task 19 (`dce7c68`) |
 | 5 | R6 refuse NUL characters | done, task 20 (`dce7c68`) |
-| 6 | Task 15 manual check | open, user, before merge |
+| 6 | Task 15 manual check | skipped by the user (2026-12-11) |
 
 `README.md` and `docs/user-guide.md` were updated for the follow-ups (`26d1188`).
 

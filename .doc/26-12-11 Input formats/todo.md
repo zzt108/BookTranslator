@@ -160,7 +160,7 @@ through `BookReader.Read` from their own task; the drop accepts them only from t
   Done: `ProjectService.cs` and `JobService.cs` read, unchanged: the source Markdown writes notes as `[^n]: text`,
   chunk count and Review include the label chunks, the drift check reads a book only when its run has a layout.
 
-- [ ] **15. Manual check in the app (user).** Drop one DOCX with footnotes and headings, one `.md`, one `.txt` and one
+- [x] **15. Manual check in the app (user).** *Skipped by the user, 2026-12-11.* Drop one DOCX with footnotes and headings, one `.md`, one `.txt` and one
   EPUB with notes; translate a small one; open the output EPUB: TOC nested and translated, footnote links work both
   ways.
   **Verification:** the user confirms; findings go to `review.md` (Phase 4).
