@@ -76,11 +76,42 @@ public sealed class StringTableSource : ITranslationSource, ILineRepairer
         var warnings = new List<LineWarning>();
         for (int i = 0; i < texts.Count; i++)
         {
-            var (failure, warning) = TokenCheck.Check(_format.Tokens, texts[i], lines[i]);
-            var found = string.Join(", ", new[] { failure, warning }.OfType<string>());
-            if (found.Length > 0) warnings.Add(new LineWarning(i + 1, found));
+            if (TokenFindings(texts[i], lines[i]) is { } found) warnings.Add(new LineWarning(i + 1, found));
         }
         return new ChunkCheck(NumberedLines.Format(lines), LineWarnings.Format(warnings));
+    }
+
+    public ChunkCheck CheckLine(SourceChunk chunk, string stored, string? warning, int line, string text)
+    {
+        TranslationSources.EnsureSameLayout(this, _paths);
+        if (text.AsSpan().IndexOfAny('\r', '\n') >= 0)
+            throw new InvalidOperationException("Not saved, a line cannot hold a line break.");
+
+        var texts = _batches[chunk.Id.Index - 1].Texts;
+        string saved;
+        try
+        {
+            var lines = NumberedLines.Parse(stored, texts.Count).ToList();
+            lines[line - 1] = text;
+            // read back, so an empty text or a character XML cannot hold is refused
+            saved = NumberedLines.Format(NumberedLines.Parse(NumberedLines.Format(lines), texts.Count));
+        }
+        catch (Exception ex) when (ex is NumberedLinesException or EmptyResponseException)
+        {
+            throw new InvalidOperationException($"Not saved: {ex.Message}");
+        }
+
+        var added = TokenFindings(texts[line - 1], text.Trim()) is { } found
+            ? new[] { new LineWarning(line, found) }
+            : [];
+        return new ChunkCheck(saved, LineWarnings.Merge(warning, [line], added));
+    }
+
+    private string? TokenFindings(string source, string translation)
+    {
+        var (failure, warning) = TokenCheck.Check(_format.Tokens, source, translation);
+        var found = string.Join(", ", new[] { failure, warning }.OfType<string>());
+        return found.Length > 0 ? found : null;
     }
 
     public bool HasOutput(ProjectPaths paths) => Outputs(paths.Output).Any();
@@ -100,8 +131,9 @@ public sealed class StringTableSource : ITranslationSource, ILineRepairer
     public IReadOnlyList<SuspectLine> FindSuspects(ChunkStore store, IReadOnlyDictionary<string, string> warnings)
     {
         TranslationSources.EnsureSameLayout(this, _paths);
+        var accepted = AcceptedLines.Load(_paths);
         return StoredBatches(store)
-            .SelectMany(b => Suspects(b.Id, b.Texts, b.Lines, warnings.GetValueOrDefault(b.Id.ToString())))
+            .SelectMany(b => Suspects(b.Id, b.Texts, b.Lines, warnings.GetValueOrDefault(b.Id.ToString()), accepted))
             .ToList();
     }
 
@@ -109,12 +141,14 @@ public sealed class StringTableSource : ITranslationSource, ILineRepairer
     {
         var texts = _batches[job.Chunk.Id.Index - 1].Texts;
         var lines = NumberedLines.Parse(stored, texts.Count);
-        var open = Suspects(job.Chunk.Id, texts, lines, warning).Where(s => !s.KeptBefore).ToList();
+        var open = Suspects(job.Chunk.Id, texts, lines, warning, AcceptedLines.Load(_paths))
+            .Where(s => s.Open)
+            .ToList();
         return _translator.RepairAsync(job, texts, lines, open, warning, ct);
     }
 
     private IEnumerable<SuspectLine> Suspects(
-        ChunkId id, IReadOnlyList<string> texts, IReadOnlyList<string> lines, string? warning)
+        ChunkId id, IReadOnlyList<string> texts, IReadOnlyList<string> lines, string? warning, AcceptedLines accepted)
     {
         var kept = LineWarnings.Parse(warning)
             .Where(e => LineWarnings.IsSourceKept(e.Text))
@@ -125,7 +159,8 @@ public sealed class StringTableSource : ITranslationSource, ILineRepairer
         {
             if (reasons[i] is not { } reason) continue;
             var keptBefore = reason == SuspectLines.Unchanged && kept.Contains(i + 1);
-            yield return new SuspectLine(id, i + 1, reason, texts[i], lines[i], keptBefore);
+            yield return new SuspectLine(id, i + 1, reason, texts[i], lines[i], keptBefore,
+                accepted.Contains(texts[i], lines[i]));
         }
     }
 

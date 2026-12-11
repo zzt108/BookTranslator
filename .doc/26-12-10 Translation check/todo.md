@@ -93,21 +93,21 @@ regenerates the overview:
 
 ## Whitespace, label and accepted lines (D8–D10, from the manual check)
 
-- [ ] **12. Whitespace in the check (D10).** `SuspectLines.Check` compares source and translation, and groups
+- [x] **12. Whitespace in the check (D10).** `SuspectLines.Check` compares source and translation, and groups
   translations for `repeated`, with every run of whitespace (U+00A0 included) made one plain space and trimmed (§3.1).
   Stored and listed texts are not changed. `Unescape` in `BookArgumentTransformations.cs` learns ` `. Rule
   `StringTable.SuspectLines`: the three D10 rows of the "Suspect lines" table and the added sentence of the wording
   (§5).
   **Verification:** the new rows fail before the change and pass after it; full suite green; overview regenerated.
 
-- [ ] **13. Label `translation failed` (D9).** The listed line in `StringTableSteps.cs` ends with
+- [x] **13. Label `translation failed` (D9).** The listed line in `StringTableSteps.cs` ends with
   `, translation failed`; the rules `StringTable.StoredCheck` and `StringTable.Repair` say `translation failed` where
   they said `kept before`; the Review tab (summary, list, button title) and `README.md` too. The code name
   `KeptBefore` stays.
   **Verification:** the `StringTable.StoredCheck` and `StringTable.Repair` scenarios pass; a search for `kept before`
   finds only code comments and identifiers; overview regenerated.
 
-- [ ] **14. Accepted lines in the stored check (D8).** Add `src/BookTranslator.Core/StringTables/AcceptedLines.cs`
+- [x] **14. Accepted lines in the stored check (D8).** Add `src/BookTranslator.Core/StringTables/AcceptedLines.cs`
   (§3.5: `Load`, `Contains`, `Accept`, `Undo`; one lock, `Json.Write`; an unreadable file counts as empty for `Load`,
   while `Accept` and `Undo` refuse with `accepted.json cannot be read; repair or delete it.`) and
   `ProjectPaths.AcceptedJson`. `SuspectLine` gets `Accepted` and `Open`; `FindSuspects` sets `Accepted`. Rule
@@ -117,14 +117,14 @@ regenerates the overview:
   `, accepted` (also when its translation failed).
   **Verification:** the `StringTable.Accepted` scenarios pass; full suite green; overview regenerated.
 
-- [ ] **15. Repair skips accepted lines (D8).** `StringTableSource.RepairAsync` loads the accepted lines and asks only
+- [x] **15. Repair skips accepted lines (D8).** `StringTableSource.RepairAsync` loads the accepted lines and asks only
   `Open` ones; `TranslationRun` counts open suspects by `Open` (`NeedsRepair` follows). A chunk with nothing left to ask
   when its turn comes is not written and not counted (the progress total shrinks with it). Rule `StringTable.Accepted`:
   the row "the flagged lines are fixed"; rule `StringTable.Repair`: the D8 wording (§5).
   **Verification:** the scenarios of both rules pass; full suite green; overview regenerated. Accepting during a
   running repair has no scenario in §5: it is checked by reading the code in Phase 4.
 
-- [ ] **16. Accept and Undo on the Review tab (D8).** `ProjectService.Accept` and `ProjectService.Undo`. `ReviewTab.razor`:
+- [x] **16. Accept and Undo on the Review tab (D8).** `ProjectService.Accept` and `ProjectService.Undo`. `ReviewTab.razor`:
   `Accept` or `Undo` in each row, also while a job runs; a click changes its row only, without a new check; an accepted
   row reads `accepted`; the summary reads `<n> suspect lines in <m> chunks (<k> translation failed, <a> accepted)`,
   without the accepted part when none is, and an accepted line is not counted as translation failed;
@@ -132,9 +132,40 @@ regenerates the overview:
   **Verification:** build green; full suite green; on a seeded project in an isolated copy of the app: `Accept`, `Undo`,
   the summary and the disabled button behave as above.
 
-- [ ] **17. Docs (D8–D10).** `README.md`: `Accept` / `Undo`, `accepted.json`, the whitespace rule.
+  Checked on a seeded project in an isolated copy of the app (own mutex name, port, data folder, fake model):
+  `Accept`, `Undo` and the summary work, the button is disabled with every line accepted, and a fix changed only the
+  line that was not accepted. A refusal on the tab and a click while a job runs were not tried.
+
+- [x] **17. Docs (D8–D10).** `README.md`: `Accept` / `Undo`, `accepted.json`, the whitespace rule.
   `.doc/plans-issues.md`: the rule `StringTable.Accepted` in the list. `spec.md` header: decisions D1–D10.
   **Verification:** the README describes what the Review tab shows after task 16.
+
+## Button name (D11)
+
+- [x] **18. `Translate open lines again` (D11).** The button, its title and the summary on the Review tab (open count
+  first), the step `the open lines are translated again`, `README.md`, `spec.md`.
+  **Verification:** build green; full suite green; no `Fix flagged lines` left in code, tests or `README.md`.
+
+## Line edit and feedback (D12–D14)
+
+- [x] **19. Save one line (D12).** `ILineRepairer.CheckLine` in `StringTableSource` and `TranslationSources.SaveLine`
+  (§3.3). Rule `StringTable.LineEdit` (new), the four "Line edit" rows of §5; new steps
+  `line {int} of batch {int} is saved as {}` and `the line is refused with {}`.
+  **Verification:** the scenarios pass; full suite green; overview regenerated.
+
+- [x] **20. Edit in the list (D12).** `ProjectService.SaveLine`; `ReviewTab.razor`: `Edit` in a row, a text box with
+  `Save` and `Cancel`; the list is checked again after a save.
+  **Verification:** on an isolated copy of the app, a saved line leaves the list and is in the chunk file.
+
+  Done on a seeded project: line 38 saved from its row is in the chunk file and left the list; an empty text showed
+  `Not saved: empty text for 1`.
+
+- [x] **21. Feedback (D13, D14).** The status next to the buttons, the time of the check, the disabled buttons, the
+  error box that stays in view, the focus on the opened chunk (§3.4).
+  **Verification:** on the isolated copy: each state is seen on the screen.
+
+  Seen: `Starting…`, `Starting the engine…`, the chunk count, `Checking…`, the outcome, the check time; the table's
+  chunk button focused the chunk and scrolled to it. `Saving…` and the waiting text were too short or never occurred.
 
 ## Manual check (last)
 
@@ -142,11 +173,15 @@ regenerates the overview:
   user runs it, Claude watches the log):
   - before a fix, `Check translation` lists about 86 `unchanged` and 8 `source echoed` lines among the others, among
     them `0001_0260` line 30 (D10);
-  - `Fix flagged lines` runs with progress and `Stop` visible;
+  - `Translate open lines again` runs with progress and `Stop` visible;
   - a second check lists only lines marked `translation failed` or `accepted` (and, rarely, repeated lines whose alone
-    answers are again the same); with no open line `Fix flagged lines` is disabled;
+    answers are again the same); with no open line `Translate open lines again` is disabled;
   - a resumed run logs `(unchanged)` or `(repeated)` notes when it meets one;
   - `Accept` on the `Wheeler, Rawson & Co.` line marks it `accepted` and survives a restart of the app; `Undo` takes
     the mark back (D8).
+
+  - a line edited in its row is saved and leaves the list (D12);
+  - `Check translation` and `Translate open lines again` say what they do (D13), and a chunk button shows its chunk
+    (D14).
 
   **Verification:** the user confirms each point; the result is noted here.

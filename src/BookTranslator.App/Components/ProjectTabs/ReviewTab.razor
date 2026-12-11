@@ -2,7 +2,7 @@
 @inject ProjectService ProjectsService
 @inject JobService Jobs
 
-<ErrorBox Message="@Error" />
+<div class="sticky-error"><ErrorBox Message="@Error" /></div>
 
 <p class="hint">Step 5, optional. Shows the full run's translation next to the source (not the trial). After corrections, rebuild the output on the Output tab.@(IsStringTable ? " A chunk is a batch of numbered lines: keep every [n] line; Save refuses broken numbering and warns about changed control codes." : "")</p>
 @if (_items is null)
@@ -18,31 +18,60 @@ else
     @if (IsStringTable)
     {
         <div class="row center">
-            <button title="Lists the lines that are most likely not translated: left unchanged, with the source in front, or one sentence for many lines" @onclick="() => Try(CheckAsync)">Check translation</button>
-            <button title="Asks the model again for the listed lines that are not kept before; a running full run waits until the repair ends" @onclick="() => Try(() => Jobs.Repair(Project.Slug))"
-                    disabled="@(_suspects?.Any(s => !s.KeptBefore) != true || Jobs.IsInteractiveBusy)">Fix flagged lines</button>
+            <button title="Lists the lines that are most likely not translated: left unchanged, with the source in front, or one sentence for many lines" @onclick="CheckClicked"
+                    disabled="@(_doing is not null)">Check translation</button>
+            <button title="Asks the model again for the open lines, those neither marked translation failed nor accepted; a running full run waits until the repair ends" @onclick="TranslateClicked"
+                    disabled="@(_doing is not null || _suspects?.Any(s => s.Open) != true || Jobs.IsInteractiveBusy)">Translate open lines again</button>
             @if (_suspects is not null)
             {
-                <span>@_suspects.Count suspect lines in @_suspects.Select(s => s.Chunk).Distinct().Count() chunks (@_suspects.Count(s => s.KeptBefore) kept before)</span>
+                <span>@Summary(_suspects) · checked @_checkedAt.ToString("HH:mm:ss")</span>
             }
         </div>
+        <p class="hint" role="status">@Status</p>
         @if (_suspects is { Count: > 0 })
         {
-            <div class="chunk-list">
+            <div class="chunk-list suspects">
                 <table class="list">
                     <thead>
-                        <tr><th>Chunk</th><th>Line</th><th>Reason</th><th>Source</th><th>Translation</th><th></th></tr>
+                        <tr><th>Chunk</th><th>Line</th><th>Reason</th><th>Source</th><th>Translation</th><th></th><th></th></tr>
                     </thead>
                     <tbody>
                         @foreach (var suspect in _suspects)
                         {
+                            var editing = _editing == (suspect.Chunk, suspect.Line);
                             <tr @key="(suspect.Chunk, suspect.Line)">
                                 <td><button class="small" title="Show this chunk" @onclick="() => Show(suspect.Chunk)">@suspect.Chunk</button></td>
                                 <td>@suspect.Line</td>
                                 <td>@suspect.Reason</td>
                                 <td>@suspect.Source</td>
-                                <td>@suspect.Translation</td>
-                                <td>@(suspect.KeptBefore ? "kept before" : "")</td>
+                                <td>
+                                    @if (editing)
+                                    {
+                                        <textarea title="The translation of this line, without its number" rows="4" @bind="_editText"></textarea>
+                                    }
+                                    else
+                                    {
+                                        @suspect.Translation
+                                    }
+                                </td>
+                                <td>@(suspect.Accepted ? "accepted" : suspect.KeptBefore ? "translation failed" : "")</td>
+                                <td>
+                                    @if (editing)
+                                    {
+                                        <button class="small" title="Saves your text for this line" disabled="@(_doing is not null || Jobs.IsBusyWith(Project.Slug))"
+                                                @onclick="() => Try(() => SaveLineAsync(suspect))">Save</button>
+                                        <button class="small" title="Leaves the line as it is" disabled="@(_doing is not null)"
+                                                @onclick="() => _editing = null">Cancel</button>
+                                    }
+                                    else
+                                    {
+                                        <button class="small" title="Edit this line here; not while a job runs for this book" disabled="@(_doing is not null || Jobs.IsBusyWith(Project.Slug))"
+                                                @onclick="() => Edit(suspect)">Edit</button>
+                                        <button class="small" title="@(suspect.Accepted ? "Takes the acceptance back" : "Keeps this translation: it is not asked again while it stays the same")"
+                                                disabled="@(_doing is not null)"
+                                                @onclick="() => Try(() => SetAccepted(suspect, !suspect.Accepted))">@(suspect.Accepted ? "Undo" : "Accept")</button>
+                                    }
+                                </td>
                             </tr>
                         }
                     </tbody>
@@ -69,7 +98,7 @@ else
 
     @if (_selected is not null)
     {
-        <h3>Chunk @_selected.Id</h3>
+        <h3 @ref="_detail" tabindex="-1">Chunk @_selected.Id</h3>
         @if (_selected.Warning is not null)
         {
             <p class="warning">@_selected.Warning</p>
@@ -100,8 +129,37 @@ else
     private bool _wasBusy;
     private IReadOnlyList<SuspectLine>? _suspects; // null until "Check translation" is pressed
     private JobOutcome? _seenOutcome;
+    private DateTime _checkedAt;
+    private string? _doing; // what the tab itself is busy with
+    private string? _outcome; // what the last action ended with
+    private (ChunkId Chunk, int Line)? _editing;
+    private string _editText = "";
+    private ElementReference _detail;
+    private bool _focusDetail;
 
     private bool IsStringTable => TranslationSources.IsStringTable(Project.SourceFile);
+
+    /// <summary>What happens now, else what the last action ended with.</summary>
+    private string? Status =>
+        _doing
+        ?? (Jobs.Current is { Kind: JobKind.Repair } job && job.Slug == Project.Slug ? Describe(job)
+            : Jobs.IsInteractiveBusy ? "Waiting for its turn: a request runs or finishes its chunk…"
+            : _outcome);
+
+    private static string Describe(JobState job) => job switch
+    {
+        { Phase: JobPhase.StartingEngine } => "Starting the engine…",
+        { Phase: JobPhase.Stopping } => "Stopping…",
+        { Progress: { } p } => $"Translating the open lines: {p.Completed} of {p.Total} chunks done…",
+        _ => "Translating the open lines…",
+    };
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!_focusDetail || _selected is null) return;
+        _focusDetail = false;
+        await _detail.FocusAsync(); // scrolls the opened chunk into view
+    }
 
     protected override async Task OnInitializedAsync()
     {
@@ -123,6 +181,7 @@ else
         {
             await LoadAsync();
             if (_suspects is not null) await Try(CheckAsync);
+            if (repaired) _outcome = Jobs.LastOutcome?.Message;
         }
         StateHasChanged();
     }
@@ -134,15 +193,95 @@ else
         if (_selected is not null && _items.FirstOrDefault(i => i.Id == _selected.Id) is { } fresh) Select(fresh);
     }
 
+    private Task CheckClicked()
+    {
+        _outcome = null;
+        return Try(CheckAsync);
+    }
+
+    private Task TranslateClicked()
+    {
+        _outcome = null;
+        return Try(async () =>
+        {
+            Busy("Starting…");
+            // off the UI thread: the drift check reads the whole source
+            try { await Task.Run(() => Jobs.Repair(Project.Slug)); }
+            finally { _doing = null; }
+        });
+    }
+
+    private void Busy(string doing)
+    {
+        _doing = doing;
+        StateHasChanged();
+    }
+
     private async Task CheckAsync()
     {
-        _suspects = null; // a refused check must not leave an old list to fix
-        _suspects = await ProjectsService.SuspectsAsync(Project);
+        Busy("Checking…");
+        try
+        {
+            _suspects = await ProjectsService.SuspectsAsync(Project);
+            _checkedAt = DateTime.Now;
+        }
+        catch
+        {
+            _suspects = null; // a refused check must not leave an old list to fix
+            throw;
+        }
+        finally { _doing = null; }
+    }
+
+    private void Edit(SuspectLine line)
+    {
+        _editing = (line.Chunk, line.Line);
+        _editText = line.Translation;
+    }
+
+    private async Task SaveLineAsync(SuspectLine line)
+    {
+        _outcome = null;
+        Busy("Saving…");
+        try
+        {
+            var saved = await ProjectsService.SaveLineAsync(Project.Slug, line, _editText);
+            _editing = null;
+            _items = _items!
+                .Select(i => i.Id == line.Chunk ? i with { Translation = saved.Text, Warning = saved.Warning } : i)
+                .ToList();
+            if (_selected?.Id == line.Chunk) Select(_items.First(i => i.Id == line.Chunk));
+        }
+        finally { _doing = null; }
+
+        await CheckAsync();
+        var listed = _suspects!.Any(s => s.Chunk == line.Chunk && s.Line == line.Line);
+        _outcome = $"Saved {line.Chunk} line {line.Line}." + (listed ? " It is still listed: see its reason." : "");
+    }
+
+    private static string Summary(IReadOnlyList<SuspectLine> suspects)
+    {
+        var chunks = suspects.Select(s => s.Chunk).Distinct().Count();
+        var failed = suspects.Count(s => s.KeptBefore && !s.Accepted);
+        var accepted = suspects.Count(s => s.Accepted);
+        var open = suspects.Count(s => s.Open);
+        return $"{suspects.Count} suspect lines in {chunks} chunks ({open} open, {failed} translation failed" +
+               (accepted > 0 ? $", {accepted} accepted)" : ")");
+    }
+
+    private void SetAccepted(SuspectLine line, bool accepted)
+    {
+        if (accepted) ProjectsService.Accept(Project.Slug, line);
+        else ProjectsService.Undo(Project.Slug, line);
+        // only this row changes: a new check would walk the whole table
+        _suspects = _suspects?.Select(s => s == line ? line with { Accepted = accepted } : s).ToList();
     }
 
     private void Show(ChunkId id)
     {
-        if (_items!.FirstOrDefault(i => i.Id == id) is { } item) Select(item);
+        if (_items!.FirstOrDefault(i => i.Id == id) is not { } item) return;
+        Select(item);
+        _focusDetail = true;
     }
 
     private void Select(ReviewItem item)

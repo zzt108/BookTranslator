@@ -114,6 +114,10 @@ details { margin: var(--space-2) 0; }
 .chunk-list { max-height: 14rem; overflow: auto; border: 1px solid var(--border); padding: .4rem; }
 .chunk-list button { margin: .15rem; }
 .chunk-list button[aria-selected="true"] { outline: 2px solid var(--accent); }
+.chunk-list.suspects { max-height: 24rem; }
+.suspects textarea { min-width: 20rem; }
+.sticky-error { position: sticky; top: 0; z-index: 1; }
+.sticky-error .error { background: var(--surface); border: 1px solid var(--err); border-radius: var(--radius); padding: .4rem .8rem; }
 
 /* Dashboard: the work (wide) beside the system (narrow); stacked on a narrow window */
 .dashboard { display: grid; grid-template-columns: minmax(0, 1fr) 18rem; gap: var(--space-4); align-items: start; }

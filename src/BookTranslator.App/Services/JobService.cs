@@ -200,7 +200,7 @@ public sealed class JobService : BackgroundService
         Request(new Job(slug, project.Title, JobKind.Retranslate, project.ProfileId, Chunk: chunk));
     }
 
-    /// <summary>Asks the flagged lines of the stored translation again.</summary>
+    /// <summary>Asks the open lines of the stored translation again.</summary>
     public void Repair(string slug)
     {
         var project = Load(slug);

@@ -10,6 +10,7 @@ public sealed class ProjectPaths(string root)
     public string SourceMarkdown => Path.Combine(Root, "source.md");
     public string Chunks => Path.Combine(Root, "chunks");
     public string RunJson => Path.Combine(Root, "run.json");
+    public string AcceptedJson => Path.Combine(Root, "accepted.json");
     public string Output => Path.Combine(Root, "output");
     public string Archive => Path.Combine(Root, "archive");
 

@@ -83,7 +83,7 @@ by name and sorted by name or creation date. Then go through the project's tabs 
    saved, so a paused or interrupted run continues where it was.
 5. **Review** (optional). Source and translation side by side, chunk by chunk. Edit and `Save`, or
    `Translate again`. Chunks with a different number of paragraphs are flagged. A string table also has
-   `Check translation` and `Fix flagged lines`, see [String tables](#string-tables-xml).
+   `Check translation` and `Translate open lines again`, see [String tables](#string-tables-xml).
 6. **Output.** The EPUB and a Markdown file, written at the end of a run and named after the language and the
    title. `Rebuild from the chunks` writes them again after corrections, or for an unfinished run.
 
@@ -142,9 +142,14 @@ the same way, with these differences:
 - The Source tab has no title, author or PDF fields. Put the game's names and setting into the glossary.
 - The Review tab shows numbered lines and checks them on `Save`.
 - On the Review tab, `Check translation` lists the suspect lines of what is already translated, and
-  `Fix flagged lines` asks only those again, each alone; the other lines stay as they are. A full run waits until
+  `Translate open lines again` asks only those again, each alone; the other lines stay as they are. A full run waits until
   the repair ends, and `Stop` keeps what is fixed. A line that stays the same as its source keeps it with a warning,
-  is listed as `kept before` and is not asked again. Rebuild the output afterwards.
+  is listed as `translation failed` and is not asked again. `Edit` in a row changes that one line without opening its chunk. Rebuild the output
+  afterwards.
+- A listed line that is right as it is, for example a company name, can be kept with `Accept`: it stays on the list,
+  marked `accepted`, and is not asked again while its translation stays the same. `Undo` takes the mark back. The
+  acceptances are in `accepted.json` of the project folder. The check treats every run of whitespace, a no-break
+  space included, as one plain space.
 - The output is one `.xml` with exactly the source's ids, order and formatting; strings not translated yet keep
   their source text.
 

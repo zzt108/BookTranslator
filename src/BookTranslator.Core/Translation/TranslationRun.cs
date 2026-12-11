@@ -68,10 +68,10 @@ public sealed class TranslationRun(ILlmClient llm, RetryPolicy retry, TimeProvid
             : throw new InvalidOperationException("Only a string table can be fixed line by line.");
     }
 
-    /// <summary>The suspect lines a repair asks for: those not kept before.</summary>
+    /// <summary>The suspect lines a repair asks for: neither kept before nor accepted.</summary>
     private static List<SuspectLine> OpenSuspects(RunPlan plan, ILineRepairer repairer) => repairer
         .FindSuspects(new ChunkStore(plan.ChunkFolder), RunManifest.Load(plan.Paths)?.Warnings ?? [])
-        .Where(s => !s.KeptBefore)
+        .Where(s => s.Open)
         .ToList();
 
     /// <param name="yieldAt">Checked only before a chunk that needs the model, so a running request is never cut.</param>
@@ -252,6 +252,7 @@ public sealed class TranslationRun(ILlmClient llm, RetryPolicy retry, TimeProvid
 
         var glossary = plan.ReadGlossary();
         int completed = 0, asked = 0, failed = 0, retries = 0;
+        int total = chunks.Count, pending = found.Count;
         var started = time.GetTimestamp();
         progress?.Report(new RunProgress(0, chunks.Count, "", null, null, 0));
         foreach (var group in chunks)
@@ -262,20 +263,25 @@ public sealed class TranslationRun(ILlmClient llm, RetryPolicy retry, TimeProvid
             var warning = RunManifest.Load(plan.Paths)?.Warnings.GetValueOrDefault(id.ToString());
             var result = await repairer.RepairAsync(
                 Job(plan, glossary, chunk, null, notes, rejected, () => retries++), store.Read(id), warning, ct);
-            store.Write(id, result.Text);
-            // read again: the request took a while
-            if (RunManifest.Load(plan.Paths) is { } manifest)
+            pending -= group.Count();
+            if (result.Asked == 0)
+                total--; // its lines were accepted or edited since the repair started
+            else
             {
-                SetWarning(manifest.Warnings, id, result.Warning);
-                manifest.Save(plan.Paths);
+                store.Write(id, result.Text);
+                // read again: the request took a while
+                if (RunManifest.Load(plan.Paths) is { } manifest)
+                {
+                    SetWarning(manifest.Warnings, id, result.Warning);
+                    manifest.Save(plan.Paths);
+                }
+                completed++;
+                asked += result.Asked;
+                failed += result.Failed;
             }
-
-            completed++;
-            asked += result.Asked;
-            failed += result.Failed;
             // the lines take about the same time each, the chunks do not hold the same number of them
-            var remaining = asked > 0 ? time.GetElapsedTime(started) / asked * (found.Count - asked) : (TimeSpan?)null;
-            progress?.Report(new RunProgress(completed, chunks.Count, id.ToString(), null, remaining, retries));
+            var remaining = asked > 0 ? time.GetElapsedTime(started) / asked * pending : (TimeSpan?)null;
+            progress?.Report(new RunProgress(completed, total, id.ToString(), null, remaining, retries));
         }
         return new RepairResult(completed, asked, failed);
     }

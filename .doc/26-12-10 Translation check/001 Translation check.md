@@ -56,3 +56,25 @@ Translating a bad chunk again works: chunks 186 and 433, sent to the engine agai
   space, so a line left in German was not equal to its source. With spaces made equal, the stored chunks hold 86
   `unchanged` lines instead of 44, and 8 `source echoed` lines instead of 0. Lines whose quotation marks were swapped
   do not translate reliably either (`»…«` 2 of 3, `"…"`, `'…'` and `\"…\"` 0 of 3), so no such swap is made.
+
+## Decision on names (user, 2026-12-11)
+
+> flagged lines is a bad, inconsistent name
+
+- **D11.** The button `Fix flagged lines` is called `Translate open lines again`. A suspect line is open when it is
+  neither marked `translation failed` nor `accepted`, and the summary starts its counts with the open ones:
+  `(0 open, 40 translation failed, 4 accepted)`. Older text in this file and in `spec-review.md` keeps the old name.
+
+## Decisions on the manual check, second round (user, 2026-12-11)
+
+> The check and fix buttons do not give enough feedback after a click. I keep pressing them like a deaf person a bell.
+> (translated) I fixed line 38 of 0001_0115 by hand and saved it, but the check lists it again; the chunk button shows
+> some other text.
+
+Found: `0001_0115.txt` was not written; the chunk opened below the window, from line 1.
+
+- **D12.** A listed line is edited in its row (`Edit`, then `Save` or `Cancel`). Only that line changes; the warnings of
+  the other lines stay. The list is checked again after a save.
+- **D13.** Every action of the check says what it is doing next to its buttons: checking, saving, the progress and the
+  outcome of the translation, and when the list was checked. An error stays visible wherever the tab is scrolled.
+- **D14.** A chunk button of the list brings the opened chunk into view.

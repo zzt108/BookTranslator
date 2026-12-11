@@ -12,13 +12,16 @@ public static class SuspectLines
     private const string SentenceEnds = ".!?…";
     private const string Closers = "\"'“”„‘’«»‹›)]}";
 
-    /// <summary>One entry per line: why it is suspect, or null. A null translation is skipped.</summary>
+    /// <summary>
+    /// One entry per line: why it is suspect, or null. A null translation is skipped. Any run of whitespace, a no-break
+    /// space included, compares as one plain space.
+    /// </summary>
     public static IReadOnlyList<string?> Check(
         TokenRules rules, IReadOnlyList<string> sources, IReadOnlyList<string?> translations)
     {
         var repeated = translations
             .OfType<string>()
-            .Select(t => t.Trim())
+            .Select(Plain)
             .GroupBy(t => t, StringComparer.Ordinal)
             .Where(g => g.Count() >= 3 && TokenCheck.CountWords(rules, g.Key) >= 3)
             .Select(g => g.Key)
@@ -27,8 +30,9 @@ public static class SuspectLines
         var reasons = new string?[sources.Count];
         for (int i = 0; i < sources.Count; i++)
         {
-            if (translations[i]?.Trim() is not { } translation) continue;
-            var source = sources[i].Trim();
+            if (translations[i] is not { } stored) continue;
+            var translation = Plain(stored);
+            var source = Plain(sources[i]);
             int words = TokenCheck.CountWords(rules, source);
 
             if (translation == source && words >= 4 && EndsLikeSentence(rules, source))
@@ -41,6 +45,9 @@ public static class SuspectLines
         }
         return reasons;
     }
+
+    private static string Plain(string text) =>
+        string.Join(' ', text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
 
     private static bool EndsLikeSentence(TokenRules rules, string text)
     {

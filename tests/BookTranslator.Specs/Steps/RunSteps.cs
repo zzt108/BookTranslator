@@ -147,7 +147,7 @@ public sealed class RunSteps(RunContext context)
         catch (InvalidOperationException ex) { _retranslateRefusal = ex.Message; }
     }
 
-    [When("the flagged lines are fixed")]
+    [When("the open lines are translated again")]
     public Task WhenRepaired() =>
         new TranslationRun(_llm, new RetryPolicy(new SkippingTimeProvider()), _clock).RepairAsync(
             new RunPlan(context.Project, context.Paths, context.Profile), new Collect(_progress),

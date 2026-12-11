@@ -97,12 +97,12 @@ are identical to the German source; 511 of them sit in 27 batches with at least 
 lines hold the same German sentence (`Ich hab' dich nicht gefragt.`) in place of different sources. Numbering and
 structural tokens match, so nothing is asked again and no warning is written. 58 more lines repeat the source in front
 of the translation (`<German> -> <Hungarian>`). Implemented in `.doc/26-12-10 Translation check/` (rules
-`StringTable.SuspectLines`, `SuspectRetry`, `StoredCheck`, `Repair`); the manual check is open (below).
+`StringTable.SuspectLines`, `SuspectRetry`, `StoredCheck`, `Repair`, `Accepted`); the manual check is open (below).
 
 ## Waiting for a manual check
 
 - **Translation check**, `.doc/26-12-10 Translation check/` task 11 (PR #19): on `german-translation`,
-  `Check translation` and `Fix flagged lines` on the Review tab.
+  `Check translation` and `Translate open lines again` on the Review tab.
 - **Atomic write access denied bug**, `.doc/26-12-09 Atomic write access denied bug/` task 6 (rules
   `Files.AtomicWrite`, `Files.SharedRead`; merged, PR #12): a full translation with the Run tab open until at least
   50 chunks are saved; the job does not fail on the manifest save and the log has no "Access to the path is denied".
@@ -125,6 +125,28 @@ of the translation (`<German> -> <Hungarian>`). Implemented in `.doc/26-12-10 Tr
   Qwen Q6_K, 29.3 GB).
 
 ## Ideas
+
+### Subtitle translation: SRT and other subtitle formats (2026-12-11)
+
+User idea: translate subtitle files, `.srt` first, other subtitle types too.
+
+Not part of any current spec. Needs its own feature folder (Phase 1).
+
+Current state: a string table (`.xml`) is already translated as numbered lines in batches, behind
+`IStringTableFormat`, with token checks, the suspect line check and line editing. A subtitle cue is a short text with an
+id, so this path is the likely base.
+
+Open questions:
+- Formats: SRT only at first, or also WebVTT (`.vtt`), ASS/SSA, MicroDVD (`.sub`), TTML? Image subtitles (VobSub, PGS)
+  would need OCR.
+- Context: a sentence often runs over several cues. Translate whole sentences and split them back, or cue by cue with
+  neighbouring cues as context?
+- A cue can hold line breaks and tags (`<i>`, ASS `{\an8}`); the numbered lines allow neither a line break nor a
+  changed tag.
+- Layout limits: characters per line, lines per cue, reading speed (the Hungarian text can get longer). Warn, wrap or
+  shorten? Timings stay as they are.
+- Same text in different cues: a string table translates each distinct text once; for subtitles the context may differ.
+- Text encoding of old `.srt` files (UTF-8 only, or detect?), and the output name (`<name>.hu.srt`).
 
 ### Analyze a book translation run for defects (2026-12-10)
 

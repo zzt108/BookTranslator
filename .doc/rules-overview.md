@@ -2,7 +2,7 @@
 
 Generated from the feature files. Do not edit by hand: run the tests with UPDATE_RULES_OVERVIEW=1 to regenerate.
 
-✅ 88 · ◐ 1 · ❌ 0 · ⛔ 0 · 🐞 0
+✅ 90 · ◐ 1 · ❌ 0 · ⛔ 0 · 🐞 0
 
 ## Chunking
 
@@ -143,9 +143,11 @@ Generated from the feature files. Do not edit by hand: run the tests with UPDATE
 | StringTable.OutputCleanup | After the output is written, other `.xml` files of the output folder are deleted; other files are left alone, and one that cannot be deleted is reported. | ✅ | 2 | 2 |  | StringTable.feature |
 | StringTable.ReviewSave | An edited batch is saved only if its numbered lines are intact; a token difference is saved with a warning. | ✅ | 4 | 4 |  | StringTable.feature |
 | StringTable.SuspectRetry | In a run, a suspect line of a batch answer is asked again alone and the other lines are kept; a suspect answer to a line asked alone counts as a failed attempt. | ✅ | 4 | 4 |  | StringTable.feature |
-| StringTable.StoredCheck | The check of a stored translation lists every suspect line with its batch, line and reason, and marks an unchanged line that already kept its source text with a warning as kept before; a batch that is missing or unreadable is left out, and the check is refused when the batches changed since the run started. | ✅ | 5 | 5 |  | StringTable.feature |
-| StringTable.Repair | Fixing a stored translation asks only its suspect lines that are not kept before, each alone; the other lines and their warnings stay as they are, and a line that still fails keeps its source text with a warning. | ✅ | 7 | 7 |  | StringTable.feature |
-| StringTable.SuspectLines | A translated line is suspect when it is its source unchanged although the source has four or more words and ends like a sentence; when it starts with a source of three or more words and goes on; or when it has three or more words and three or more lines of its batch have it. | ✅ | 4 | 18 |  | StringTable.feature |
+| StringTable.StoredCheck | The check of a stored translation lists every suspect line with its batch, line and reason, and marks an unchanged line that already kept its source text with a warning as translation failed; a batch that is missing or unreadable is left out, and the check is refused when the batches changed since the run started. | ✅ | 5 | 5 |  | StringTable.feature |
+| StringTable.Repair | Fixing a stored translation asks only its suspect lines that are neither marked translation failed nor accepted, each alone; the other lines and their warnings stay as they are, and a line that still fails keeps its source text with a warning. | ✅ | 7 | 7 |  | StringTable.feature |
+| StringTable.SuspectLines | A translated line is suspect when it is its source unchanged although the source has four or more words and ends like a sentence; when it starts with a source of three or more words and goes on; or when it has three or more words and three or more lines of its batch have it. Any run of whitespace counts as one plain space. | ✅ | 5 | 21 |  | StringTable.feature |
+| StringTable.Accepted | A suspect line the user accepted is listed as accepted and is not asked again while its stored translation is the one that was accepted; taking the acceptance back makes it open again. | ✅ | 6 | 6 |  | StringTable.feature |
+| StringTable.LineEdit | A line edited by hand changes only that line and its warning, and a line that cannot be stored is refused. | ✅ | 4 | 4 |  | StringTable.feature |
 
 ## Translation
 

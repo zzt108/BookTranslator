@@ -151,13 +151,56 @@ public sealed class StringTableSteps(TempFolder temp, RunContext context)
         var source = (ILineRepairer)TranslationSources.Load(context.Project, context.Paths);
         try
         {
-            _suspects = source
-                .FindSuspects(new ChunkStore(context.Paths.Chunks), RunManifest.Load(context.Paths)?.Warnings ?? [])
-                .Select(s => $"{s.Chunk} line {s.Line}: {s.Reason}{(s.KeptBefore ? ", kept before" : "")}")
+            _suspects = Find(source)
+                .Select(s => $"{s.Chunk} line {s.Line}: {s.Reason}" +
+                             (s.Accepted ? ", accepted" : s.KeptBefore ? ", translation failed" : ""))
                 .ToList();
         }
         catch (InvalidOperationException ex) { _checkRefusal = ex.Message; }
     }
+
+    private IReadOnlyList<SuspectLine> Find(ILineRepairer source) => source
+        .FindSuspects(new ChunkStore(context.Paths.Chunks), RunManifest.Load(context.Paths)?.Warnings ?? []);
+
+    private SuspectLine Listed(int batch, int line) =>
+        Find((ILineRepairer)TranslationSources.Load(context.Project, context.Paths))
+            .Single(s => s.Chunk == new ChunkId(1, batch) && s.Line == line);
+
+    private string? _acceptRefusal;
+
+    [When("suspect line {int} of batch {int} is accepted")]
+    public void WhenAccepted(int line, int batch)
+    {
+        var suspect = Listed(batch, line);
+        try { AcceptedLines.Accept(context.Paths, suspect.Source, suspect.Translation); }
+        catch (InvalidOperationException ex) { _acceptRefusal = ex.Message; }
+    }
+
+    [When("the acceptance of line {int} of batch {int} is taken back")]
+    public void WhenAcceptanceTakenBack(int line, int batch) =>
+        AcceptedLines.Undo(context.Paths, Listed(batch, line).Source);
+
+    [Given("the accepted lines file holds {}")]
+    public void GivenAcceptedFile(LinesArg text) => File.WriteAllText(context.Paths.AcceptedJson, text.Value);
+
+    [Then("the acceptance is refused with {}")]
+    public void ThenAcceptRefused(TextArg reason) => _acceptRefusal.Should().Contain(reason.Value);
+
+    private string? _lineRefusal;
+
+    [When("line {int} of batch {int} is saved as {}")]
+    public void WhenLineSaved(int line, int batch, LinesArg text)
+    {
+        try
+        {
+            TranslationSources.SaveLine(TranslationSources.Load(context.Project, context.Paths), context.Paths,
+                new ChunkId(1, batch), line, text.Value);
+        }
+        catch (InvalidOperationException ex) { _lineRefusal = ex.Message; }
+    }
+
+    [Then("the line is refused with {}")]
+    public void ThenLineRefused(TextArg reason) => _lineRefusal.Should().Contain(reason.Value);
 
     [Then("the check is refused with {}")]
     public void ThenCheckRefused(TextArg reason) => _checkRefusal.Should().Contain(reason.Value);
