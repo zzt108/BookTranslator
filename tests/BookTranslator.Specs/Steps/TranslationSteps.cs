@@ -85,6 +85,10 @@ public sealed class TranslationSteps(RunContext context)
     [Then("the output limit for a text of {int} characters is {int}")]
     public void ThenOutputLimit(int characters, int limit) => LimitFor(characters).Should().Be(limit);
 
+    [Then("the output limit for a text of {int} Latin and {int} Chinese characters is {int}")]
+    public void ThenMixedOutputLimit(int latin, int chinese, int limit) =>
+        OutputLimit.For(new string('x', latin) + new string('道', chinese), context.Profile.Request).Should().Be(limit);
+
     [Then("there is no output limit for a text of {int} characters")]
     public void ThenNoOutputLimit(int characters) => LimitFor(characters).Should().BeNull();
 

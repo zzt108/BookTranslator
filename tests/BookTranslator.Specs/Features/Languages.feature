@@ -76,15 +76,15 @@ Feature: Languages
     Scenario: Native first, then by level
       Given the user's native language is "Hungarian"
       And the user's other languages are "English C1", "German B2", "French B1"
-      Then the language selector lists "Hungarian", "English", "German", "French", "Czech", "Danish", "Dutch", "Italian", "Polish", "Portuguese", "Romanian", "Russian", "Slovak", "Spanish"
+      Then the language selector lists "Hungarian", "English", "German", "French", "Chinese", "Czech", "Danish", "Dutch", "Italian", "Polish", "Portuguese", "Romanian", "Russian", "Slovak", "Spanish"
 
     Scenario: Equal levels are alphabetical
       Given the user's native language is "Hungarian"
       And the user's other languages are "German B2", "English B2"
-      Then the language selector lists "Hungarian", "English", "German", "Czech", "Danish", "Dutch", "French", "Italian", "Polish", "Portuguese", "Romanian", "Russian", "Slovak", "Spanish"
+      Then the language selector lists "Hungarian", "English", "German", "Chinese", "Czech", "Danish", "Dutch", "French", "Italian", "Polish", "Portuguese", "Romanian", "Russian", "Slovak", "Spanish"
 
     Scenario: An empty profile keeps the alphabetical order
-      Then the language selector lists "Czech", "Danish", "Dutch", "English", "French", "German", "Hungarian", "Italian", "Polish", "Portuguese", "Romanian", "Russian", "Slovak", "Spanish"
+      Then the language selector lists "Chinese", "Czech", "Danish", "Dutch", "English", "French", "German", "Hungarian", "Italian", "Polish", "Portuguese", "Romanian", "Russian", "Slovak", "Spanish"
 
   Rule: Languages.LevelText
     Every level is offered with its short description.

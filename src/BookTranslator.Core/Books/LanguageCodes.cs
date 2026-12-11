@@ -7,6 +7,7 @@ public static class LanguageCodes
 
     private static readonly Dictionary<string, string> Codes = new(StringComparer.OrdinalIgnoreCase)
     {
+        ["Chinese"] = "zh",
         ["Czech"] = "cs",
         ["Danish"] = "da",
         ["Dutch"] = "nl",

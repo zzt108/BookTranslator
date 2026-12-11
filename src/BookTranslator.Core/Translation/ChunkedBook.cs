@@ -23,14 +23,15 @@ public sealed class BookSource : ITranslationSource
     public static BookSource Load(TranslationProject project, ProjectPaths paths)
     {
         var book = BookReader.Read(paths.Source(project.SourceFile), project.PdfPagesPerChapter);
+        var rules = TextRules.For(project.From);
         var chunks = new List<SourceChunk>();
         var paragraphCounts = new Dictionary<ChunkId, int>();
         foreach (var (chapter, c) in book.Chapters.Select((chapter, c) => (chapter, c)))
-        foreach (var (chunk, i) in Chunker.Split(chapter.Paragraphs, project.ChunkWords).Select((chunk, i) => (chunk, i)))
+        foreach (var (chunk, i) in Chunker.Split(chapter.Paragraphs, project.ChunkWords, rules).Select((chunk, i) => (chunk, i)))
         {
             var id = new ChunkId(c + 1, i + 1);
             var text = string.Join("\n\n", chunk.Paragraphs);
-            chunks.Add(new SourceChunk(id, text, Chunker.CountWords(text), chunk.IsOversized));
+            chunks.Add(new SourceChunk(id, text, rules.CountWords(text), chunk.IsOversized));
             paragraphCounts[id] = chunk.Paragraphs.Count;
         }
         return new BookSource(book, chunks, paragraphCounts);

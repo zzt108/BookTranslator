@@ -19,20 +19,22 @@ public sealed class StringTableSource : ITranslationSource, ILineRepairer
     private readonly Lazy<int> _distinctTexts;
     private readonly Lazy<int> _copiedUnchanged;
     private readonly Lazy<int> _words;
+    private readonly TextRules _textRules;
 
     private StringTableSource(IStringTableFormat format, StringTableDocument document,
-                              IReadOnlyList<StringBatch> batches, string title, ProjectPaths paths,
+                              IReadOnlyList<StringBatch> batches, TextRules textRules, string title, ProjectPaths paths,
                               IReadOnlyList<SupportingSource> supporting)
     {
         _paths = paths;
         _format = format;
+        _textRules = textRules;
         _document = document;
         _hasSupporting = supporting.Count > 0;
         _batches = batches;
         Title = title;
         _distinctTexts = new(() => document.Units.Select(u => u.Text).Distinct(StringComparer.Ordinal).Count());
         _copiedUnchanged = new(() => document.Units.Count(u => !TokenCheck.HasLetter(format.Tokens, u.Text)));
-        _words = new(() => document.Units.Sum(u => TokenCheck.CountWords(format.Tokens, u.Text)));
+        _words = new(() => document.Units.Sum(u => TokenCheck.CountWords(format.Tokens, u.Text, textRules)));
         Chunks = batches
             .Select((b, i) => new SourceChunk(new ChunkId(1, i + 1), NumberedLines.Format(b.Texts), b.Words, b.IsOversized))
             .ToList();
@@ -60,8 +62,9 @@ public sealed class StringTableSource : ITranslationSource, ILineRepairer
         var path = paths.Source(project.SourceFile);
         var format = StringTableFormats.Detect(path);
         var document = format.Read(path);
+        var textRules = TextRules.For(project.From);
         return new StringTableSource(format, document,
-            StringBatcher.Plan(document.Units, format.Tokens, project.ChunkWords),
+            StringBatcher.Plan(document.Units, format.Tokens, project.ChunkWords, textRules), textRules,
             Path.GetFileNameWithoutExtension(project.SourceFile), paths, project.SupportingSources);
     }
 
@@ -183,7 +186,7 @@ public sealed class StringTableSource : ITranslationSource, ILineRepairer
                         || (_hasSupporting && LineWarnings.IsSourceKept(e.Text)))
             .Select(e => e.Line)
             .ToHashSet();
-        var reasons = SuspectLines.Check(_format.Tokens, texts, lines);
+        var reasons = SuspectLines.Check(_format.Tokens, texts, lines, _textRules);
         for (int i = 0; i < texts.Count; i++)
         {
             var reason = givenUp.Contains(i + 1) ? SuspectLines.GivenUp : reasons[i];
@@ -409,7 +412,7 @@ public sealed class StringTableSource : ITranslationSource, ILineRepairer
                     .ToList();
                 // a mismatched line already has its reason, so it neither gets a second one nor counts as repeated
                 var suspects = SuspectLines.Check(format.Tokens, texts,
-                    all.Select(i => mismatched.Contains(i) ? null : answer.Lines[i]).ToList());
+                    all.Select(i => mismatched.Contains(i) ? null : answer.Lines[i]).ToList(), TextRules.For(job.From));
                 var again = all
                     .Where(i => answer.Lines[i] is null || mismatched.Contains(i) || suspects[i] is not null)
                     .ToList();
@@ -436,7 +439,8 @@ public sealed class StringTableSource : ITranslationSource, ILineRepairer
                     // never null without salvage
                     var answer = (await ask(token)).Lines[0]!;
                     if (TokensDiffer(primary, answer)) throw new NumberedLinesException(StructuralFailure);
-                    return SuspectLines.Check(format.Tokens, [text], [answer])[0] is { } suspect
+                    var rules = TextRules.For(job.From);
+                    return SuspectLines.Check(format.Tokens, [text], [answer], rules)[0] is { } suspect
                         ? throw new NumberedLinesException(suspect)
                         : answer;
                 }, job.OnRetry, ct);

@@ -159,6 +159,11 @@ Feature: StringTable
         | "150", "150"     | "2"           | (none)    |
         | "10", "400", "5" | "1", "1", "1" | "2"       |
 
+    Scenario: Chinese texts are cut by their characters
+      Given the string table texts "上善若水。", "水善利万物。", "道可道。"
+      When the batches of "Chinese" texts are planned with 10 words
+      Then the batch sizes are "2", "1"
+
   Rule: StringTable.NumberedLines
     A batch is sent as numbered lines and its response must hold exactly the same numbers, once each and in order, with text the file can hold. A number is written with the digits `0` to `9`.
 
@@ -933,7 +938,7 @@ Feature: StringTable
       And the reported progress is "0/2", "1/2", "2/2", "0/2", "1/2", "1/1"
 
   Rule: StringTable.SuspectLines
-    A translated line is suspect when it is its source unchanged although the source has four or more words and ends like a sentence; when it starts with a source of three or more words and goes on; or when it has three or more words and three or more lines of its batch have it. Any run of whitespace counts as one plain space.
+    A translated line is suspect when it is its source unchanged although the source has four or more words and ends like a sentence (`.!?…。！？`); when it starts with a source of three or more words and goes on; or when it has three or more words and three or more lines of its batch have it. Any run of whitespace counts as one plain space.
 
     Scenario Outline: A suspect line is named with its reason
       When the translations <translations> of the string table texts <texts> are checked
@@ -952,6 +957,16 @@ Feature: StringTable
         | "~z~Ich gehe jetzt."                     | "~z~Ich gehe jetzt. ~z~Most megyek."               | "line 1: source echoed" |
         | "Ich habe es geschworen\u00A0..."        | "Ich habe es geschworen ..."                       | "line 1: unchanged"     |
         | "Ich gehe  jetzt los."                   | "Ich gehe jetzt los. -> Most indulok."             | "line 1: source echoed" |
+
+    Scenario Outline: A Chinese line is judged by its characters
+      When the translations <text> of the texts <text> in "Chinese" are checked
+      Then the suspect lines are <suspects>
+
+      Examples:
+        | text                   | suspects            |
+        | "这是一个很长的句子。" | "line 1: unchanged" |
+        | "上善。"               | (none)              |
+        | "道可道非常道"         | (none)              |
 
     Scenario Outline: A line that is not suspect
       When the translations <translations> of the string table texts <texts> are checked

@@ -84,6 +84,18 @@ altogether stays a failure. Whether German step 1 fails the same way is not meas
 run). **Expected:** the user can see what the last Repair translated. Idea: a list or filter of these lines on the
 Review tab. (Reported 26-12-11 during Supporting sources / task 16.)
 
+### Paragraphs of a Chinese PDF merge into page-sized blocks (2026-12-11)
+
+**Actual:** `BookReader.PdfTextToParagraphs` starts a paragraph only before an upper-case letter, a quote or a dash, and
+ends a sentence only at `. ! ? … : ” " ’`, so in Chinese text only empty lines separate paragraphs. **Expected:** the
+paragraphs of the book. The blocks are still cut at Chinese sentence ends. (Left out of Chinese as a source language.)
+
+### Hungarian output of Chinese text starts with a dialogue dash (2026-12-11)
+
+**Actual:** two of three probe passages of Classical Chinese came back starting with `–` although nothing was speech.
+**Expected:** no dash. An added prompt rule did not change it (4 passages, one run each). (Left out of Chinese as a
+source language.)
+
 ## Waiting for a manual check
 
 - **Atomic write access denied bug**, `.doc/26-12-09 Atomic write access denied bug/` task 6 (rules
@@ -307,19 +319,12 @@ paragraph, and two editions do not line up paragraph by paragraph, so it needs i
 Take over an existing translation: when a supporting source is already in the target language, use its text instead of
 asking the model. Out of scope of the supporting sources feature (D7).
 
-### Chinese as a language (2026-12-11)
-
-The user wants to translate Taoist texts from Chinese. Russian was added to `LanguageCodes`; Chinese was held back,
-because text without spaces breaks the word count: `Chunker.CountWords` counts `\S+`, so a Chinese paragraph is one
-word (chunks and string batches grow far past the chunk size, a long paragraph is never split), and `SplitLong` splits
-only after `. ! ? …` followed by white space, not after `。！？`. Open (Phase 1): how to count CJK text, whether the
-EPUB / PDF reader puts spaces between joined Chinese lines, and a trial of Classical Chinese with the model.
-(Reported 26-12-11 during Supporting sources / task 16.)
-
 ## Done
 
 Kept as one-liners; the details live in the feature folders.
 
+- **Chinese as a language** (2026-12-11): `.doc/26-12-11 Chinese source language/`, rules `Chunking.WordCount` and
+  `Chunking.LongParagraph`. Manual check pending (task 8).
 - **Favorite languages** (2026-12-11): `.doc/26-12-11 Supporting sources/`, rule `Languages.SelectorOrder`; the languages of the user's profile head every language selector, branch `feature/supporting-sources` (PR #21).
 - **A project created from an empty file** (2026-12-11): `.doc/26-12-11 Small fixes/`, rule `Projects.Storage`;
   empty, unreadable and textless books are refused, branch `bug/small-fixes` (PR #20). Upload refusal not checked by hand.
