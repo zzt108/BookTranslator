@@ -30,6 +30,51 @@ Add the file ─► Source ─► Glossary ─► Trial ─► Run ─► Review
 | queue | The runs that wait their turn. One job works at a time. |
 | profile | A model with its settings. |
 
+## Languages
+
+Under **Setup**, `Your languages`, record your native language and the other languages you know, each with a level,
+and press `Save`. They head every language selector. You read a language when it is your native one or you know it at
+B2 or higher.
+
+Only a few language pairs have been tried with the model, so judge yours with a trial.
+
+### Translating from Chinese
+
+- Choose `Chinese` as `From` on the Source tab before the first run.
+- Each Chinese character counts as one word, a Latin word or a number as one, punctuation as none. The chunk size and
+  the word count are therefore roughly in characters.
+- Prefer an EPUB. In a Chinese PDF the paragraphs are often not found and merge into page-sized blocks.
+- A very long passage without `。！？…` cannot be cut and goes to the model whole.
+- A glossary helps with names and recurring terms.
+
+## Get another model
+
+The built-in profile cannot be changed, so a new model needs a profile of its own. The model must be a `.gguf`
+file, the format `llama-server` reads.
+
+1. **Profiles**: press `Clone` in a profile's row. The copy opens for editing.
+2. Type a `Name`, and the `Hugging Face repository` as `owner/name`, for example `unsloth/Qwen4-35B-A3B-GGUF`.
+3. Press `List files` and pick a `Variant`. The number in the name (Q4, Q6, Q8) is the size of the compression:
+   a higher one is usually more accurate and needs more disk space and memory.
+4. Press `Save`.
+5. Press `Download model` in the new profile's row. It can take hours. `Cancel` keeps the downloaded part, and the
+   next download continues from there.
+6. **Setup**: choose the profile, `Start the engine`, wait for `Ready`, and translate the test sentence.
+7. Choose the profile on a project's **Source** tab, and judge it with a trial before a full run.
+
+Good to know:
+
+- A model split into several files is one entry in the list. The size shown is the total, and all parts are
+  downloaded.
+- Already have the file? Give its path in `Or a local .gguf` instead of the repository; there is nothing to
+  download.
+- A very new model may need a newer engine: **Setup**, `Check the latest build`, `Install` (the engine must be
+  stopped).
+- Some models need extra `llama-server` options, which go to `Extra server arguments`. The model's page on Hugging
+  Face usually lists them. For Qwen4-35B-A3B, Unsloth's guide gives these, so that one large table of the model
+  (the "engram") is read from the disk when needed:
+  `--load-mode mmap --lazy-mode on -ot per_layer_token_embd=CPU`
+
 ## While it runs
 
 - Closing the browser tab stops nothing. `Exit` in the tray menu stops everything.
@@ -42,6 +87,19 @@ Add the file ─► Source ─► Glossary ─► Trial ─► Run ─► Review
 The Review tab shows source and translation side by side, one chunk at a time. `Only with warnings` narrows the
 list to the chunks marked ⚠. Correct the text and press `Save`, or press `Translate again` to ask the model once
 more. `Translate again` replaces the whole chunk, your edits included.
+
+## Add other languages of a string table
+
+A game often ships the same table in several languages. They help with the lines the model cannot translate from your
+source.
+
+1. **Source** tab, `Supporting sources`: choose a file (same XML format, any language), set its language and press
+   `Add`.
+2. Order the files with `Up` and `Down`; the first one is tried first.
+
+When a line cannot be translated, the app tries in this order: translate it from a supporting source, keep the text of
+a supporting source in a language you read, keep the source text. Each such line gets a warning that says what
+happened. Adding or removing a file does not stop a started run.
 
 ## Review a string table
 
@@ -67,6 +125,10 @@ suspect line ─┬─ open ───────────────► Tra
 | `unchanged` | is the source text itself (a sentence of four words or more) |
 | `source echoed` | starts with the source text and goes on |
 | `repeated` | is the same sentence as at least two other lines of its chunk |
+| `given up` | is the source text or a supporting source's text, kept because no translation succeeded |
+
+`Translate open lines again` asks for a `given up` line from the supporting sources only; `Accept` stops that. A line
+it then translates leaves the list, and its chunk gets the warning `translated via <Language>`.
 
 A suspect line is not always wrong. A company name stays as it is, and three different sources can rightly have one
 translation.

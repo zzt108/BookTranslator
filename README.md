@@ -4,7 +4,8 @@ A Windows tray app that translates EPUB and PDF books, and game string tables (X
 running on your own computer. It installs and runs [llama.cpp](https://github.com/ggml-org/llama.cpp)'s
 `llama-server`, and you use it in the browser. The book text is not sent to a translation service.
 
-New here? The [user's guide](docs/user-guide.md) walks through a translation and the review.
+**[User's guide](docs/user-guide.md)**: start here. It walks through a translation, the languages, supporting
+sources and the review.
 
 ![The browser, the tray app and llama-server all run on your computer; the internet is used only to download the engine and the model](docs/images/architecture.svg)
 
@@ -51,6 +52,11 @@ the loopback address only.
    file can be used instead.
 3. **Test.** `Start the engine`, wait for `Ready`, then translate the test sentence.
 
+Under `Your languages` you can record your native language and the other languages you know, each with a level
+(A1–C2). You read a language when it is your native one or you know it at B2 or higher. Your languages are listed
+first in every language selector, and they decide which supporting text a string table may keep (see
+[String tables](#string-tables-xml)).
+
 `Start with Windows` and `Open the browser at start` are on the same page.
 
 ## Profiles
@@ -93,8 +99,9 @@ If the languages, the chunk size, the glossary or the model settings change afte
 lists the differences. Either restore the previous settings, or reset the run: the old chunks move to the
 project's `archive` folder.
 
-Languages: Czech, Danish, Dutch, English, French, German, Hungarian, Italian, Polish, Portuguese, Romanian,
-Slovak, Spanish. Only a few have been tried with the model; judge yours with a trial.
+Languages: Chinese, Czech, Danish, Dutch, English, French, German, Hungarian, Italian, Polish, Portuguese, Romanian,
+Russian, Slovak, Spanish. Only a few have been tried with the model; judge yours with a trial. In a Chinese source,
+each Chinese character counts as one word for the chunk size.
 
 ## The queue and overnight runs
 
@@ -136,8 +143,8 @@ the same way, with these differences:
 - The texts go to the model in batches of numbered lines. The answer is checked strictly: complete numbering,
   not cut off, and the game's control codes (`~1~`, `~z~`, `~sl:0.0:3.5~`, …) kept. A bad answer is asked again
   only where needed (when only some lines lost their number, those are asked alone and the rest of the batch is
-  kept), and a string that keeps failing keeps its source text with a warning; the run never fails
-  on one string. Every retry is logged with its reason.
+  kept), and a string that keeps failing goes to the supporting sources, else keeps its source text
+  with a warning; the run never fails on one string. Every retry is logged with its reason.
 - A line that passes these checks can still be untranslated, so a run also asks a suspect line again alone: one left
   as its source (four words or more, ending like a sentence), one with the source in front of the translation, or
   one of three or more lines of a batch with the same translation.
@@ -154,6 +161,22 @@ the same way, with these differences:
   space included, as one plain space.
 - The output is one `.xml` with exactly the source's ids, order and formatting; strings not translated yet keep
   their source text.
+
+### Supporting sources
+
+The same table often exists in other languages. On the Source tab, under `Supporting sources`, add such files (the same
+format, any language) and order them with `Up` and `Down`. When a string cannot be translated from the project's
+source, the app tries, in this order:
+
+1. translate the text of the same id from each supporting source;
+2. keep the text of a supporting source in a language you read (the one you read best), untranslated;
+3. keep the source text.
+
+Each of these lines gets a warning that says what happened. A supporting text is used only when it has the same
+structural control codes as the source text. A text that several ids share takes the supporting text of the first id.
+Adding or removing a supporting source does not stop a started run. On the Review tab the lines that kept a source or
+supporting text are listed as `given up`; `Translate open lines again` asks them from the supporting sources only, and
+`Accept` stops that.
 
 A full RDR2 file (about 257,000 strings) takes days, so the queue's pause and resume matter here.
 
@@ -195,9 +218,10 @@ to another folder.
 
 - Headings, images, formatting and the source's table of contents are not kept. The table of contents of the
   output lists the beginning of each chapter.
-- The authors of the output come from the source book's metadata and cannot be edited.
 - Scanned PDFs are not supported (no OCR).
-- Only the RDR2 string table format is supported, with one source language file per project.
+- In a Chinese PDF the paragraphs are often not found and merge into page-sized blocks.
+- Only the RDR2 string table format is supported. A book has one source file; a string table can have supporting
+  sources.
 
 Ideas and open issues are collected in [.doc/plans-issues.md](.doc/plans-issues.md).
 
@@ -213,7 +237,7 @@ dotnet test BookTranslator.slnx
 | `src/BookTranslator.App` | host, tray icon, Windows implementations, Blazor pages |
 | `tests/BookTranslator.Specs` | Reqnroll feature files and step definitions |
 | `.doc` | specifications, task lists and reviews, one folder per feature or bug |
-| `docs/images` | the diagrams of this README |
+| `docs` | the [user's guide](docs/user-guide.md); the diagrams of this README are in `docs/images` |
 | `.version` | one empty `pr-<N>` marker per feature; the highest `N` is the version's feature number |
 
 ## Behaviour-driven development

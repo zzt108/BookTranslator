@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
+using BookTranslator.Core.Books;
 
 namespace BookTranslator.Core.StringTables;
 
@@ -12,7 +13,8 @@ public static class StringBatcher
     public const int MaxStrings = 40;
 
     /// <summary>Distinct texts with a letter, in the order they first occur, cut by words and by count.</summary>
-    public static IReadOnlyList<StringBatch> Plan(IReadOnlyList<StringUnit> units, TokenRules rules, int maxWords)
+    public static IReadOnlyList<StringBatch> Plan(
+        IReadOnlyList<StringUnit> units, TokenRules rules, int maxWords, TextRules textRules)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxWords);
         var batches = new List<StringBatch>();
@@ -30,7 +32,7 @@ public static class StringBatcher
         foreach (var text in units.Select(u => u.Text).Distinct(StringComparer.Ordinal))
         {
             if (!TokenCheck.HasLetter(rules, text)) continue;
-            int count = TokenCheck.CountWords(rules, text);
+            int count = TokenCheck.CountWords(rules, text, textRules);
             if (current.Count == MaxStrings || words + count > maxWords) Close();
             current.Add(text);
             words += count;

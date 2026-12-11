@@ -1,0 +1,9 @@
+@* The options of every language selector: the user's own languages first. *@
+@foreach (var name in LanguageOrder.For(Profile, LanguageCodes.Names))
+{
+    <option @key="name" value="@name">@name</option>
+}
+
+@code {
+    [Parameter, EditorRequired] public UserLanguages Profile { get; set; } = default!;
+}

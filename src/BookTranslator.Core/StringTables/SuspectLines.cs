@@ -1,3 +1,5 @@
+using BookTranslator.Core.Books;
+
 namespace BookTranslator.Core.StringTables;
 
 /// <summary>
@@ -9,21 +11,24 @@ public static class SuspectLines
     public const string SourceEchoed = "source echoed";
     public const string Repeated = "repeated";
 
-    private const string SentenceEnds = ".!?…";
-    private const string Closers = "\"'“”„‘’«»‹›)]}";
+    /// <summary>Not found by <see cref="Check"/>: the stored warning says the line was given up.</summary>
+    public const string GivenUp = "given up";
+
+    private const string SentenceEnds = ".!?…。！？";
+    private const string Closers = "\"'“”„‘’«»‹›)]}」』）》";
 
     /// <summary>
     /// One entry per line: why it is suspect, or null. A null translation is skipped. Any run of whitespace, a no-break
     /// space included, compares as one plain space.
     /// </summary>
     public static IReadOnlyList<string?> Check(
-        TokenRules rules, IReadOnlyList<string> sources, IReadOnlyList<string?> translations)
+        TokenRules rules, IReadOnlyList<string> sources, IReadOnlyList<string?> translations, TextRules sourceRules)
     {
         var repeated = translations
             .OfType<string>()
             .Select(Plain)
             .GroupBy(t => t, StringComparer.Ordinal)
-            .Where(g => g.Count() >= 3 && TokenCheck.CountWords(rules, g.Key) >= 3)
+            .Where(g => g.Count() >= 3 && TokenCheck.CountWords(rules, g.Key, TextRules.Spaced) >= 3)
             .Select(g => g.Key)
             .ToHashSet(StringComparer.Ordinal);
 
@@ -33,7 +38,7 @@ public static class SuspectLines
             if (translations[i] is not { } stored) continue;
             var translation = Plain(stored);
             var source = Plain(sources[i]);
-            int words = TokenCheck.CountWords(rules, source);
+            int words = TokenCheck.CountWords(rules, source, sourceRules);
 
             if (translation == source && words >= 4 && EndsLikeSentence(rules, source))
                 reasons[i] = Unchanged;

@@ -1,5 +1,6 @@
 using System.Globalization;
 using BookTranslator.Core.Books;
+using BookTranslator.Core.Projects;
 using BookTranslator.Core.StringTables;
 using BookTranslator.Core.StringTables.Rdr2;
 using BookTranslator.Core.Translation;
@@ -121,7 +122,11 @@ public sealed class StringTableSteps(TempFolder temp, RunContext context)
     }
 
     [When("the batches are planned with {int} words")]
-    public void WhenPlanned(int words) => _batches = StringBatcher.Plan(_units, Rdr2Tokens, words);
+    public void WhenPlanned(int words) => _batches = StringBatcher.Plan(_units, Rdr2Tokens, words, TextRules.Spaced);
+
+    [When("the batches of {} texts are planned with {int} words")]
+    public void WhenPlannedIn(TextArg language, int words) =>
+        _batches = StringBatcher.Plan(_units, Rdr2Tokens, words, TextRules.For(language.Value!));
 
     [Then("the texts to translate are {}")]
     public void ThenToTranslate(ListArg texts) => _batches.SelectMany(b => b.Texts).Should().Equal(texts.Items);
@@ -138,8 +143,15 @@ public sealed class StringTableSteps(TempFolder temp, RunContext context)
     private List<string> _suspects = [];
 
     [When("the translations {} of the string table texts {} are checked")]
-    public void WhenSuspectsChecked(ListArg translations, ListArg texts) => _suspects = SuspectLines
-        .Check(Rdr2Tokens, texts.Items, translations.Items)
+    public void WhenSuspectsChecked(ListArg translations, ListArg texts) =>
+        CheckSuspects(translations, texts, TextRules.Spaced);
+
+    [When("the translations {} of the texts {} in {} are checked")]
+    public void WhenSuspectsCheckedIn(ListArg translations, ListArg texts, TextArg language) =>
+        CheckSuspects(translations, texts, TextRules.For(language.Value!));
+
+    private void CheckSuspects(ListArg translations, ListArg texts, TextRules sourceRules) => _suspects = SuspectLines
+        .Check(Rdr2Tokens, texts.Items, translations.Items, sourceRules)
         .Select((reason, i) => reason is null ? null : $"line {i + 1}: {reason}")
         .OfType<string>().ToList();
 
@@ -294,6 +306,8 @@ public sealed class StringTableSteps(TempFolder temp, RunContext context)
     public void GivenEntries(ListArg entries)
     {
         context.Project = context.Project with { SourceFile = "English Translation.xml", ChunkWords = 300 };
+        // laid out as a stored project, so that the store can add supporting sources to it
+        context.Paths = new ProjectPaths(temp.File("projects", context.Project.Slug));
         Directory.CreateDirectory(context.Paths.SourceFolder);
         var elements = entries.Items.Select(e => e.Split('=', 2))
             .Select(e => $"<String id=\"{e[0]}\">{System.Security.SecurityElement.Escape(e[1])}</String>");
@@ -381,9 +395,41 @@ public sealed class StringTableSteps(TempFolder temp, RunContext context)
     public void GivenHttpError(int times, TextArg message) =>
         Enqueue(times, () => throw new HttpRequestException(message.Value));
 
+    private readonly List<string> _cannot = [];
+    private readonly List<string> _lost = [];
+
     [Given("the model cannot translate {}")]
-    public void GivenCannot(TextArg text) => context.Llm.Default = messages =>
-        messages[^1].Content.Contains(text.Value!) ? new LlmResult("no idea", 10, 5) : FakeLlmClient.Numbered(messages);
+    public void GivenCannot(TextArg text)
+    {
+        _cannot.Add(text.Value!);
+        AnswerByText();
+    }
+
+    [Given("the model is lost when asked for {}")]
+    public void GivenLost(TextArg text)
+    {
+        _lost.Add(text.Value!);
+        AnswerByText();
+    }
+
+    /// <summary>The line is answered as its source text; the queued answers would be taken by earlier requests.</summary>
+    [Given("the model leaves {} untranslated")]
+    public void GivenUntranslated(TextArg text)
+    {
+        _untranslated.Add(text.Value!);
+        AnswerByText();
+    }
+
+    private readonly List<string> _untranslated = [];
+
+    private void AnswerByText() => context.Llm.Default = messages =>
+    {
+        var asked = messages[^1].Content;
+        if (_lost.Any(asked.Contains)) throw new HttpRequestException("HTTP 500");
+        if (_cannot.Any(asked.Contains)) return new LlmResult("no idea", 10, 5);
+        var answer = FakeLlmClient.Numbered(messages);
+        return answer with { Text = _untranslated.Aggregate(answer.Text, (all, text) => all.Replace($"hu {text}", text)) };
+    };
 
     private void Enqueue(int times, Func<LlmResult> answer)
     {

@@ -1,4 +1,5 @@
 using BookTranslator.Core.Engine;
+using BookTranslator.Core.Languages;
 using BookTranslator.Core.Projects;
 using BookTranslator.Core.Translation;
 
@@ -25,6 +26,12 @@ public sealed class RunContext(TempFolder temp)
         new RequestSettings(0.3, true, PromptStrategyKind.ChatTranslator), false);
 
     public string? Glossary { get; set; }
+
+    /// <summary>The languages of the user.</summary>
+    public UserLanguages Reader { get; set; } = UserLanguages.Empty;
+
+    public RunPlan Plan(int? limit = null, bool fromScratch = false) =>
+        new(Project, Paths, Profile, limit, fromScratch, Reader);
 
     /// <summary>The model of the scenario, shared by the run steps and the string table steps.</summary>
     public FakeLlmClient Llm { get; } = new();

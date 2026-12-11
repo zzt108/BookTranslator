@@ -1,4 +1,5 @@
 using BookTranslator.Core.Engine;
+using BookTranslator.Core.Languages;
 using BookTranslator.Core.Projects;
 using BookTranslator.Core.StringTables;
 
@@ -15,7 +16,11 @@ public sealed record SourceChunk(ChunkId Id, string Text, int Words, bool IsOver
 public sealed record ChunkJob(
     SourceChunk Chunk, string? Previous, string From, string To, string? Glossary, ModelProfile Profile,
     ILlmClient Llm, RetryPolicy Retry, Action<int, Exception> OnRetry, Action<string> OnNote,
-    Action<RejectedAnswer>? OnRejected = null);
+    Action<RejectedAnswer>? OnRejected = null)
+{
+    /// <summary>The languages of the user: which supporting text may be kept untranslated.</summary>
+    public UserLanguages Reader { get; init; } = UserLanguages.Empty;
+}
 
 public sealed record ChunkTranslation(string Text, string? Warning, int CompletionTokens, double? TokensPerSecond,
                                       int Requests);

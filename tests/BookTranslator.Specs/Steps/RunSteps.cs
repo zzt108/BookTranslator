@@ -39,6 +39,15 @@ public sealed class RunSteps(RunContext context)
                 Enumerable.Repeat("word", int.Parse(n, CultureInfo.InvariantCulture)))])).ToList());
     }
 
+    /// <summary>One chapter of one paragraph, written as given (the other book steps write English words).</summary>
+    [Given("a book with the paragraph {}")]
+    public void GivenBookParagraph(TextArg paragraph)
+    {
+        Directory.CreateDirectory(context.Paths.SourceFolder);
+        EpubWriter.Write(context.Paths.Source(context.Project.SourceFile), "Book", "en", [],
+            [new Chapter([paragraph.Value!])]);
+    }
+
     [Given("every request takes {int} seconds")]
     public void GivenRequestDuration(int seconds)
     {
@@ -93,6 +102,12 @@ public sealed class RunSteps(RunContext context)
 
     private void Note(RetryNote note) => _notes.Add($"{note.Chunk}: {note.Text}");
 
+    [Then("the last note is {}")]
+    public void ThenLastNote(TextArg note) => _notes[^1].Should().Be(note.Value);
+
+    [Then("the repair counts {int} line(s) as not translated")]
+    public void ThenRepairFailed(int count) => _repaired!.Failed.Should().Be(count);
+
     [Then("the notes are {}")]
     public void ThenNotes(ListArg notes) => _notes.Should().Equal(notes.Items);
 
@@ -129,7 +144,7 @@ public sealed class RunSteps(RunContext context)
     [When("chunk {int} is translated again")]
     public Task WhenRetranslated(int number) =>
         new TranslationRun(_llm, new RetryPolicy(new SkippingTimeProvider()), _clock).RetranslateAsync(
-            new RunPlan(context.Project, context.Paths, context.Profile), new ChunkId(number, 1), CancellationToken.None,
+            context.Plan(), new ChunkId(number, 1), CancellationToken.None,
             Note, Rejected);
 
     private string? _retranslateRefusal;
@@ -141,7 +156,7 @@ public sealed class RunSteps(RunContext context)
         try
         {
             await new TranslationRun(_llm, new RetryPolicy(new SkippingTimeProvider()), _clock).RetranslateAsync(
-                new RunPlan(context.Project, context.Paths, context.Profile), new ChunkId(1, number),
+                context.Plan(), new ChunkId(1, number),
                 CancellationToken.None, Note, Rejected);
         }
         catch (InvalidOperationException ex) { _retranslateRefusal = ex.Message; }
@@ -167,9 +182,11 @@ public sealed class RunSteps(RunContext context)
     [Then("there is no run.json")]
     public void ThenNoRun() => File.Exists(context.Paths.RunJson).Should().BeFalse();
 
-    private Task RepairAsync(int? limit) =>
-        new TranslationRun(_llm, new RetryPolicy(new SkippingTimeProvider()), _clock).RepairAsync(
-            new RunPlan(context.Project, context.Paths, context.Profile, limit), new Collect(_progress),
+    private RepairResult? _repaired;
+
+    private async Task RepairAsync(int? limit) =>
+        _repaired = await new TranslationRun(_llm, new RetryPolicy(new SkippingTimeProvider()), _clock).RepairAsync(
+            context.Plan(limit), new Collect(_progress),
             CancellationToken.None, Note, Rejected);
 
     private async Task TryRepairAsync(int? limit)
@@ -200,7 +217,7 @@ public sealed class RunSteps(RunContext context)
     public async Task WhenTranslationFails()
     {
         try { await RunAsync(limit: null); }
-        catch (HttpRequestException ex) { _failure = ex; }
+        catch (Exception ex) when (ex is HttpRequestException or InvalidOperationException) { _failure = ex; }
     }
 
     [Then("the run failed with {}")]
@@ -322,7 +339,7 @@ public sealed class RunSteps(RunContext context)
         var run = new TranslationRun(_llm, new RetryPolicy(new SkippingTimeProvider()), _clock);
         try
         {
-            await run.ExecuteAsync(new RunPlan(context.Project, context.Paths, context.Profile), null,
+            await run.ExecuteAsync(context.Plan(), null,
                 CancellationToken.None, yield.Token);
         }
         catch (RunYieldedException) { _yielded = true; }
@@ -334,7 +351,7 @@ public sealed class RunSteps(RunContext context)
         try
         {
             _result = await run.ExecuteAsync(
-                new RunPlan(context.Project, context.Paths, context.Profile, limit, fromScratch),
+                context.Plan(limit, fromScratch),
                 new Collect(_progress), CancellationToken.None, notes: Note, rejected: Rejected);
         }
         catch (SettingsDriftException ex) { _drift = ex; }

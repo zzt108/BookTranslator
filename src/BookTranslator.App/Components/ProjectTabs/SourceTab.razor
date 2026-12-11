@@ -2,6 +2,7 @@
 @inject ProjectService ProjectsService
 @inject IProfileStore Profiles
 @inject JobService Jobs
+@inject SettingsStore Settings
 
 <ErrorBox Message="@Error" />
 
@@ -26,18 +27,12 @@
     <div class="row">
         <label title="Language of the source">From
             <select @bind="_from" @bind:after="LanguagesChanged">
-                @foreach (var name in LanguageCodes.Names)
-                {
-                    <option value="@name">@name</option>
-                }
+                <LanguageOptions Profile="Settings.Current.Languages" />
             </select>
         </label>
         <label title="Language to translate into">To
             <select @bind="_to" @bind:after="LanguagesChanged">
-                @foreach (var name in LanguageCodes.Names)
-                {
-                    <option value="@name">@name</option>
-                }
+                <LanguageOptions Profile="Settings.Current.Languages" />
             </select>
         </label>
         <label title="How much text goes to the model at once. Changing it during a run requires a reset.">Words per chunk <input type="number" min="50" @bind="_chunkWords" /></label>
@@ -56,6 +51,55 @@
         <button title="Saves these settings and reads the book again" @onclick="SaveAsync">Save</button>
     </div>
 </div>
+
+@if (IsStringTable)
+{
+    <h3>Supporting sources</h3>
+    <div class="card">
+        <p class="hint">The same table in other languages, best first. A string that cannot be translated from the source is translated from these. Changes are saved at once.</p>
+        @if (Project.SupportingSources.Count > 0)
+        {
+            <table class="list">
+                <thead>
+                    <tr><th>Language</th><th>File</th><th></th></tr>
+                </thead>
+                <tbody>
+                    @foreach (var (source, i) in Project.SupportingSources.Select((s, i) => (s, i)))
+                    {
+                        <tr @key="source.Sha256">
+                            <td>@source.Language</td>
+                            <td>@source.File</td>
+                            <td>
+                                <button class="small" title="Tries this source earlier" disabled="@(i == 0 || SupportingLocked)"
+                                        @onclick="() => ChangeSupportingAsync(() => ProjectsService.MoveSupporting(Project.Slug, source.Sha256, up: true))">Up</button>
+                                <button class="small" title="Tries this source later" disabled="@(i == Project.SupportingSources.Count - 1 || SupportingLocked)"
+                                        @onclick="() => ChangeSupportingAsync(() => ProjectsService.MoveSupporting(Project.Slug, source.Sha256, up: false))">Down</button>
+                                <button class="small" title="Removes this source and the copy of its file" disabled="@SupportingLocked"
+                                        @onclick="() => ChangeSupportingAsync(() => ProjectsService.RemoveSupporting(Project.Slug, source.Sha256))">Remove</button>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
+        <div class="row">
+            <label title="A string table of the same format, in any language">File
+                <InputFile @key="_fileInput" accept=".xml" OnChange="e => _file = e.File" disabled="@SupportingLocked" />
+            </label>
+            <label title="Language of this file">Language
+                <select @bind="_supportingLanguage" disabled="@SupportingLocked">
+                    <LanguageOptions Profile="Settings.Current.Languages" />
+                </select>
+            </label>
+            <button title="Copies the file into the project" @onclick="AddSupportingAsync" disabled="@(_file is null || SupportingLocked)">Add</button>
+        </div>
+        @if (_adding)
+        {
+            <p role="status">Adding @_file?.Name…</p>
+        }
+        <ErrorBox Message="@_supportingError" />
+    </div>
+}
 
 @if (_savingMetadata)
 {
@@ -129,6 +173,40 @@ else if (_info is not null)
     private string _profileId = "";
     private SourceInfo? _info;
     private bool _busy;
+    private const long MaxUpload = 500L * 1024 * 1024;
+    private IBrowserFile? _file;
+    private int _fileInput;            // a new key clears the file field after an add
+    private string _supportingLanguage = "";
+    private string? _supportingError;
+    private bool _adding;
+
+    private bool SupportingLocked => _adding || Jobs.IsBusyWith(Project.Slug);
+
+    private async Task ChangeSupportingAsync(Action change)
+    {
+        _supportingError = null;
+        try { change(); }
+        catch (Exception ex) { _supportingError = ex.Message; }
+        await Saved.InvokeAsync(); // the page reloads the project, and with it the list
+    }
+
+    private async Task AddSupportingAsync()
+    {
+        if (_file is not { } file) return;
+        _supportingError = null;
+        _adding = true;
+        try
+        {
+            await using var stream = file.OpenReadStream(MaxUpload);
+            await ProjectsService.AddSupportingAsync(
+                Project.Slug, file.Name, _supportingLanguage, stream, CancellationToken.None);
+            _file = null;
+            _fileInput++;
+        }
+        catch (Exception ex) { _supportingError = ex.Message; }
+        finally { _adding = false; }
+        await Saved.InvokeAsync();
+    }
 
     private bool IsStringTable => TranslationSources.IsStringTable(Project.SourceFile);
 
@@ -140,6 +218,10 @@ else if (_info is not null)
         (_titleFrom, _titleTo) = (Project.From, Project.To);
         _authors = AuthorList.Format(Project.Authors ?? []);
         (_chunkWords, _pdfPages, _profileId) = (Project.ChunkWords, Project.PdfPagesPerChapter, Project.ProfileId);
+        _supportingLanguage = LanguageOrder.For(Settings.Current.Languages, LanguageCodes.Names)
+            .FirstOrDefault(name => !name.Equals(Project.From, StringComparison.OrdinalIgnoreCase)
+                                    && !name.Equals(Project.To, StringComparison.OrdinalIgnoreCase))
+            ?? LanguageCodes.Names[0];
         await AnalyzeAsync(Project);
     }
 

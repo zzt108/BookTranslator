@@ -16,6 +16,10 @@ public sealed class ProjectPaths(string root)
 
     public string Source(string fileName) => Path.Combine(SourceFolder, fileName);
 
+    /// <summary>A folder per content, so two files with the same name never collide.</summary>
+    public string Supporting(SupportingSource source) =>
+        Path.Combine(SourceFolder, "supporting", source.Sha256[..12], source.File);
+
     public string Trial(string profileId) => Path.Combine(Root, "trials", profileId);
 
     /// <summary>An output file; <paramref name="stem"/> comes from <c>OutputName.Stem</c>.</summary>

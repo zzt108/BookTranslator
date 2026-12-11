@@ -31,6 +31,7 @@ Feature: Output
         | language    | code  |
         | "Hungarian" | "hu"  |
         | "German"    | "de"  |
+        | "Chinese"   | "zh"  |
         | "Klingon"   | "und" |
 
     Scenario: Every offered language has a code
