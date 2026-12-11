@@ -1,5 +1,6 @@
 @inherits LiveComponent
 @inject JobService Jobs
+@inject TimeProvider Time
 
 @if (Jobs.Current is { } job)
 {
@@ -14,7 +15,7 @@
             <div class="hint">
                 @p.Completed / @p.Total chunks@(p.Chunk.Length > 0 ? $" (last {p.Chunk})" : "") ·
                 @(p.TokensPerSecond is double speed ? $"{speed:F1} token/s" : "– token/s") ·
-                ETA @Eta(p.Remaining) ·
+                ETA @Eta(p) ·
                 @p.Retries retries
             </div>
         }
@@ -56,7 +57,33 @@
     /// <summary>Shows the sentence about the paused queue; the Dashboard, where the queue is visible, turns it off.</summary>
     [Parameter] public bool Explain { get; set; } = true;
 
-    protected override void OnInitialized() => Watch(Jobs.Changes);
+    private readonly CancellationTokenSource _closed = new();
+
+    protected override void OnInitialized()
+    {
+        Watch(Jobs.Changes);
+        _ = TickAsync();
+    }
+
+    /// <summary>The job reports once per chunk; between the reports the time left counts down from the finish time.</summary>
+    private async Task TickAsync()
+    {
+        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(1));
+        try
+        {
+            while (await timer.WaitForNextTickAsync(_closed.Token))
+                if (Jobs.Current?.Progress?.Finish is not null) await InvokeAsync(StateHasChanged);
+        }
+        catch (OperationCanceledException) { }
+        catch (ObjectDisposedException) { }
+    }
+
+    public override void Dispose()
+    {
+        _closed.Cancel();
+        _closed.Dispose();
+        base.Dispose();
+    }
 
     private static string LastDetails(JobOutcome last)
     {
@@ -69,6 +96,13 @@
         return string.Join(" — ", parts);
     }
 
-    private static string Eta(TimeSpan? remaining) =>
-        remaining is { } left ? DurationText.Format(left) : "known after the first chunk";
+    private string Eta(RunProgress progress)
+    {
+        if (progress.Finish is not { } finish) return "known after the first chunk";
+        var left = finish - Time.GetUtcNow();
+        if (left < TimeSpan.Zero) left = TimeSpan.Zero;
+        var at = TimeZoneInfo.ConvertTime(finish, Time.LocalTimeZone);
+        var sameDay = at.Date == TimeZoneInfo.ConvertTime(Time.GetUtcNow(), Time.LocalTimeZone).Date;
+        return $"{DurationText.Format(left)} (~{at.ToString(sameDay ? "HH:mm" : "ddd HH:mm")})";
+    }
 }

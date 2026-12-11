@@ -39,7 +39,8 @@ public sealed class TrayTooltip : IDisposable
     private TrayJob? Job(JobState? job) => job is null
         ? null
         : new TrayJob(job.Title, Phase(job.Phase),
-            job.Progress?.Completed, job.Progress?.Total, job.Progress?.Remaining);
+            job.Progress?.Completed, job.Progress?.Total, job.Progress?.Remaining,
+            job.Progress?.Finish is { } finish ? Local(finish) : null);
 
     private static TrayJobPhase Phase(JobPhase phase) => phase switch
     {

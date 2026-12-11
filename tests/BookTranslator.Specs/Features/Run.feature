@@ -187,11 +187,42 @@ Feature: Run
       When a trial of 3 chunks is run
       Then the reported progress is "0/3", "1/3", "2/3", "3/3"
 
+  Rule: Run.RemainingTime
+    The remaining time and the finish time of a run are estimated from the time the model calls took per word so far;
+    the time before the first request, such as the model load or the title proposal, is not counted. A repair
+    estimates from the time per asked line. Nothing is estimated before the first chunk is done.
+
     Scenario: The remaining time follows the words that are left
       Given a book with chunks of "10", "100" words
       And every request takes 10 seconds
       When a trial of 2 chunks is run
       Then the remaining time after chunk 1 is 100 seconds
+      And the finish time after chunk 1 is 100 seconds after the chunk was done
+
+    Scenario: The title proposal does not count
+      Given a book with chunks of "10", "10" words
+      And the project has no translated title
+      And the model translates the title as "Könyv"
+      And the title proposal takes 50 seconds
+      And every request takes 10 seconds
+      When the book is translated
+      Then the remaining time after chunk 1 is 10 seconds
+
+    Scenario: A repair estimates from the asked lines
+      Given a string table project with the texts "Das ist ein Test.", "Das ist auch ein Test."
+      And a chunk holds at most 1 word
+      And every request takes 10 seconds
+      When the book is translated
+      And batch 1 is edited to "[1] Das ist ein Test."
+      And batch 2 is edited to "[1] Das ist auch ein Test."
+      And the open lines are translated again
+      Then the remaining time after chunk 1 is 10 seconds
+      And the finish time after chunk 1 is 10 seconds after the chunk was done
+
+    Scenario: Nothing is estimated before the first chunk is done
+      Given a book of 3 chunks
+      When the book is translated
+      Then the first reported progress has no remaining time and no finish time
 
   Rule: Run.ScheduledStart
     A run set for a time of day starts at the next occurrence of that time; the current minute starts now.

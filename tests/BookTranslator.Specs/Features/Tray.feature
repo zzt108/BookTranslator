@@ -33,6 +33,18 @@ Feature: Tray
         | 0         | 0     | (null)     | "BookTranslator / Hiob: 0/0 chunks"                                        |
         | 2         | 3     | (null)     | "BookTranslator / Hiob: 2/3 chunks (66%)"                                  |
 
+    Scenario Outline: A job with a finish time shows it instead of the time left
+      Given a job for "Hiob" in phase Translating
+      And it has translated 42 of 180 chunks with "01:20:00" left
+      And it will be done at <finish>
+      When the tooltip is composed
+      Then the tooltip lines are <text>
+
+      Examples:
+        | finish             | text                                                         |
+        | "2026-12-07 14:35" | "BookTranslator / Hiob: 42/180 chunks (23%), done ~14:35"            |
+        | "2026-12-08 02:10" | "BookTranslator / Hiob: 42/180 chunks (23%), done ~2026-12-08 02:10" |
+
     Scenario Outline: Without a job the engine state is shown
       Given the engine state is <engine>
       When the tooltip is composed
@@ -153,6 +165,14 @@ Feature: Tray
         | (200 characters) | "…: 42/180 chunks (23%)"  |
         | (85 characters)  | "x: 42/180 chunks (23%)"  |
         | (86 characters)  | "x…: 42/180 chunks (23%)" |
+
+    Scenario: A finish time on another day still fits, the title gives way
+      Given a job for (200 characters) in phase Translating
+      And it has translated 42 of 180 chunks with "26:05:00" left
+      And it will be done at "2026-12-08 02:10"
+      When the tooltip is composed
+      Then the tooltip has 127 characters
+      And the tooltip ends with "…: 42/180 chunks (23%), done ~2026-12-08 02:10"
 
     Scenario: A character of two units is never cut in half
       Given a job for (200 characters, emoji at 89) in phase Translating
