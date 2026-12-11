@@ -312,7 +312,7 @@ Feature: Output
       Then the output folder holds exactly the files "notes.txt"
 
   Rule: Output.Toc
-    The EPUB table of contents follows the source's, nested by level. A label equal to its target paragraph's source text (whitespace ignored) is that paragraph's translation; any other label is its translation from the label chunk. Without a source table of contents, every chapter gets one entry, as before.
+    The EPUB table of contents follows the source's, nested by level. A label equal to its target paragraph's source text (whitespace ignored) is that paragraph's translation (when the chunk's translation has another paragraph count, only if the target opens the chunk, otherwise the source label); any other label is its translation from the label chunk. Without a source table of contents, every chapter gets one entry, as before.
 
     Scenario: A label equal to its paragraph takes its translation
       Given an EPUB source with the pages:

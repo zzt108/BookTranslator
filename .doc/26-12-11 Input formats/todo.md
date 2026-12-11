@@ -216,3 +216,29 @@ checks the final state. Task 16 changes the §3.4 wording of `spec.md`, which th
 
   Done: no new step phrase. The `Projects.Storage` description still says "not UTF-8 text", which covers it (rule
   wording is the user's, unchanged).
+
+## Test review follow-ups (`test-quality.md`, Phase 5)
+
+Tasks 21–22 come from the accepted findings Q1 and Q2 of `test-quality.md`. Q3 is parked and Q4, Q5 are accepted as
+they are. Task 15 (manual check) is still done last.
+
+- [x] **21. Rule wording catches up with the behaviour (Q1).** Apply the four `diff` proposals of `test-quality.md`
+  §3 Q1 to the `Rule:` descriptions: `Output.Toc` (`Output.feature`), `Reading.HeadingChapters` and
+  `Reading.MarkdownParagraphs` (`Reading.feature`), `Projects.Storage` (`Projects.feature`). The wording is the
+  user's: the proposals are applied as written, and the user approves this task's text before it starts.
+  **Verification:** only the four descriptions change, no scenario; the `Meta` scenarios stay green; overview
+  regenerated (it quotes the descriptions).
+
+  Done: the four texts applied as approved; 867 tests green; no step phrase.
+
+- [x] **22. Three more examples (Q2).** `Translation.FootnoteMarks` (`Translation.feature`): a row for a mark found
+  three times (`[^n] 3 times`) and a row with a missing and an extra mark at once (the exact `"; "`-joined warning).
+  `Reading.PlainTextParagraphs` (`Reading.feature`): a row with a lone `\r` as the line ending. Rows only, existing
+  steps. If a row shows a defect, stop and report instead of changing the code.
+  **Verification:** the three rows pass with the exact warning texts; each row goes red when the matching production
+  line is mutated (`FootnoteMarkCheck` wording, `StrictText` line ending conversion), checked by hand as in
+  `test-quality.md` §2; overview regenerated.
+
+  Done: 870 tests green. Rows: `[^1] 3 times`, `missing [^1], extra [^3]` (joined by `, `), `"a\rb\r\rc"` → `"a b", "c"`.
+  Mutation checked: wording of `times`, the `, ` join and the `\r` conversion each turned exactly its row red; production
+  reverted (`git status` clean for `src`). No step phrase.

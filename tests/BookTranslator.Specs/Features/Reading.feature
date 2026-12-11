@@ -180,6 +180,7 @@ Feature: Reading
         | "a\\n   \\nb"       | "a", "b"      |
         | "  a  \\n\\n\\n\\n b " | "a", "b"      |
         | "a\\nb\\n"          | "a", "b"      |
+        | "a\rb\r\rc"         | "a b", "c"    |
         | "   "             | (none)        |
 
     Scenario: The whole file is one chapter
@@ -218,7 +219,7 @@ Feature: Reading
         | "---\\ntitle: T\\n---\\nx"                     | (none)      |
 
   Rule: Reading.MarkdownParagraphs
-    Markdown becomes plain paragraphs: emphasis, link, list and quote marks are dropped and their text kept; images, code blocks, thematic breaks, HTML tags and the front matter are left out; a line break inside a paragraph becomes a space.
+    Markdown becomes plain paragraphs: emphasis, link, list and quote marks are dropped and their text kept; images, code blocks, thematic breaks, HTML tags and the front matter (a leading `---` block of YAML-like lines) are left out; a line break inside a paragraph becomes a space.
 
     Scenario Outline: Markdown is split into paragraphs
       Given a source Markdown holding <text>
@@ -377,7 +378,7 @@ Feature: Reading
       Then the paragraphs are "see 2", "Two."
 
   Rule: Reading.HeadingChapters
-    In a DOCX or Markdown source the top-most heading level the document uses starts a new chapter; the heading's text stays the chapter's first paragraph. Text before the first such heading is a chapter of its own. A document without headings is one chapter. A DOCX heading is known by its style's built-in name or outline level, not by its style ID.
+    In a DOCX or Markdown source the top-most heading level the document uses starts a new chapter; the heading's text stays the chapter's first paragraph. Text before the first such heading is a chapter of its own. A document without headings is one chapter. A DOCX heading is known by its style's built-in name or outline level (own, or inherited from the style it is based on) or by an outline level on the paragraph itself, not by its style ID.
 
     Scenario Outline: Markdown headings start chapters
       Given a source Markdown holding <text>

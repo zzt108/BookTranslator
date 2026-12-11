@@ -55,6 +55,8 @@ Feature: Translation
         | "a[^1]"                 | "x[^1] y[^1]"        | "Footnote marks: [^1] twice"     |
         | "a"                     | "x[^3]"              | "Footnote marks: extra [^3]"     |
         | "a[^1]\\n\\n[^1] Note." | "x[^1]\\n\\nNote."   | "Footnote marks: missing [^1]"   |
+        | "a[^1]"                 | "x[^1] y[^1] z[^1]"  | "Footnote marks: [^1] 3 times"   |
+        | "a[^1]"                 | "x[^3]"              | "Footnote marks: missing [^1], extra [^3]" |
 
     Scenario: Both warnings are shown and the chunk is not requested again
       Given a book with the paragraph "a[^1]"
