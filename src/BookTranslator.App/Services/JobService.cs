@@ -480,7 +480,7 @@ public sealed class JobService : BackgroundService
                         LogNote, SaveRejected);
                     return (fix.Chunks == 0
                         ? "Nothing to fix."
-                        : $"Fixed {Plural.Of(fix.Chunks, "chunk")}: {Plural.Of(fix.Lines, "line")} asked again, " +
+                        : $"Fixed {Plural.Of(fix.Chunks, "chunk")}: {Plural.Of(fix.Lines, "line")} handled again, " +
                           $"{fix.Failed} still not translated.",
                         null);
                 }

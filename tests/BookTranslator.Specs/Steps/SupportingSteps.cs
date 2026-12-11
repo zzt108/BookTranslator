@@ -54,7 +54,11 @@ public sealed class SupportingSteps(TempFolder temp, RunContext context)
     }
 
     [Given("a book project")]
-    public void GivenBookProject() => context.Paths = new ProjectPaths(temp.File("projects", context.Project.Slug));
+    public void GivenBookProject()
+    {
+        context.Project = context.Project with { SourceFile = RunContext.DefaultSourceFile };
+        context.Paths = new ProjectPaths(temp.File("projects", context.Project.Slug));
+    }
 
     [Given("the supporting source {} in {} with the entries {}")]
     [When("the supporting source {} in {} is added with the entries {}")]

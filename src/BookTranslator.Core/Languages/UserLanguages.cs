@@ -45,7 +45,8 @@ public sealed record UserLanguages(string? Native, IReadOnlyList<KnownLanguage> 
         return new UserLanguages(canonicalNative, result);
     }
 
-    private static string Canonical(string language) =>
+    /// <summary>The name as the app writes it; throws for a language the app does not offer.</summary>
+    internal static string Canonical(string language) =>
         LanguageCodes.Names.FirstOrDefault(name => Same(name, language))
         ?? throw new InvalidOperationException($"{language.Trim()} is not a language the app offers.");
 

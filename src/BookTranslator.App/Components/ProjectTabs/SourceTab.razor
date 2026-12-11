@@ -87,7 +87,7 @@
                 <InputFile @key="_fileInput" accept=".xml" OnChange="e => _file = e.File" disabled="@SupportingLocked" />
             </label>
             <label title="Language of this file">Language
-                <select @bind="_supportingLanguage">
+                <select @bind="_supportingLanguage" disabled="@SupportingLocked">
                     <LanguageOptions Profile="Settings.Current.Languages" />
                 </select>
             </label>

@@ -135,20 +135,20 @@ Do these in order, before task 16 (it keeps its number; the manual check runs af
 - [x] **17. Commit the Phase 3 work (R2).** All of tasks 1–15 with `.version/pr-21` and `review.md`; the full message
   and the file list are shown first and the user approves. No push unless the user asks.
   **Verification:** `git status` shows a clean working tree; `git log -1` shows the approved message.
-- [ ] **18. A book project accepts no supporting source (R1).** One scenario under `StringTable.SupportingUpload` in
+- [x] **18. A book project accepts no supporting source (R1).** One scenario under `StringTable.SupportingUpload` in
   `Features/StringTable.feature`, with the existing steps (`Given a book project` is unused today). Expected refusal:
   `Only a string table can have supporting sources.`
   **Verification:** the new scenario passes, and fails when the string table check in `AddSupportingAsync` is removed
   (try once, then restore); `.doc/rules-overview.md` regenerated; `Meta` scenarios green.
-- [ ] **19. Repair outcome wording (R3).** `Services/JobService.cs`: `n lines asked again` → `n lines handled again`
+- [x] **19. Repair outcome wording (R3).** `Services/JobService.cs`: `n lines asked again` → `n lines handled again`
   (a given-up line without a usable supporting text is handled with no request). No rule change.
   **Verification:** build green, 0 warnings; the message has the new wording (App code, no automated test).
-- [ ] **20. Canonical supporting language (R4).** `ProjectStore.AddSupportingAsync` refuses a language that is not in
+- [x] **20. Canonical supporting language (R4).** `ProjectStore.AddSupportingAsync` refuses a language that is not in
   `LanguageCodes` (a null one included, no `NullReferenceException`) before anything is written, and stores the
   canonical name (`english` → `English`), the message as in the profile: `<name> is not a language the app offers.`
   Rule `StringTable.SupportingUpload`: two scenarios (unknown language refused with nothing stored; lower case stored
   canonically). The rule text stays as approved.
   **Verification:** both scenarios pass, the existing ones unchanged; overview regenerated.
-- [ ] **21. Language selector locked during a job (R5).** `SourceTab.razor`: the "Supporting sources" language
+- [x] **21. Language selector locked during a job (R5).** `SourceTab.razor`: the "Supporting sources" language
   selector gets `disabled="@SupportingLocked"`, like the file input.
   **Verification:** build green; checked by hand with task 16.

@@ -1128,6 +1128,22 @@ Feature: StringTable
       When the supporting source "Other.xml" in "German" is added with the texts "~z~Morgen."
       Then the supporting sources are "German: Other.xml"
 
+    Scenario: A language the app does not offer is refused
+      When the supporting source "English Translation.xml" in "Klingon" is added with the texts "~z~Good morning."
+      Then the supporting source is refused with "Klingon is not a language the app offers."
+      And 0 supporting files are stored
+      And the stored project has no supporting sources
+
+    Scenario: The language is stored as the app writes it
+      When the supporting source "English Translation.xml" in "english" is added with the texts "~z~Good morning."
+      Then the supporting sources are "English: English Translation.xml"
+
+    Scenario: A book project accepts no supporting source
+      Given a book project
+      When the supporting file "r.xml" holding "<StringTable/>" is added in "English"
+      Then the supporting source is refused with "Only a string table can have supporting sources."
+      And 0 supporting files are stored
+
     Scenario Outline: A file that is not accepted
       When the supporting file <file> holding <content> is added in "English"
       Then the supporting source is refused with <reason>

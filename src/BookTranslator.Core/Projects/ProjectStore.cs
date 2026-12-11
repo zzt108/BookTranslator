@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using BookTranslator.Core.Books;
+using BookTranslator.Core.Languages;
 using BookTranslator.Core.Platform;
 using BookTranslator.Core.StringTables;
 using BookTranslator.Core.Translation;
@@ -288,6 +289,7 @@ public sealed class FileProjectStore(Func<string> projectsRoot, IFolderRecycler 
         var project = Existing(slug);
         if (!TranslationSources.IsStringTable(project.SourceFile))
             throw new InvalidOperationException("Only a string table can have supporting sources.");
+        var canonicalLanguage = UserLanguages.Canonical(language ?? "");
         var safeName = SanitizeFileName(fileName);
         if (!TranslationSources.IsStringTable(safeName))
             throw new NotSupportedException("Unsupported format (only .xml).");
@@ -309,7 +311,7 @@ public sealed class FileProjectStore(Func<string> projectsRoot, IFolderRecycler 
             var paths = PathsFor(slug);
             await Task.Run(() => EnsureSameFormat(received, paths.Source(project.SourceFile)), ct);
 
-            var added = new SupportingSource(safeName, language.Trim(), sha256);
+            var added = new SupportingSource(safeName, canonicalLanguage, sha256);
             var target = paths.Supporting(added);
             Directory.CreateDirectory(Path.GetDirectoryName(target)!);
             File.Move(received, target, overwrite: true);
