@@ -100,9 +100,30 @@ Process, install, download and test translation in one class. Evidence: `.doc/26
 ### Queue and engine paths without a scenario (2026-12-12)
 
 `[MED]` coverage rows: `UnfinishedRuns` (`Jobs.Resume`, needs Phase 1), a queue that starts at its start time
-(`ScheduleQueue`, `ResumeQueue`), queue file load and save errors, `JobService.Forget`, the `EngineService` actions
-(background start, install, rollback, download, test translation) and its activity progress throttle
-(`Engine.Activity`). Evidence: `.doc/26-12-11 DRY SOLID refactor/` `test-quality.md` §5.
+(`JobService.ScheduleQueue`, `ResumeQueue`), queue file save errors, `JobService.Forget`, the successful
+`EngineService` actions (background start, install, rollback, download, test translation) and its activity progress
+throttle (`Engine.Activity`). Covered meanwhile (checked 2026-12-12): an unreadable `queue.json` in `QueueFile.Load`,
+and the refusals and the cancelled download under `Engine.Activity`. Evidence: `.doc/26-12-11 DRY SOLID refactor/`
+`test-quality.md` §5.
+
+### An unexpected error at engine start leaves it in `Starting` (2026-12-12)
+
+`LlamaServerHost` catches only `IOException`, `Win32Exception` and `InvalidOperationException` around the process
+launch. Another exception type, or a `StatusChanged` subscriber that throws, leaves the session in place, so the next
+start is refused with "The engine is already starting." until the engine is stopped. Low: not seen in use. Evidence:
+`.doc/26-12-06 Engine stop during launch bug/` `review.md` F6.
+
+### Queue start and load: two small robustness gaps (2026-12-12)
+
+Both Low. A hand-edited `queue.json` with two `Running` entries: `QueueFile.Load` interrupts only the first, and the
+queue stays idle. `JobService.SleepAsync` naps 15 s when the start time has just been reached, so a start can be up to
+15 s late. Evidence: `.doc/26-12-07 Translation queue/` `review.md` F3 and F4.
+
+### `token/s` counts the model load too (2026-12-12)
+
+The speed next to the ETA is tokens divided by the time since the run started, so the model load and the title
+proposal lower it. The ETA itself counts model time only. Cosmetic. Evidence: `.doc/26-12-11 Small fixes 2/`
+`review.md` N1.
 
 ## Waiting for a manual check
 
@@ -120,22 +141,27 @@ Process, install, download and test translation in one class. Evidence: `.doc/26
 - **Translation queue**, `.doc/26-12-07 Translation queue/` task 15 (rules `Queue.*`, `Tray.StatusTooltip`;
   merged, PR #9): exit confirmation from the tray while a start time waits; a trial while the real
   engine is still starting (needs the model).
-- **Output name and title**, `.doc/26-12-06 Output name and title/` task 10: fake-model run, Qwen trial (title
-  proposed), title edit and rebuild, the EPUB in Calibre and FBReader.
-- **Output path length**, `.doc/26-12-06 Output path length bug/`: the "Antwort auf Hiob" EPUB opens in Calibre.
-  Fits into the task 10 session above.
+- **Output name and title**, `.doc/26-12-06 Output name and title/` task 10: the Qwen title proposal and the EPUB in
+  Calibre and FBReader were confirmed on 2026-12-06. Left: edit the title and rebuild (the old files are gone).
+- **Output path length**, `.doc/26-12-06 Output path length bug/` task 5: the "Antwort auf Hiob" EPUB opens in Calibre.
+  The task is ticked, but no result is recorded. Fits into the task 10 session above.
 - **Small fixes 2**, `.doc/26-12-11 Small fixes 2/` task 9 (rule `Run.RemainingTime`, PR #25): a trial with the real
   model: the ETA counts down between chunks with a plausible finish time and the tray tooltip shows `done ~HH:mm`; on
   the Source tab change the chunk size, switch tab → Stay / Discard changes; Save clears the marker.
 - **Repair follow-ups**, `.doc/26-12-11 Repair follow-ups/` (rules `StringTable.LostColon`,
   `StringTable.TranslatedViaList`; merged, PR #24): `Translate open lines again` with the real model on the German RDR2
   file; the Review tab lists the lines translated via a supporting source.
-- **Chinese source language**, `.doc/26-12-11 Chinese source language/` task 8 (rules `Chunking.WordCount`,
-  `Chunking.LongParagraph`).
+- **Input formats**, `.doc/26-12-11 Input formats/` task 15 (rules `Reading.*`, `Output.Toc`; merged, PR #23; skipped
+  by the user on 2026-12-11): drop one DOCX with footnotes and headings, one `.md`, one `.txt` and one EPUB with notes;
+  translate a small one; in the output EPUB the table of contents is nested and translated, and the footnote links work
+  both ways.
+- **User friendly UI**, `.doc/26-12-09 User friendly UI/` tasks 19 and 20: a real file drag from the right edge of a
+  wide window; the drop overlay in light mode.
 - **Drag and drop a book**, `.doc/26-12-06 Drag and drop book/` task 12 (pending duplicate rows across drops) and
   task 18 ("Deleting…" without buttons; no navigation after leaving the page during an upload).
-- **Real end-to-end run**, `.doc/26-12-05 BookTranslator app/` task 27: needs the user's go-ahead first (downloads
-  Qwen Q6_K, 29.3 GB).
+- **Real end-to-end run**, `.doc/26-12-05 BookTranslator app/` task 27: the tray and process checklist and a real PDF
+  trial passed on 2026-12-06. Left: `Open folder`, `Start with Windows`, `Reset run`, and "Re-run from scratch" on a
+  real OneDrive folder.
 
 ## Ideas
 
@@ -193,10 +219,11 @@ folder (Phase 1).
 Request: a modest Markdown-like formatting in the output: headings, bold, italic and similar.
 
 Not part of the current spec. Needs its own feature folder (Phase 1). Overlaps with "Table of contents and layout in
-the translated output" (headings, formatting not kept today).
+the translated output" (formatting not kept today).
 
-Current state: the reader keeps plain paragraphs only; the chunks sent to the model, the chunk files and the output
-(EPUB and Markdown) carry no markup.
+Current state (2026-12-12): footnote marks `[^n]` are carried through the chunks, and headings are read and feed the
+table of contents (`.doc/26-12-11 Input formats/`). Headings stay plain paragraphs in the output; bold and italic are
+dropped.
 
 Open questions:
 - Which marks: headings (levels?), bold, italic; lists, block quotes, footnotes?
@@ -212,12 +239,11 @@ Open questions:
 Request: take over the table of contents from the source EPUB; possibly produce a translated PDF that
 corresponds to the source PDF.
 
-Current state: the reader follows the EPUB spine and ignores its `nav` / `toc.ncx`. The written EPUB has a
-table of contents whose entries are the first 60 characters of each chapter's first paragraph. Headings,
-images and formatting are not kept.
+Current state (2026-12-12): the table of contents part is done (`.doc/26-12-11 Input formats/`, PR #23): the source's
+`nav` / `toc.ncx`, DOCX and Markdown headings and PDF bookmarks give a nested, translated table of contents (rules
+`Reading.Toc`, `Output.Toc`). Images and formatting are not kept. Left: the translated PDF.
 
 Open questions:
-- EPUB: translate the source's entries and keep their hierarchy? What about entries that point inside a file?
 - PDF: is a reflowed PDF enough (calibre's `ebook-convert` is installed on this machine), or must it keep the
   source layout? The latter is much more work: a PDF holds positioned text, not paragraphs or headings.
 
@@ -343,9 +369,9 @@ Kept as one-liners; the details live in the feature folders.
 - **Lines that Repair translates leave the Review list without a trace** (2026-12-11): same folder, rule
   `StringTable.TranslatedViaList`; the Review tab lists them in their own table.
 - **Word, Markdown and plain text source files** (2026-12-06): `.doc/26-12-11 Input formats/`, merged (PR #23);
-  moved here as housekeeping.
+  moved here as housekeeping. Manual check skipped (task 15, see "Waiting for a manual check").
 - **Chinese as a language** (2026-12-11): `.doc/26-12-11 Chinese source language/`, rules `Chunking.WordCount` and
-  `Chunking.LongParagraph`. Manual check pending (task 8).
+  `Chunking.LongParagraph`. Manual check passed (task 8).
 - **Favorite languages** (2026-12-11): `.doc/26-12-11 Supporting sources/`, rule `Languages.SelectorOrder`; the languages of the user's profile head every language selector, branch `feature/supporting-sources` (PR #21).
 - **A project created from an empty file** (2026-12-11): `.doc/26-12-11 Small fixes/`, rule `Projects.Storage`;
   empty, unreadable and textless books are refused, branch `bug/small-fixes` (PR #20). Upload refusal not checked by hand.
@@ -362,7 +388,7 @@ Kept as one-liners; the details live in the feature folders.
   `Run.RetryLog`, branch `bug/string-table-retries` (PR #16). Manual check passed.
 - **User friendly UI** (2026-12-09): `.doc/26-12-09 User friendly UI/`, rules `Projects.Sort`, `Projects.Filter`,
   `Projects.CreatedAt`, merged (PR #15). Manual checks passed (task 13); the lost last job outcome is parked as an
-  issue above.
+  issue above. Two points of tasks 19 and 20 are open (see "Waiting for a manual check").
 - **Retry of a failed queue book seems to do nothing, and re-adding it moves it to the end** (2026-12-09):
   `.doc/26-12-09 Queue retry bug/`, rule `Queue.Failure`; Retry keeps the slot and runs the same checks as Add,
   merged (PR #14). Manual check passed.
