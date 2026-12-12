@@ -130,6 +130,12 @@ notes are plain paragraphs. The run warns (`Footnote marks: missing`), it does n
 
 "Drop EPUB, PDF or XML files anywhere on this page": DOCX, `.md` and `.txt` are accepted too.
 
+### Two refusals in a book run have no scenario (2026-12-12)
+
+`[MED]` coverage rows in older code: saving an empty edited translation is refused (`ChunkedBook.cs`), and "from
+scratch" is refused on a full run (`TranslationRun.cs`). Evidence: `.doc/26-12-12 Book cut-off chunk bug/`
+`test-quality.md` §5.
+
 ### `Paragraph count` warns on most chunks of a PDF book (2026-12-12)
 
 Same run: 80 of 120 chunks carry `Paragraph count <source>/<translation>`, so the warning no longer points at anything.
@@ -159,10 +165,9 @@ queue start while the engine loads. What is left needs the tray, Explorer or Vis
 - **Version display**, same task 9: a Visual Studio rebuild after a new marker (`dotnet build` picks it up).
 - **Real end-to-end run**, `.doc/26-12-05 BookTranslator app/` task 27: `Start with Windows`; "Re-run from scratch" on
   a real OneDrive folder (passed with read-only folders).
-- **User friendly UI**, `.doc/26-12-09 User friendly UI/` task 19: a real file drag from the right edge of a wide window
-  (passed with a scripted drag event).
-- **Drag and drop a book**, `.doc/26-12-06 Drag and drop book/` task 18: no navigation after leaving the page during an
-  upload.
+- **Drag and drop a book**, `.doc/26-12-06 Drag and drop book/` task 12: a multi-file drop with a duplicate, then a
+  single duplicate drop (the old row still shows "Don't create"); task 18: "Deleting…" without buttons, no navigation
+  after leaving the page during an upload.
 
 ## Ideas
 
@@ -389,11 +394,11 @@ Kept as one-liners; the details live in the feature folders.
 
 - **The model drops the trailing colon of a subtitle timing code** (2026-12-11): `.doc/26-12-11 Repair follow-ups/`,
   rule `StringTable.LostColon`; `~sl:1.0~` is restored to `~sl:1.0:~` when the source proves it (PR #24). Manual check
-  with the real model open (German RDR2, `Translate open lines again`).
+  done (2026-12-12).
 - **Lines that Repair translates leave the Review list without a trace** (2026-12-11): same folder, rule
   `StringTable.TranslatedViaList`; the Review tab lists them in their own table.
 - **Word, Markdown and plain text source files** (2026-12-06): `.doc/26-12-11 Input formats/`, merged (PR #23);
-  moved here as housekeeping. Manual check skipped (task 15, see "Waiting for a manual check").
+  moved here as housekeeping. Manual check done (2026-12-12; skipped at merge, task 15).
 - **Chinese as a language** (2026-12-11): `.doc/26-12-11 Chinese source language/`, rules `Chunking.WordCount` and
   `Chunking.LongParagraph`. Manual check passed (task 8).
 - **Favorite languages** (2026-12-11): `.doc/26-12-11 Supporting sources/`, rule `Languages.SelectorOrder`; the languages of the user's profile head every language selector, branch `feature/supporting-sources` (PR #21).
@@ -411,8 +416,8 @@ Kept as one-liners; the details live in the feature folders.
   bug/`, rules `Translation.Retry`, `Translation.OutputLimit`, `StringTable.BatchRetry`, `StringTable.Fallback`,
   `Run.RetryLog`, branch `bug/string-table-retries` (PR #16). Manual check passed.
 - **User friendly UI** (2026-12-09): `.doc/26-12-09 User friendly UI/`, rules `Projects.Sort`, `Projects.Filter`,
-  `Projects.CreatedAt`, merged (PR #15). Manual checks passed (task 13); the lost last job outcome is parked as an
-  issue above. Two points of tasks 19 and 20 are open (see "Waiting for a manual check").
+  `Projects.CreatedAt`, merged (PR #15). Manual checks passed (task 13; tasks 19 and 20 on 2026-12-12); the lost last
+  job outcome is parked as an issue above.
 - **Retry of a failed queue book seems to do nothing, and re-adding it moves it to the end** (2026-12-09):
   `.doc/26-12-09 Queue retry bug/`, rule `Queue.Failure`; Retry keeps the slot and runs the same checks as Add,
   merged (PR #14). Manual check passed.
@@ -420,9 +425,9 @@ Kept as one-liners; the details live in the feature folders.
   Dashboard, merged (PR #13). Manual check passed.
 - **A translation job dies with "Access to the path is denied" while saving run.json** (2026-12-09):
   `.doc/26-12-09 Atomic write access denied bug/`, rules `Files.AtomicWrite`, `Files.SharedRead`, merged (PR #12).
-  Manual check pending (see "Waiting for a manual check").
+  Manual check done (2026-12-12).
 - **XML string table translation** (2026-12-09): `.doc/26-12-09 XML translation/`, rules `StringTable.*`, merged
-  (PR #11). Manual check partly open (task 21, see "Waiting for a manual check").
+  (PR #11). Manual check done (task 21, 2026-12-12).
 - **The app shows no version** (2026-12-09): `.doc/26-12-09 Version display/`, rules `Version.Number`,
   `Tray.StatusTooltip`, `Tray.TooltipLength`, merged (PR #10). Manual check open (task 9).
 - **Translation queue** (2026-12-07): `.doc/26-12-07 Translation queue/`, rules `Queue.*`, `Run.ScheduledStart`,
@@ -442,7 +447,6 @@ Kept as one-liners; the details live in the feature folders.
 - **A stop during the process launch leaves `llama-server` running** (2026-12-06): `.doc/26-12-06 Engine stop
   during launch bug/`, merged (PR #4).
 - **Output EPUB cannot be opened in Calibre: file name too long for the full path** (2026-12-06):
-  `.doc/26-12-06 Output path length bug/`, rule `Output.PathLength`, merged (PR #3). Manual check pending (see
-  "Waiting for a manual check").
+  `.doc/26-12-06 Output path length bug/`, rule `Output.PathLength`, merged (PR #3). Manual check done (2026-12-12).
 - **Translated title next to the original one** (2026-12-06): `.doc/26-12-06 Output name and title/`, merged
-  (PR #2). Manual check pending (task 10).
+  (PR #2). Manual check done (task 10, 2026-12-12).
