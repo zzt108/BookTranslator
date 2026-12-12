@@ -25,9 +25,10 @@ public sealed record RunProgress(int Completed, int Total, string Chunk, double?
 
 public sealed record RunResult(bool IsTrial, int Completed, int Total, int Translated, int Retries,
                                double? AverageTokensPerSecond, IReadOnlyDictionary<string, string> Warnings,
-                               OutputFiles? Output, string? TitleNote = null)
+                               OutputFiles? Output, string? TitleNote = null, int NotTranslated = 0)
 {
-    public string Summary => IsTrial ? $"trial {Completed}/{Total}" : $"{Completed}/{Total} chunks";
+    public string Summary => (IsTrial ? $"trial {Completed}/{Total}" : $"{Completed}/{Total} chunks")
+                             + (NotTranslated == 0 ? "" : $", {NotTranslated} not translated");
 }
 
 /// <summary>A retry, or another turn of a chunk's translation worth a log line.</summary>
@@ -44,13 +45,28 @@ public sealed class RunYieldedException() : OperationCanceledException("The run 
 
 public sealed class TranslationRun(ILlmClient llm, RetryPolicy retry, TimeProvider time)
 {
+    /// <summary>Starts the warning of a chunk that kept its source text.</summary>
+    private const string NotTranslated = "Not translated, the source text is kept";
+
+    /// <summary>This many chunks in a row without a usable answer fail the run.</summary>
+    private const int FailuresInARow = 3;
+
     /// <summary>True when the run still needs the model, i.e. the engine has to be up.</summary>
     public static bool NeedsModel(RunPlan plan)
     {
         var chunks = TranslationSources.Load(plan.Project, plan.Paths).Chunks;
         var store = new ChunkStore(plan.ChunkFolder);
-        return chunks.Take(plan.Limit ?? chunks.Count).Any(c => plan.FromScratch || !store.Exists(c.Id));
+        var warnings = RunManifest.WarningsOf(plan.Paths);
+        return chunks.Take(plan.Limit ?? chunks.Count).Any(c => plan.FromScratch || Unanswered(plan, store, c.Id, warnings));
     }
+
+    /// <summary>
+    /// A chunk the run asks the model for: not stored, or, in a full run, stored with the source text it kept.
+    /// </summary>
+    private static bool Unanswered(RunPlan plan, ChunkStore store, ChunkId id,
+                                   IReadOnlyDictionary<string, string> warnings) =>
+        !store.Exists(id)
+        || !plan.IsTrial && RunManifest.WarningOf(warnings, id)?.StartsWith(NotTranslated, StringComparison.Ordinal) == true;
 
     /// <summary>True when a repair of the run still has a line to ask the model for.</summary>
     public static bool NeedsRepair(RunPlan plan)
@@ -89,8 +105,8 @@ public sealed class TranslationRun(ILlmClient llm, RetryPolicy retry, TimeProvid
 
         var planned = source.Chunks.Take(plan.Limit ?? source.Chunks.Count).ToList();
         // Chunks differ a lot in size (a title page is a few words), so the estimate goes by words, not by chunks.
-        int remainingWords = planned.Where(c => !store.Exists(c.Id)).Sum(c => c.Words);
         var state = new RunState(time, project, manifest);
+        int remainingWords = planned.Where(c => Unanswered(plan, store, c.Id, state.Warnings)).Sum(c => c.Words);
         progress?.Report(new RunProgress(0, planned.Count, "", null, null, 0));
 
         foreach (var chunk in source.Chunks)
@@ -98,26 +114,41 @@ public sealed class TranslationRun(ILlmClient llm, RetryPolicy retry, TimeProvid
             ct.ThrowIfCancellationRequested();
             if (state.Completed >= plan.Limit) break;
             string text;
-            if (store.Exists(chunk.Id))
+            if (!Unanswered(plan, store, chunk.Id, state.Warnings))
                 text = store.Read(chunk.Id);
             else
             {
                 if (yieldAt.IsCancellationRequested) throw new RunYieldedException();
+                bool again = store.Exists(chunk.Id); // kept by an earlier run
                 var job = Job(plan, glossary, chunk, state.Previous, notes, rejected, () => state.Retries++);
                 await ProposeTitleOnceAsync(plan, source, state, glossary, job.OnRetry, ct);
                 // the estimate goes by the time the model calls took: the model load and the title proposal before the
                 // first chunk would make every word look slower than it is
                 var modelStarted = time.GetTimestamp();
-                var result = await source.Translator.TranslateAsync(job, ct);
+                string? warning;
+                try
+                {
+                    var result = await source.Translator.TranslateAsync(job, ct);
+                    (text, warning) = (result.Text, result.Warning);
+                    state.Count(result);
+                    state.FailedInARow = 0;
+                }
+                catch (BadAnswerException ex)
+                {
+                    // one chunk the model cannot answer does not stop the book; several in a row mean a broken setup.
+                    // A chunk asked again does not count, so running again always gets further.
+                    if (!again && ++state.FailedInARow >= FailuresInARow) throw NoUsableAnswer(plan, ex);
+                    (text, warning) = (chunk.Text, $"{NotTranslated}: {ex.Message}");
+                    job.OnNote($"not translated, the source text is kept ({ex.Message})");
+                    state.Kept++;
+                }
                 state.Meter.Add(chunk.Words, time.GetElapsedTime(modelStarted));
-                text = result.Text;
-                RunManifest.SetWarning(state.Warnings, chunk.Id, result.Warning);
+                RunManifest.SetWarning(state.Warnings, chunk.Id, warning);
                 store.Write(chunk.Id, text);
-                state.Count(result);
                 remainingWords -= chunk.Words;
             }
 
-            state.Previous = text;
+            state.Previous = AsContext(chunk, text);
             state.Completed++;
             AdvanceManifest(plan, state);
             progress?.Report(ProgressOf(state, chunk, planned.Count, remainingWords));
@@ -125,6 +156,17 @@ public sealed class TranslationRun(ILlmClient llm, RetryPolicy retry, TimeProvid
 
         return Finish(plan, source, store, state);
     }
+
+    /// <summary>A chunk stored as its source text was not translated, so the next one gets no previous passage.</summary>
+    private static string? AsContext(SourceChunk chunk, string stored) => stored == chunk.Text ? null : stored;
+
+    private static InvalidOperationException NoUsableAnswer(RunPlan plan, BadAnswerException last) => new(
+        $"{FailuresInARow} chunks in a row got no usable answer. {last.Message} Finished chunks are kept. " +
+        (plan.IsTrial
+            ? "Try another profile; \"Re-run from scratch\" asks every chunk again."
+            : "Add the book to the queue again (Run tab). If it stops again, check the profile with a trial; a changed " +
+              "model, prompt, temperature or thinking setting needs \"Reset run\", which translates the whole book again."),
+        last);
 
     private static ChunkStore PrepareStore(RunPlan plan)
     {
@@ -140,7 +182,7 @@ public sealed class TranslationRun(ILlmClient llm, RetryPolicy retry, TimeProvid
     private async Task ProposeTitleOnceAsync(RunPlan plan, ITranslationSource source, RunState state, string? glossary,
                                              Action<int, Exception> onRetry, CancellationToken ct)
     {
-        if (state.Translated > 0 || !source.ProposesTitle
+        if (state.Translated + state.Kept > 0 || !source.ProposesTitle
             || !string.IsNullOrWhiteSpace(state.Project.TranslatedTitle)) return;
         // A placeholder would be translated faithfully ("Untitled"), so it is not sent at all.
         if (SourceTitle.IsPlaceholder(source.Title))
@@ -179,7 +221,7 @@ public sealed class TranslationRun(ILlmClient llm, RetryPolicy retry, TimeProvid
             state.Manifest.Save(plan.Paths);
         }
         return new RunResult(plan.IsTrial, state.Completed, source.Chunks.Count, state.Translated, state.Retries,
-            state.AverageSpeed, state.Warnings, output, state.TitleNote);
+            state.AverageSpeed, state.Warnings, output, state.TitleNote, state.Kept);
     }
 
     /// <summary>
@@ -236,7 +278,9 @@ public sealed class TranslationRun(ILlmClient llm, RetryPolicy retry, TimeProvid
         if (!plan.IsTrial) TranslationSources.EnsureSameLayout(source, plan.Paths);
 
         var store = new ChunkStore(plan.ChunkFolder);
-        var previous = index > 0 && store.Exists(chunks[index - 1].Id) ? store.Read(chunks[index - 1].Id) : null;
+        var previous = index > 0 && store.Exists(chunks[index - 1].Id)
+            ? AsContext(chunks[index - 1], store.Read(chunks[index - 1].Id))
+            : null;
         var result = await source.Translator.TranslateAsync(
             Job(plan, GlossaryFile.Read(plan.Paths), chunks[index], previous, notes, rejected, () => { }), ct);
         store.Write(id, result.Text);
@@ -339,6 +383,10 @@ public sealed class TranslationRun(ILlmClient llm, RetryPolicy retry, TimeProvid
         public int Completed { get; set; }
         public int Retries { get; set; }
         public int Translated { get; private set; }
+        /// <summary>The chunks of this run that kept their source text.</summary>
+        public int Kept { get; set; }
+        /// <summary>The chunks asked for the first time that got no usable answer one after another.</summary>
+        public int FailedInARow { get; set; }
         public double? AverageSpeed => _speedCount > 0 ? _speedSum / _speedCount : null;
 
         /// <summary>The average the model reported, else the tokens over the time the run has taken so far.</summary>

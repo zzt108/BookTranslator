@@ -42,7 +42,8 @@ job from days ago still worth showing, or only one from the current session?
 
 Seen in the RDR2 run of `.doc/26-12-10 Unclosed line prefix bug/` task 5: batch 0001_1383 passed the numbering check,
 but the structural tokens of all 40 lines differed, so all 40 strings were asked alone (about a minute). 8 of the 40
-source strings have no structural token, so the answer added tokens to them.
+source strings have no structural token, so the answer added tokens to them. (The suspect check knows an echoed source,
+`SuspectLines.SourceEchoed`, but skips lines whose tokens already differ.)
 Cause, from replaying the batch 8 times against the engine: the model echoes the source. In 4 runs each line holds the
 source followed by the translation (`[2] <German> <Hungarian>`): numbering passes, all 40 lines differ in tokens. In
 the other 4 the source and the translation are two lines with the same number: refused as `duplicate 1`. Idea: detect
@@ -119,51 +120,69 @@ Both Low. A hand-edited `queue.json` with two `Running` entries: `QueueFile.Load
 queue stays idle. `JobService.SleepAsync` naps 15 s when the start time has just been reached, so a start can be up to
 15 s late. Evidence: `.doc/26-12-07 Translation queue/` `review.md` F3 and F4.
 
-### `token/s` counts the model load too (2026-12-12)
+### Footnote marks of a DOCX book are dropped by the model (2026-12-12)
 
-The speed next to the ETA is tokens divided by the time since the run started, so the model load and the title
-proposal lower it. The ETA itself counts model time only. Cosmetic. Evidence: `.doc/26-12-11 Small fixes 2/`
-`review.md` N1.
+A one-chunk DOCX with two footnotes lost both `[^n]` marks in 2 of 2 real-model runs, so the EPUB has no links and the
+notes are plain paragraphs. The run warns (`Footnote marks: missing`), it does not ask again. The same kind of EPUB and
+`.md` book kept its mark. Cause not analysed.
+
+### The Projects page hint names only EPUB, PDF and XML (2026-12-12)
+
+"Drop EPUB, PDF or XML files anywhere on this page": DOCX, `.md` and `.txt` are accepted too.
+
+### `Paragraph count` warns on most chunks of a PDF book (2026-12-12)
+
+Same run: 80 of 120 chunks carry `Paragraph count <source>/<translation>`, so the warning no longer points at anything.
+Cause not analysed.
+
+### Leaving the project page drops unsaved Source changes without asking (2026-12-12)
+
+Only the tab switch asks Stay / Discard changes; another link drops the draft. Evidence:
+`.doc/26-12-11 Small fixes 2/` `review.md` N2.
+
+### `JsonProfileStore` has no scenarios of its own (2026-12-12)
+
+Built-in and user profiles, save, clone and delete of `profiles\*.json` are not covered (a `Profiles.*` rule).
+Evidence: `.doc/26-12-11 DRY SOLID refactor/` `test-quality.md` coverage table.
 
 ## Waiting for a manual check
 
-- **Atomic write access denied bug**, `.doc/26-12-09 Atomic write access denied bug/` task 6 (rules
-  `Files.AtomicWrite`, `Files.SharedRead`; merged, PR #12): a full translation with the Run tab open until at least
-  50 chunks are saved; the job does not fail on the manifest save and the log has no "Access to the path is denied".
-  Once more in a OneDrive-synced projects root if one is available.
-- **XML translation**, `.doc/26-12-09 XML translation/` task 21 (rules `StringTable.*`; merged,
-  PR #11): done 2026-12-09: upload of both RDR2 files, trial with the real model, the
-  Hungarian text (German source much better). Left: the warnings on the Review tab, the output name
-  (`hu - <source name>.xml`) and a byte compare of an untranslated rebuild with the source in the app.
-- **Version display**, `.doc/26-12-09 Version display/` task 9 (rules `Version.Number`, `Tray.*`; merged,
-  PR #10): `nav` and tray tooltip, the exe's file properties, a build without `.git`, the Visual
-  Studio rebuild after a new marker.
-- **Translation queue**, `.doc/26-12-07 Translation queue/` task 15 (rules `Queue.*`, `Tray.StatusTooltip`;
-  merged, PR #9): exit confirmation from the tray while a start time waits; a trial while the real
-  engine is still starting (needs the model).
-- **Output name and title**, `.doc/26-12-06 Output name and title/` task 10: the Qwen title proposal and the EPUB in
-  Calibre and FBReader were confirmed on 2026-12-06. Left: edit the title and rebuild (the old files are gone).
-- **Output path length**, `.doc/26-12-06 Output path length bug/` task 5: the "Antwort auf Hiob" EPUB opens in Calibre.
-  The task is ticked, but no result is recorded. Fits into the task 10 session above.
-- **Small fixes 2**, `.doc/26-12-11 Small fixes 2/` task 9 (rule `Run.RemainingTime`, PR #25): a trial with the real
-  model: the ETA counts down between chunks with a plausible finish time and the tray tooltip shows `done ~HH:mm`; on
-  the Source tab change the chunk size, switch tab → Stay / Discard changes; Save clears the marker.
-- **Repair follow-ups**, `.doc/26-12-11 Repair follow-ups/` (rules `StringTable.LostColon`,
-  `StringTable.TranslatedViaList`; merged, PR #24): `Translate open lines again` with the real model on the German RDR2
-  file; the Review tab lists the lines translated via a supporting source.
-- **Input formats**, `.doc/26-12-11 Input formats/` task 15 (rules `Reading.*`, `Output.Toc`; merged, PR #23; skipped
-  by the user on 2026-12-11): drop one DOCX with footnotes and headings, one `.md`, one `.txt` and one EPUB with notes;
-  translate a small one; in the output EPUB the table of contents is nested and translated, and the footnote links work
-  both ways.
-- **User friendly UI**, `.doc/26-12-09 User friendly UI/` tasks 19 and 20: a real file drag from the right edge of a
-  wide window; the drop overlay in light mode.
-- **Drag and drop a book**, `.doc/26-12-06 Drag and drop book/` task 12 (pending duplicate rows across drops) and
-  task 18 ("Deleting…" without buttons; no navigation after leaving the page during an upload).
-- **Real end-to-end run**, `.doc/26-12-05 BookTranslator app/` task 27: the tray and process checklist and a real PDF
-  trial passed on 2026-12-06. Left: `Open folder`, `Start with Windows`, `Reset run`, and "Re-run from scratch" on a
-  real OneDrive folder.
+Checked by Claude on 2026-12-12 in a sandbox instance (own data folder, browser pane, fake and real model) and removed
+from this list: atomic write (also 760 chunks of the night run in OneDrive), XML translation (untranslated rebuild
+byte-identical, output `Hungarian Translation.xml`, warnings on Review), output name and title, output path length
+(Calibre command line), repair follow-ups, input formats (DOCX, `.md`, `.txt`, EPUB; DOCX footnotes are an issue above),
+queue start while the engine loads. What is left needs the tray, Explorer or Visual Studio:
+
+- **Tray** (`.doc/26-12-07 Translation queue/` task 15, `.doc/26-12-09 Version display/` task 9,
+  `.doc/26-12-11 Small fixes 2/` task 9): exit confirmation while a start time waits; the tooltip's version line and
+  `done ~HH:mm`.
+- **Version display**, same task 9: a Visual Studio rebuild after a new marker (`dotnet build` picks it up).
+- **Real end-to-end run**, `.doc/26-12-05 BookTranslator app/` task 27: `Start with Windows`; "Re-run from scratch" on
+  a real OneDrive folder (passed with read-only folders).
+- **User friendly UI**, `.doc/26-12-09 User friendly UI/` task 19: a real file drag from the right edge of a wide window
+  (passed with a scripted drag event).
+- **Drag and drop a book**, `.doc/26-12-06 Drag and drop book/` task 18: no navigation after leaving the page during an
+  upload.
 
 ## Ideas
+
+### A log that can be analysed (2026-12-12)
+
+User's idea, after the analysis of the cut-off book chunk. What was missing was the data, not the format: the cut-off
+answer of a book is not kept (only string tables save rejected answers), and a successful chunk has no log line of its
+own, so the cause had to be found by replaying the request against the model.
+
+- One log line per chunk: chunk id, attempt, `finish_reason`, input and output tokens, duration, whether the previous
+  passage was sent.
+- Save the rejected answers of books too.
+- Keep the fields as fields in a JSON Lines file (one JSON object per line). The app already logs through `ILogger` with
+  its own `FileLogger`, daily files and 14-day pruning, so NLog or Serilog would add little.
+
+### Table of contents for a PDF without useful bookmarks (2026-12-12)
+
+"The Holotropic Mind" has one bookmark ("Start"), so the output's clickable table of contents has one entry, while the
+printed "Contents" page is translated as plain text. Idea: build the entries from the printed contents page or from
+chapter headings. Needs its own feature folder (Phase 1).
 
 ### Subtitle translation: SRT and other subtitle formats (2026-12-11)
 
@@ -349,6 +368,11 @@ asking the model. Out of scope of the supporting sources feature (D7).
 ## Done
 
 Kept as one-liners; the details live in the feature folders.
+
+- **A book run dies on one chunk whose answer is cut off** (2026-12-12): `.doc/26-12-12 Book cut-off chunk bug/`, rule
+  `Run.BadAnswer` (PR #28). A bad answer is asked again without the previous passage; a chunk that still has none keeps
+  its source text and is asked again by the next run; three in a row fail the job. Checked with the real model
+  (2026-12-12): the failed book finished, 122/122 chunks.
 
 - **The job ETA stands still between chunks and shows no finish time** (2026-12-11): `.doc/26-12-11 Small fixes 2/`,
   rule `Run.RemainingTime` (PR #25). The estimate counts only the model calls, the job line counts down every second
