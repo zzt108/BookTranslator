@@ -178,6 +178,26 @@ What is left needs the tray, Explorer or Visual Studio:
 
 ## Ideas
 
+### Same source and target language: only convert the book to EPUB (2026-12-12)
+
+User's idea: a "Convert only" choice that does not translate, only converts the book to EPUB (first thought of for a
+project whose source and target language are the same).
+
+Likely base: the existing readers and the EPUB writer, with each chunk's source text taken as its output, so no model
+or engine is needed.
+
+Open questions:
+- Trigger (decided 2026-12-12): an explicit "Convert only" choice. It is offered whatever the language
+  settings are and does not change them by itself (the user may, when asked, see "EPUB language"); equal languages
+  alone do not switch translation off.
+- Title and glossary: keep the source title (no proposed translation), and ignore the glossary?
+- EPUB language (decided 2026-12-13): when the language setting differs from the source's own language, ask; the user
+  sets what they want and the conversion goes on. When the source declares no language (expected for PDF, `.md`),
+  always ask whether the "From" language is correct.
+- Output name: what replaces the `<name>.hu` style when nothing was translated?
+- String tables (`.xml`): refuse, or nothing to do?
+- Quality: conversion shows the reader's flaws unchanged (PDF paragraphs, footnotes); is that acceptable?
+
 ### Archive and restore projects to Google Drive (2026-12-12)
 
 User's idea: OneDrive is small, Google Drive is big; move selected projects to Google Drive and back. Needs its own
