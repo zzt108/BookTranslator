@@ -111,12 +111,17 @@ public sealed class FakeLlamaServerHost : ILlamaServerHost
     /// <summary>When set, every start ends in this failure instead of a ready engine.</summary>
     public EngineFailure? StartFailure { get; set; }
 
+    /// <summary>When set, the first start waits until it is cancelled, as a slow model load does.</summary>
+    public bool HoldFirstStart { get; set; }
+
     public bool IsReadyWith(ModelProfile profile) => Status is { State: EngineState.Ready } && Status.ProfileId == profile.Id;
 
     public Task StartAsync(ModelProfile profile, CancellationToken ct)
     {
         if (IsReadyWith(profile)) return Task.CompletedTask;
         Starts++;
+        // never completes: it only ends in the cancellation of its token
+        if (HoldFirstStart && Starts == 1) return Task.Delay(Timeout.Infinite, ct);
         Set(StartFailure is null
             ? new EngineStatus(EngineState.Ready, profile.Id, null)
             : new EngineStatus(EngineState.Failed, profile.Id, StartFailure));

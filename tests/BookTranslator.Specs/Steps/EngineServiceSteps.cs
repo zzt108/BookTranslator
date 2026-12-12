@@ -9,7 +9,7 @@ namespace BookTranslator.Specs.Steps;
 
 /// <summary>The engine page's refusals and messages: the real <c>EngineService</c> over a fake engine host.</summary>
 [Binding]
-public sealed class EngineServiceSteps(RunContext context, TempFolder temp)
+public sealed class EngineServiceSteps(RunContext context, TempFolder temp, Refusal refusal)
 {
     private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(10);
 
@@ -19,7 +19,6 @@ public sealed class EngineServiceSteps(RunContext context, TempFolder temp)
     private IDisposable? _insideJob;
     private EngineService? _service;
     private HttpClient? _client;
-    private Exception? _refusal;
 
     /// <summary>The scenario's profile with a model that is in a repository of a model hub.</summary>
     private ModelProfile Downloadable => context.Profile with { Model = new ModelRef("owner/model", "model.gguf", null) };
@@ -82,27 +81,13 @@ public sealed class EngineServiceSteps(RunContext context, TempFolder temp)
     public void WhenStartedInBackground() => Attempt(() => Service.StartInBackground(context.Profile.Id));
 
     [When("a test translation is asked")]
-    public async Task WhenTestTranslation()
-    {
-        try { await Service.TestTranslationAsync("hu", CancellationToken.None); }
-        catch (InvalidOperationException ex) { _refusal = ex; }
-    }
+    public Task WhenTestTranslation() => refusal.AttemptAsync(
+        () => Service.TestTranslationAsync("hu", CancellationToken.None), typeof(InvalidOperationException));
 
     [When("the running download is cancelled")]
     public void WhenCancelled() => Service.CancelActivity();
 
-    private void Attempt(Action action)
-    {
-        try { action(); }
-        catch (InvalidOperationException ex) { _refusal = ex; }
-    }
-
-    [Then("the engine page refuses with {}")]
-    public void ThenRefused(TextArg message)
-    {
-        _refusal.Should().NotBeNull();
-        _refusal!.Message.Should().Be(message.Value);
-    }
+    private void Attempt(Action action) => refusal.Attempt(action, typeof(InvalidOperationException));
 
     [Then("the activity says {}")]
     public void ThenActivitySays(TextArg message)

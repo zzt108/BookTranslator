@@ -9,13 +9,12 @@ namespace BookTranslator.Specs.Steps;
 
 /// <summary>The refusals and limits of <c>ProjectService</c>, the way the project pages meet them.</summary>
 [Binding]
-public sealed class ProjectServiceSteps(TempFolder temp, FakeProjectJobs jobs)
+public sealed class ProjectServiceSteps(TempFolder temp, FakeProjectJobs jobs, Refusal refusal)
 {
-    private Exception? _refusal;
     private bool _saved;
     private TranslationProject? _expected; // the settings a save asked for, read back when the change is saved
 
-    private FileProjectStore Store => new(() => temp.File("projects"), new RecordingFolderRecycler(temp.File("bin")));
+    private FileProjectStore Store => TestStores.Projects(temp);
 
     private ProjectService Service => new(Store, new FakeProfileStore(() => []), jobs, NullLogger<ProjectService>.Instance);
 
@@ -86,17 +85,10 @@ public sealed class ProjectServiceSteps(TempFolder temp, FakeProjectJobs jobs)
     public void WhenUndone(TextArg source, TextArg translation, TextArg slug) =>
         Attempt(() => Service.Undo(slug.Value!, Suspect(source, translation)));
 
-    [Then("the change is refused with {}")]
-    public void ThenRefused(TextArg message)
-    {
-        _refusal.Should().NotBeNull();
-        _refusal!.Message.Should().Be(message.Value);
-    }
-
     [Then("the change is saved")]
     public void ThenSaved()
     {
-        _refusal.Should().BeNull();
+        refusal.Last.Should().BeNull();
         _saved.Should().BeTrue();
         if (_expected is null) return;
         var stored = Store.Load(_expected.Slug)!;
@@ -124,13 +116,9 @@ public sealed class ProjectServiceSteps(TempFolder temp, FakeProjectJobs jobs)
         return Task.CompletedTask;
     }).GetAwaiter().GetResult();
 
-    private async Task AttemptAsync(Func<Task> change)
+    private Task AttemptAsync(Func<Task> change) => refusal.AttemptAsync(async () =>
     {
-        try
-        {
-            await change();
-            _saved = true;
-        }
-        catch (InvalidOperationException ex) { _refusal = ex; }
-    }
+        await change();
+        _saved = true;
+    }, typeof(InvalidOperationException));
 }

@@ -11,7 +11,7 @@ public interface IProfileStore
     ModelProfile Clone(string id);
 }
 
-/// <summary>The one "not found" refusal of the profile store, worded like the project store's.</summary>
+/// <summary>The one "not found" refusal of the profile store.</summary>
 public static class ProfileStoreGuards
 {
     public static ModelProfile Existing(this IProfileStore store, string id) =>
@@ -58,7 +58,7 @@ public sealed class JsonProfileStore(string folder) : IProfileStore
 
     public ModelProfile Clone(string id)
     {
-        var source = Get(id) ?? throw new ArgumentException($"There is no profile {id}.", nameof(id));
+        var source = this.Existing(id);
         var copy = source with
         {
             Id = ProjectSlug.Create(source.Id + "-copy", candidate => Get(candidate) is not null),

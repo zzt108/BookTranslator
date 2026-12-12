@@ -62,6 +62,48 @@ paragraphs of the book. The blocks are still cut at Chinese sentence ends. (Left
 **Expected:** no dash. An added prompt rule did not change it (4 passages, one run each). (Left out of Chinese as a
 source language.)
 
+### DS1: who may write a project's files is decided in three places (2026-12-12)
+
+The busy checks and output locks of `ProjectService` and `JobService.IsBusyWith`; a rebuild can race a starting job.
+It changes behaviour, so it is a feature of its own, Phase 1 first (`ProjectWriteGate`, `Projects.OneWriter`).
+Evidence: `.doc/26-12-11 DRY SOLID refactor/` `dry-solid.md` DS1.
+
+### DS6 + S4: narrow `IProfileStore` and `IProjectStore` (2026-12-12)
+
+Core services use 2 of the 5 `IProfileStore` members, `JobService` 4 of the 15 `IProjectStore` members. Parked as
+YAGNI: the only gain is smaller fakes. Do both or neither. Evidence: `.doc/26-12-11 DRY SOLID refactor/` `dry-solid.md` DS6 and the issue file S4;
+decision in `.doc/26-12-12 DRY SOLID refactor part 2/`.
+
+### D2: one `OutputFolder` helper (2026-12-12)
+
+Deleting the other output files and "has output" exist twice (`StringTableSource`, `OutputBuilder`).
+Evidence: `.doc/26-12-11 DRY SOLID refactor/` issue file D2.
+
+### D3: one `SourceFormats` catalog (2026-12-12)
+
+The supported file extensions are written in several places (`FileProjectStore`, `BookReader`, `Projects.razor`,
+`ProjectService.OutputFiles`, `TranslationSources.IsStringTable`). Evidence: `.doc/26-12-11 DRY SOLID refactor/` issue file D3.
+
+### S3: branching on the source kind (2026-12-12)
+
+Book or string table is decided by type checks, e.g. `as ILineRepairer`. Waits for a third source format.
+Evidence: `.doc/26-12-11 DRY SOLID refactor/` issue file S3, `dry-solid.md` DS9.
+
+### S6: `EngineService` has several responsibilities (2026-12-12)
+
+Process, install, download and test translation in one class. Evidence: `.doc/26-12-11 DRY SOLID refactor/` issue file S6, `dry-solid.md` DS9.
+
+### S7: `FileProjectStore` validates file formats (2026-12-12)
+
+`EnsureBook`, `EnsureStringTable`, `EnsureSameFormat`. Evidence: `.doc/26-12-11 DRY SOLID refactor/` issue file S7.
+
+### Queue and engine paths without a scenario (2026-12-12)
+
+`[MED]` coverage rows: `UnfinishedRuns` (`Jobs.Resume`, needs Phase 1), a queue that starts at its start time
+(`ScheduleQueue`, `ResumeQueue`), queue file load and save errors, `JobService.Forget`, the `EngineService` actions
+(background start, install, rollback, download, test translation) and its activity progress throttle
+(`Engine.Activity`). Evidence: `.doc/26-12-11 DRY SOLID refactor/` `test-quality.md` §5.
+
 ## Waiting for a manual check
 
 - **Atomic write access denied bug**, `.doc/26-12-09 Atomic write access denied bug/` task 6 (rules

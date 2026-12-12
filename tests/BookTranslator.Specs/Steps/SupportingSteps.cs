@@ -16,7 +16,7 @@ public sealed class SupportingSteps(TempFolder temp, RunContext context)
     private string? _refusal;
     private TranslationProject? _openedPage;
 
-    private FileProjectStore Store => new(() => temp.File("projects"), new RecordingFolderRecycler(temp.File("bin")));
+    private FileProjectStore Store => TestStores.Projects(temp);
 
     private TranslationProject Stored => Store.Load(context.Project.Slug)!;
 

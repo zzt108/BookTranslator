@@ -22,7 +22,7 @@ public sealed record QueueSnapshot(IReadOnlyList<QueueEntry> Entries, bool Pause
 public sealed record JobOutcome(string Slug, string Title, JobKind Kind, bool Succeeded, string Message,
                                 DateTimeOffset Finished, TimeSpan Duration, RunResult? Result, bool Cancelled = false);
 
-/// <summary>What the job service needs of the app's settings and folders.</summary>
+/// <summary>What the job service and its runner need of the app's settings and folders.</summary>
 public sealed record JobOptions(string QueueJson, string RejectedFolder, Func<UserLanguages> Languages, Func<bool> FakeModel);
 
 /// <summary>
@@ -31,9 +31,6 @@ public sealed record JobOptions(string QueueJson, string RejectedFolder, Func<Us
 /// </summary>
 public sealed class JobService : IProjectJobs
 {
-    private sealed record Job(string Slug, string Title, JobKind Kind, string? ProfileId = null, int? Limit = null,
-                              ChunkId? Chunk = null, bool FromScratch = false);
-
     /// <summary>Why the user ended the running job.</summary>
     private enum StopReason { None, Pause, Stop, Remove }
 
@@ -55,11 +52,8 @@ public sealed class JobService : IProjectJobs
     private readonly IProjectStore _projects;
     private readonly IProfileStore _profiles;
     private readonly RunSettings _runSettings;
-    private readonly ILlamaServerHost _engine;
-    private readonly TranslationRun _run;
+    private readonly JobRunner _runner;
     private readonly ISleepBlocker _sleep;
-    private readonly JobOptions _options;
-    private readonly JobGate _gate;
     private readonly TimeProvider _time;
     private readonly ILogger<JobService> _logger;
 
@@ -68,17 +62,16 @@ public sealed class JobService : IProjectJobs
         new BoundedChannelOptions(1) { FullMode = BoundedChannelFullMode.DropWrite });
     private readonly TranslationQueue _queue;
     private readonly string _queuePath;
-    private Job? _pending; // the one trial, retranslation or repair that waits for its turn
+    private JobRequest? _pending; // the one trial, retranslation or repair that waits for its turn
     private Running? _running;
     private JobState? _current;
     private bool _exiting;
 
-    public JobService(IProjectStore projects, IProfileStore profiles, ILlamaServerHost engine, TranslationRun run,
-        ISleepBlocker sleep, JobOptions options, JobGate gate, TimeProvider time, ILogger<JobService> logger)
+    public JobService(IProjectStore projects, IProfileStore profiles, RunSettings settings, JobRunner runner,
+        ISleepBlocker sleep, JobOptions options, TimeProvider time, ILogger<JobService> logger)
     {
-        (_projects, _profiles, _engine, _run, _sleep) = (projects, profiles, engine, run, sleep);
-        _runSettings = new RunSettings(projects, profiles);
-        (_options, _gate, _time, _logger) = (options, gate, time, logger);
+        (_projects, _profiles, _runSettings, _runner) = (projects, profiles, settings, runner);
+        (_sleep, _time, _logger) = (sleep, time, logger);
         Changes = new ChangeNotifier("jobs", logger);
         _queuePath = options.QueueJson;
         (_queue, var note) = LoadQueue();
@@ -124,7 +117,7 @@ public sealed class JobService : IProjectJobs
             {
                 if (_current is not null || _pending is not null) return "A translation job is running. Stop it and exit?";
                 return _queue.StartAt is { } at && _queue.Entries.Any(e => e.State == QueueEntryState.Waiting)
-                    ? $"The queue waits to start at {at.LocalDateTime:ddd HH:mm}. Exit anyway?"
+                    ? $"The queue waits to start at {TimeZoneInfo.ConvertTime(at, _time.LocalTimeZone):ddd HH:mm}. Exit anyway?"
                     : null;
             }
         }
@@ -198,24 +191,24 @@ public sealed class JobService : IProjectJobs
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(chunks);
         Profile(profileId);
-        Request(new Job(slug, Load(slug).Title, JobKind.Trial, profileId, chunks, FromScratch: fromScratch));
+        Request(new JobRequest(slug, Load(slug).Title, JobKind.Trial, profileId, chunks, FromScratch: fromScratch));
     }
 
     public void Retranslate(string slug, ChunkId chunk)
     {
         var project = Load(slug);
-        EnsureNoDrift(slug); // here, so the Review tab shows the refusal at the button
+        _runSettings.EnsureNoDrift(slug); // here, so the Review tab shows the refusal at the button
         Profile(project.ProfileId);
-        Request(new Job(slug, project.Title, JobKind.Retranslate, project.ProfileId, Chunk: chunk));
+        Request(new JobRequest(slug, project.Title, JobKind.Retranslate, project.ProfileId, Chunk: chunk));
     }
 
     /// <summary>Asks the open lines of the stored translation again.</summary>
     public void Repair(string slug)
     {
         var project = Load(slug);
-        EnsureNoDrift(slug); // here, so the Review tab shows the refusal at the button
+        _runSettings.EnsureNoDrift(slug); // here, so the Review tab shows the refusal at the button
         Profile(project.ProfileId);
-        Request(new Job(slug, project.Title, JobKind.Repair, project.ProfileId));
+        Request(new JobRequest(slug, project.Title, JobKind.Repair, project.ProfileId));
     }
 
     /// <summary>Stops the running trial, retranslation or repair; the queue goes on.</summary>
@@ -302,7 +295,7 @@ public sealed class JobService : IProjectJobs
     }
 
     /// <summary>The next job, already current; or the time to wait for; or neither.</summary>
-    private (Job? Job, Running? Running, DateTimeOffset? WakeAt) TakeNext()
+    private (JobRequest? Job, Running? Running, DateTimeOffset? WakeAt) TakeNext()
     {
         lock (_lock)
         {
@@ -313,7 +306,7 @@ public sealed class JobService : IProjectJobs
             {
                 var startAt = _queue.StartAt;
                 var step = _queue.Next(_time.GetLocalNow());
-                if (step is QueueStep.Start start) job = new Job(start.Slug, TitleOf(start.Slug), JobKind.Full);
+                if (step is QueueStep.Start start) job = new JobRequest(start.Slug, TitleOf(start.Slug), JobKind.Full);
                 if (job is not null || startAt != _queue.StartAt) Save();
                 if (step is QueueStep.WaitUntil wait) return (null, null, wait.At);
             }
@@ -345,7 +338,7 @@ public sealed class JobService : IProjectJobs
         catch (OperationCanceledException) { }
     }
 
-    private async Task ExecuteJobAsync(Job job, Running running, CancellationToken stoppingToken)
+    private async Task ExecuteJobAsync(JobRequest job, Running running, CancellationToken stoppingToken)
     {
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken, running.Cancel.Token);
         var started = _time.GetTimestamp();
@@ -353,7 +346,8 @@ public sealed class JobService : IProjectJobs
         try
         {
             var yieldAt = job.Kind == JobKind.Full ? running.Yield.Token : CancellationToken.None;
-            var (message, result) = await RunAsync(job, linked.Token, yieldAt);
+            var progress = new SyncProgress<RunProgress>(p => Update(s => s with { Progress = p }));
+            var (message, result) = await _runner.RunAsync(job, SetPhase, progress, linked.Token, yieldAt);
             outcome = Outcome(job, true, message, started, result);
         }
         catch (RunYieldedException) when (!linked.IsCancellationRequested)
@@ -406,108 +400,13 @@ public sealed class JobService : IProjectJobs
         Save();
     }
 
-    private async Task<(string Message, RunResult? Result)> RunAsync(Job job, CancellationToken ct,
-                                                                    CancellationToken yieldAt)
-    {
-        using var awake = _sleep.Block($"Translating {job.Title}");
-
-        // Read now, not when the book was added: the project may have changed while it waited.
-        var project = Load(job.Slug);
-        var plan = new RunPlan(project, _projects.PathsFor(job.Slug), Profile(job.ProfileId ?? project.ProfileId),
-            job.Limit, job.FromScratch, _options.Languages());
-        if (job.Kind is JobKind.Full or JobKind.Retranslate or JobKind.Repair) EnsureNoDrift(job.Slug);
-
-        using var inside = _gate.Enter();
-        bool needsModel = job.Kind switch
-        {
-            JobKind.Retranslate => true,
-            JobKind.Repair => TranslationRun.NeedsRepair(plan), // a stale list must not start the engine
-            _ => TranslationRun.NeedsModel(plan),
-        };
-        bool usesEngine = needsModel && !_options.FakeModel();
-
-        void LogNote(RetryNote note) =>
-            _logger.LogInformation("{Project} {Chunk}: {Text}", job.Slug, note.Chunk, note.Text);
-
-        void SaveRejected(RejectedAnswer answer)
-        {
-            var file = RejectedAnswerFile.Write(
-                _options.RejectedFolder, job.Slug, plan.IsTrial, answer, _time.GetLocalNow());
-            if (file is null)
-                _logger.LogWarning("{Project} {Chunk}: rejected answer not saved", job.Slug, answer.Chunk);
-            else
-                _logger.LogInformation("{Project} {Chunk}: rejected answer saved as {File}",
-                    job.Slug, answer.Chunk, file);
-        }
-
-        for (int attempt = 1; ; attempt++)
-        {
-            bool wasReady = false; // only a failure mid-run is worth a restart, not a start that never worked
-            try
-            {
-                if (usesEngine)
-                {
-                    // Nothing is translated while the engine starts, so a yield drops the start at once.
-                    using var start = CancellationTokenSource.CreateLinkedTokenSource(ct, yieldAt);
-                    try { await EnsureEngineAsync(plan.Profile, start.Token); }
-                    catch (OperationCanceledException) when (yieldAt.IsCancellationRequested && !ct.IsCancellationRequested)
-                    {
-                        throw new RunYieldedException();
-                    }
-                    wasReady = true;
-                }
-                SetPhase(JobPhase.Translating);
-
-                if (job.Chunk is { } chunk)
-                {
-                    await _run.RetranslateAsync(plan, chunk, ct, LogNote, SaveRejected);
-                    return ($"Chunk {chunk} translated again.", null);
-                }
-                var progress = new SyncProgress<RunProgress>(p => Update(s => s with { Progress = p }));
-                if (job.Kind == JobKind.Repair)
-                {
-                    var fix = await _run.RepairAsync(plan, progress, ct, LogNote, SaveRejected);
-                    return (fix.Chunks == 0
-                        ? "Nothing to fix."
-                        : $"Fixed {Plural.Of(fix.Chunks, "chunk")}: {Plural.Of(fix.Lines, "line")} handled again, " +
-                          $"{fix.Failed} still not translated.",
-                        null);
-                }
-                var result = await _run.ExecuteAsync(plan, progress, ct, yieldAt, LogNote, SaveRejected);
-                if (result.TitleNote is { } titleNote)
-                    _logger.LogWarning("{Project}: {Note}", job.Slug, titleNote);
-                OutputLog.Write(_logger, job.Slug, result.Output);
-                return ($"Done: {result.Summary}.", result);
-            }
-            catch (Exception ex) when (wasReady && attempt == 1 && !ct.IsCancellationRequested
-                                       && ex is not RunYieldedException
-                                       && _engine.Status.State == EngineState.Failed)
-            {
-                // The run resumes from its chunk files after the restart, a re-run from scratch included.
-                plan = plan with { FromScratch = false };
-                _logger.LogWarning(ex, "The engine failed during the job; restarting it once.");
-            }
-        }
-    }
-
-    private async Task EnsureEngineAsync(ModelProfile profile, CancellationToken ct)
-    {
-        // Always asked: only the host knows whether the ready server still matches the profile (it may have been
-        // edited since), and it returns at once when it does.
-        if (!_engine.IsReadyWith(profile)) SetPhase(JobPhase.StartingEngine);
-        await _engine.StartAsync(profile, ct);
-        if (_engine.IsReadyWith(profile)) return;
-        var failure = _engine.Status.Failure;
-        throw new InvalidOperationException($"The engine did not start. {failure?.Message} {failure?.Suggestion}".Trim());
-    }
-
     private void EnsureQueueable(string slug)
     {
         Profile(Load(slug).ProfileId);
-        if (!IsBusyWith(slug)) EnsureNoDrift(slug);
+        if (!IsBusyWith(slug)) _runSettings.EnsureNoDrift(slug);
     }
 
-    private void Request(Job job)
+    private void Request(JobRequest job)
     {
         lock (_lock)
         {
@@ -594,15 +493,10 @@ public sealed class JobService : IProjectJobs
         }
     }
 
-    private JobOutcome Outcome(Job job, bool succeeded, string message, long started, RunResult? result) =>
+    private JobOutcome Outcome(JobRequest job, bool succeeded, string message, long started, RunResult? result) =>
         new(job.Slug, job.Title, job.Kind, succeeded, message, _time.GetLocalNow(), _time.GetElapsedTime(started), result);
 
     private TranslationProject Load(string slug) => _projects.Existing(slug);
 
     private ModelProfile Profile(string id) => _profiles.Existing(id);
-
-    private void EnsureNoDrift(string slug)
-    {
-        if (Drift(slug) is { Count: > 0 } changed) throw new SettingsDriftException(changed);
-    }
 }

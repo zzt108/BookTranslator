@@ -85,13 +85,9 @@ public sealed class StringTableSource : ITranslationSource, ILineRepairer
     public ChunkCheck CheckEdit(SourceChunk chunk, string text)
     {
         TranslationSources.EnsureSameLayout(this, _paths);
-        var texts = _batches[chunk.Id.Index - 1].Texts;
-        IReadOnlyList<string> lines;
-        try { lines = NumberedLines.Parse(text, texts.Count); }
-        catch (Exception ex) when (ex is NumberedLinesException or EmptyResponseException)
-        {
-            throw new InvalidOperationException($"Not saved, the numbered lines are broken: {ex.Message}");
-        }
+        var texts = TextsOf(chunk.Id);
+        if (!NumberedLines.TryParse(text, texts.Count, out var lines, out var error))
+            throw new InvalidOperationException($"Not saved, the numbered lines are broken: {error}");
 
         var warnings = new List<LineWarning>();
         for (int i = 0; i < texts.Count; i++)
@@ -107,25 +103,23 @@ public sealed class StringTableSource : ITranslationSource, ILineRepairer
         if (text.AsSpan().IndexOfAny('\r', '\n') >= 0)
             throw new InvalidOperationException("Not saved, a line cannot hold a line break.");
 
-        var texts = _batches[chunk.Id.Index - 1].Texts;
-        string saved;
-        try
-        {
-            var lines = NumberedLines.Parse(stored, texts.Count).ToList();
-            lines[line - 1] = text;
-            // read back, so an empty text or a character XML cannot hold is refused
-            saved = NumberedLines.Format(NumberedLines.Parse(NumberedLines.Format(lines), texts.Count));
-        }
-        catch (Exception ex) when (ex is NumberedLinesException or EmptyResponseException)
-        {
-            throw new InvalidOperationException($"Not saved: {ex.Message}");
-        }
+        var texts = TextsOf(chunk.Id);
+        if (!NumberedLines.TryParse(stored, texts.Count, out var parsed, out var error))
+            throw new InvalidOperationException($"Not saved: {error}");
+        var lines = parsed.ToList();
+        lines[line - 1] = text;
+        // read back, so an empty text or a character XML cannot hold is refused
+        if (!NumberedLines.TryParse(NumberedLines.Format(lines), texts.Count, out var readBack, out error))
+            throw new InvalidOperationException($"Not saved: {error}");
+        var saved = NumberedLines.Format(readBack);
 
         var added = TokenFindings(texts[line - 1], text.Trim()) is { } found
             ? new[] { new LineWarning(line, found) }
             : [];
         return new ChunkCheck(saved, LineWarnings.Merge(warning, [line], added));
     }
+
+    private IReadOnlyList<string> TextsOf(ChunkId id) => _batches[id.Index - 1].Texts;
 
     private string? TokenFindings(string source, string translation)
     {
@@ -153,7 +147,7 @@ public sealed class StringTableSource : ITranslationSource, ILineRepairer
         TranslationSources.EnsureSameLayout(this, _paths);
         var accepted = AcceptedLines.Load(_paths);
         return StoredBatches(store)
-            .SelectMany(b => Suspects(b.Id, b.Texts, b.Lines, warnings.GetValueOrDefault(b.Id.ToString()), accepted))
+            .SelectMany(b => Suspects(b.Id, b.Texts, b.Lines, RunManifest.WarningOf(warnings, b.Id), accepted))
             .ToList();
     }
 
@@ -163,7 +157,7 @@ public sealed class StringTableSource : ITranslationSource, ILineRepairer
         TranslationSources.EnsureSameLayout(this, _paths);
         var found = new List<TranslatedViaLine>();
         foreach (var (id, texts, lines) in StoredBatches(store))
-            foreach (var entry in LineWarnings.Parse(warnings.GetValueOrDefault(id.ToString()))
+            foreach (var entry in LineWarnings.Parse(RunManifest.WarningOf(warnings, id))
                          .OrderBy(e => e.Line))
             {
                 if (entry.Line < 1 || entry.Line > texts.Count) continue;
@@ -175,13 +169,9 @@ public sealed class StringTableSource : ITranslationSource, ILineRepairer
 
     public Task<ChunkRepair> RepairAsync(ChunkJob job, string stored, string? warning, CancellationToken ct)
     {
-        var texts = _batches[job.Chunk.Id.Index - 1].Texts;
-        IReadOnlyList<string> lines;
-        try { lines = NumberedLines.Parse(stored, texts.Count); }
-        catch (Exception ex) when (ex is NumberedLinesException or EmptyResponseException)
-        {
+        var texts = TextsOf(job.Chunk.Id);
+        if (!NumberedLines.TryParse(stored, texts.Count, out var lines, out _))
             return Task.FromResult(new ChunkRepair(stored, warning, 0, 0)); // broken since the check: left alone
-        }
         var open = Suspects(job.Chunk.Id, texts, lines, warning, AcceptedLines.Load(_paths))
             .Where(s => s.Open)
             .ToList();
@@ -222,12 +212,8 @@ public sealed class StringTableSource : ITranslationSource, ILineRepairer
             var id = Chunks[k].Id;
             if (!store.Exists(id)) continue;
             var texts = _batches[k].Texts;
-            IReadOnlyList<string> lines;
-            try { lines = NumberedLines.Parse(store.Read(id), texts.Count); }
-            catch (Exception ex) when (ex is NumberedLinesException or EmptyResponseException)
-            {
+            if (!NumberedLines.TryParse(store.Read(id), texts.Count, out var lines, out _))
                 continue; // edited outside the app: its strings keep their source text
-            }
             yield return (id, texts, lines);
         }
     }

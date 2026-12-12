@@ -1127,6 +1127,21 @@ Feature: StringTable
       When line 1 of batch 1 is saved as "Ez egy teszt."
       Then the line is refused with "The chunks of the source changed since the run started"
 
+    Scenario: A line of a batch with broken numbering is refused
+      Given a string table project with the texts "Das ist ein Test.", "~1~ Beta"
+      When the book is translated
+      Given batch 1 is stored as "[1] x"
+      When line 1 of batch 1 is saved as "Ez egy teszt."
+      Then the line is refused with "Not saved: missing 2"
+      And batch 1 is stored as "[1] x"
+
+    Scenario: A line saved on the project page changes the stored batch
+      Given a string table project with the texts "Das ist ein Test.", "~1~ Beta"
+      When the book is translated
+      And batch 1 is edited to "[1] Das ist ein Test.\n[2] y"
+      And line 1 of batch 1 is saved on the project page as "Ez egy teszt."
+      Then batch 1 is stored as "[1] Ez egy teszt.\n[2] y"
+
   Rule: StringTable.SupportingUpload
     A string table project accepts a supporting source of its own format in any language, unless the content is the same as the primary's or another supporting source's; the file name does not count. A book project accepts none.
 

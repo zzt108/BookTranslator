@@ -9,7 +9,7 @@ using SpecCatalog;
 namespace BookTranslator.Specs.Steps;
 
 [Binding]
-public sealed class DriftSteps(RunContext context, TempFolder temp)
+public sealed class DriftSteps(RunContext context)
 {
     private IReadOnlyList<string> _drift = [];
     private IReadOnlyList<string> _unrestored = [];
@@ -85,20 +85,11 @@ public sealed class DriftSteps(RunContext context, TempFolder temp)
 
     private FileProjectStore? _store;
 
-    /// <summary>
-    /// Stores the scenario's project, glossary and profiles where <see cref="RunSettings"/> reads them: the project
-    /// folder is the scenario's folder, so its name is the slug.
-    /// </summary>
+    /// <summary>Stores the scenario's project and profiles where <see cref="RunSettings"/> reads them.</summary>
     private (RunSettings Settings, string Slug) Stored()
     {
-        _store ??= new FileProjectStore(() => Path.GetDirectoryName(context.Paths.Root)!,
-            new RecordingFolderRecycler(temp.File("recycle-bin")));
-        var slug = Path.GetFileName(context.Paths.Root);
-        // a project that still has the default profile id uses the scenario's profile
-        var profileId = Profiles().Any(p => p.Id == context.Project.ProfileId) ? context.Project.ProfileId : context.Profile.Id;
-        _store.Save(context.Project with { Slug = slug, ProfileId = profileId });
-        if (context.Glossary is not null) File.WriteAllText(context.Paths.Glossary, context.Glossary);
-        return (new RunSettings(_store, new FakeProfileStore(Profiles)), slug);
+        _store = context.StoreProject();
+        return (new RunSettings(_store, new FakeProfileStore(Profiles)), Path.GetFileName(context.Paths.Root));
     }
 
     /// <summary>The new profile comes first, so only matching can bring the old one back.</summary>

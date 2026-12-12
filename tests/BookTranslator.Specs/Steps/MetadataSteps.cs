@@ -8,7 +8,7 @@ using SpecCatalog;
 namespace BookTranslator.Specs.Steps;
 
 [Binding]
-public sealed class MetadataSteps(TempFolder temp, RunContext context)
+public sealed class MetadataSteps(RunContext context)
 {
     private IReadOnlyList<string>? _authors;
     private string _fieldText = "";
@@ -45,10 +45,8 @@ public sealed class MetadataSteps(TempFolder temp, RunContext context)
     /// </summary>
     private void Save(Func<ProjectMetadata, string, MetadataSaved> save)
     {
-        var store = new FileProjectStore(() => Path.GetDirectoryName(context.Paths.Root)!,
-            new RecordingFolderRecycler(temp.File("recycle-bin")));
+        var store = context.StoreProject();
         var slug = Path.GetFileName(context.Paths.Root);
-        store.Save(context.Project with { Slug = slug });
         var saved = save(new ProjectMetadata(store), slug);
         context.Project = store.Load(slug)!;
         context.LastOutput = saved.Output;

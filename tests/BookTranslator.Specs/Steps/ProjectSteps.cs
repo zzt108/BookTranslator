@@ -23,7 +23,7 @@ public sealed class ProjectSteps(TempFolder temp)
     private Exception? _refusal;
 
     private readonly FakeTimeProvider _clock = new();
-    private FileProjectStore Store => new(() => temp.File("projects"), Recycler, _clock);
+    private FileProjectStore Store => TestStores.Projects(temp, Recycler, _clock);
     private RecordingFolderRecycler? _recyclerOrNull;
     private RecordingFolderRecycler Recycler => _recyclerOrNull ??= new(temp.File("recycle-bin"));
     private FileStream? _open;

@@ -1,7 +1,6 @@
 using BookTranslator.Core.Downloads;
 using BookTranslator.Core.Jobs;
 using BookTranslator.Core.Platform;
-using BookTranslator.Core.Projects;
 using BookTranslator.Core.Translation;
 using Microsoft.Extensions.Logging;
 

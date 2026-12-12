@@ -17,7 +17,7 @@ Generated from the feature files. Do not edit by hand: run the tests with UPDATE
 
 | ID | Rule | Status | Scenarios | Cases | Gaps | Feature |
 |---|---|---|---|---|---|---|
-| Diagnostics.RejectedAnswerFile | A rejected answer is saved as one file named after its project, chunk, time and attempt, holding a header, what was asked and the answer as it came; files older than 14 days are deleted at start, and a failed save never stops a run. | ✅ | 6 | 7 |  | Diagnostics.feature |
+| Diagnostics.RejectedAnswerFile | A rejected answer is saved as one file named after its project, chunk, time and attempt, holding a header, what was asked and the answer as it came; files older than 14 days are deleted at start, and a failed save never stops a run. | ✅ | 7 | 8 |  | Diagnostics.feature |
 
 ## Engine
 
@@ -42,9 +42,9 @@ Generated from the feature files. Do not edit by hand: run the tests with UPDATE
 
 | ID | Rule | Status | Scenarios | Cases | Gaps | Feature |
 |---|---|---|---|---|---|---|
-| Jobs.Settle | When a full run ends, its queue entry follows how it ended: done when it succeeded, failed with its message when it failed, waiting at the head with the queue paused when it was paused or the app exited, and gone when it was removed; the queue then goes on with the next book unless it is paused. | ✅ | 6 | 6 |  | Jobs.feature |
-| Jobs.StepAside | A trial, a retranslation or a repair is not queued: a running full run steps aside for it and continues afterwards. Only one of them runs or waits at a time, none starts while the app exits, and stopping one does not stop the queue. | ✅ | 6 | 6 |  | Jobs.feature |
-| Jobs.Refusals | A full run, a retranslation or a repair with changed settings is refused at the button; a project's run settings are not restored or reset while its job runs; a missing project or profile is refused with its name. | ✅ | 6 | 7 |  | Jobs.feature |
+| Jobs.Settle | When a full run ends, its queue entry follows how it ended: done when it succeeded, failed with its message when it failed, waiting at the head with the queue paused when it was paused or the app exited, and gone when it was removed; the queue then goes on with the next book unless it is paused. | ✅ | 6 | 7 |  | Jobs.feature |
+| Jobs.StepAside | A trial, a retranslation or a repair is not queued: a running full run steps aside for it and continues afterwards. Only one of them runs or waits at a time, none starts while the app exits, and stopping one does not stop the queue. | ✅ | 8 | 8 |  | Jobs.feature |
+| Jobs.Refusals | A full run, a retranslation or a repair with changed settings is refused at the button; a project's run settings are not restored or reset while its job runs; a missing project or profile is refused with its name. | ✅ | 5 | 7 |  | Jobs.feature |
 | Jobs.EngineRestart | An engine that fails in the middle of a job is restarted once and the run continues from its chunk files; a second failure fails the job, and an engine that never got ready is not started again. | ✅ | 3 | 3 |  | Jobs.feature |
 | Jobs.ExitQuestion | An exit asks first while a job runs or waits, or while the queue waits for its start time with a waiting book; otherwise it asks nothing. | ✅ | 5 | 5 |  | Jobs.feature |
 
@@ -182,7 +182,7 @@ Generated from the feature files. Do not edit by hand: run the tests with UPDATE
 | StringTable.Repair | Fixing a stored translation asks only its open lines: a suspect line is asked again alone and goes to the supporting sources if it still fails; a given-up line goes to the supporting sources only. A given-up line stays open until it is accepted. The other lines and their warnings stay as they are. A batch that became missing or unreadable since the check is left out. | ✅ | 17 | 17 |  | StringTable.feature |
 | StringTable.SuspectLines | A translated line is suspect when it is its source unchanged although the source has four or more words and ends like a sentence (`.!?…。！？`); when it starts with a source of three or more words and goes on; or when it has three or more words and three or more lines of its batch have it. Any run of whitespace counts as one plain space. | ✅ | 7 | 26 |  | StringTable.feature |
 | StringTable.Accepted | A suspect line the user accepted is listed as accepted and is not asked again while its stored translation is the one that was accepted; taking the acceptance back makes it open again. | ✅ | 6 | 6 |  | StringTable.feature |
-| StringTable.LineEdit | A line edited by hand changes only that line and its warning, and a line that cannot be stored is refused. | ✅ | 5 | 8 |  | StringTable.feature |
+| StringTable.LineEdit | A line edited by hand changes only that line and its warning, and a line that cannot be stored is refused. | ✅ | 7 | 10 |  | StringTable.feature |
 | StringTable.SupportingUpload | A string table project accepts a supporting source of its own format in any language, unless the content is the same as the primary's or another supporting source's; the file name does not count. A book project accepts none. | ✅ | 11 | 13 |  | StringTable.feature |
 | StringTable.SupportingList | Supporting sources keep the order the user gives them; a new one goes to the end, and a removed one's file is deleted. | ✅ | 2 | 2 |  | StringTable.feature |
 | StringTable.SupportingPairing | A primary text gets, from each supporting source, the text of its first id in the primary file's order; nothing when that id is missing, when the text has no letter, or when its structural tokens differ from the primary text's. | ✅ | 1 | 7 |  | StringTable.feature |

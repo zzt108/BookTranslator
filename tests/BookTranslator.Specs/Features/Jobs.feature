@@ -18,13 +18,27 @@ Feature: Jobs
       Then the job of "book" leaves its entry failed with "boom"
       And the full run of "second" succeeds and its entry is done
 
-    Scenario: A pause while translating leaves the entry waiting at the head
+    Scenario Outline: A stop while translating leaves the entry waiting at the head and the queue paused
       Given a book of 3 chunks
       And the model holds request 2 until it is released
       When "book" is queued
       And request 2 is under way
-      And the user pauses the job queue
+      And <stop>
       And the held request is released
+      Then the job of "book" ends with "Paused."
+      And the job of "book" leaves its entry waiting at the head and the job queue paused
+
+      Examples:
+        | stop                          |
+        | the user pauses the job queue |
+        | the app exits                 |
+
+    Scenario: A pause while the engine starts leaves the entry waiting at the head and the queue paused
+      Given a book of 3 chunks
+      And the first engine start waits until it is cancelled
+      When "book" is queued
+      And the engine is starting
+      And the user pauses the job queue
       Then the job of "book" ends with "Paused."
       And the job of "book" leaves its entry waiting at the head and the job queue paused
 
@@ -51,16 +65,6 @@ Feature: Jobs
       And the job queue has no entry of "book"
       And the full run of "second" succeeds and its entry is done
 
-    Scenario: An exit leaves the running book waiting and the queue paused
-      Given a book of 3 chunks
-      And the model holds request 2 until it is released
-      When "book" is queued
-      And request 2 is under way
-      And the app exits
-      And the held request is released
-      Then the job of "book" ends with "Paused."
-      And the job of "book" leaves its entry waiting at the head and the job queue paused
-
   Rule: Jobs.StepAside
     A trial, a retranslation or a repair is not queued: a running full run steps aside for it and continues afterwards. Only one of them runs or waits at a time, none starts while the app exits, and stopping one does not stop the queue.
 
@@ -86,11 +90,29 @@ Feature: Jobs
       And the full run of "book" succeeds and its entry is done
       And the model was asked 4 times
 
+    Scenario: A trial asked while the engine starts drops the start and goes first
+      Given a book of 3 chunks
+      And the first engine start waits until it is cancelled
+      When "book" is queued
+      And the engine is starting
+      And a trial of 1 chunk of "book" is asked
+      Then the trial of "book" ends with "Done: trial 1/3."
+      And the full run of "book" succeeds and its entry is done
+      And the engine was started 2 times
+      And the model was asked 4 times
+
     Scenario: A repair with nothing open ends at once and does not start the engine
       Given a string table project with the texts "Alpha"
       When a repair of "book" is asked
       Then the repair of "book" ends with "Nothing to fix."
       And the engine was started 0 times
+
+    Scenario: A repair with a line left unchanged asks it again and starts the engine
+      Given a string table project with the texts "Das ist ein Test."
+      And batch 1 is stored as "[1] Das ist ein Test."
+      When a repair of "book" is asked
+      Then the repair of "book" ends with "Fixed 1 chunk: 1 line handled again, 0 still not translated."
+      And the engine was started 1 time
 
     Scenario: A second trial is refused while one waits
       Given a book of 3 chunks
@@ -125,19 +147,17 @@ Feature: Jobs
   Rule: Jobs.Refusals
     A full run, a retranslation or a repair with changed settings is refused at the button; a project's run settings are not restored or reset while its job runs; a missing project or profile is refused with its name.
 
-    Scenario: A book with a changed glossary is not queued
+    Scenario Outline: A request for a book with a changed glossary is refused
       Given a book of 3 chunks
       And a run was started with these settings
       When the glossary changes
-      And "book" is queued
+      And <request>
       Then the request is refused for the changed settings "GlossarySha256"
 
-    Scenario: A retranslation with a changed glossary is refused
-      Given a book of 3 chunks
-      And a run was started with these settings
-      When the glossary changes
-      And a retranslation of chunk 1 of "book" is asked
-      Then the request is refused for the changed settings "GlossarySha256"
+      Examples:
+        | request                                       |
+        | "book" is queued                              |
+        | a retranslation of chunk 1 of "book" is asked |
 
     Scenario: A repair with a changed glossary is refused
       Given a string table project with the texts "Alpha"
@@ -214,7 +234,7 @@ Feature: Jobs
     Scenario: A start time with a waiting book is asked about
       Given a book of 3 chunks
       When the user schedules "book" for "2026-12-07 14:00"
-      Then the exit question announces the start time "2026-12-07 14:00"
+      Then the exit question is "The queue waits to start at Mon 14:00. Exit anyway?"
 
     Scenario: A start time without a waiting book asks nothing
       Given a book of 3 chunks

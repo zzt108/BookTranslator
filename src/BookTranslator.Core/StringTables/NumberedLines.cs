@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Text.RegularExpressions;
 using System.Xml;
@@ -57,6 +58,22 @@ public static partial class NumberedLines
             if (!IsXmlText(parsed[i].Text)) throw new NumberedLinesException($"invalid character in {i + 1}");
         }
         return parsed.Select(p => p.Text).ToList();
+    }
+
+    /// <summary><see cref="Parse"/> without the exception: <paramref name="error"/> says what is wrong.</summary>
+    public static bool TryParse(string response, int count,
+        [NotNullWhen(true)] out IReadOnlyList<string>? lines, [NotNullWhen(false)] out string? error)
+    {
+        try
+        {
+            (lines, error) = (Parse(response, count), null);
+            return true;
+        }
+        catch (Exception ex) when (ex is NumberedLinesException or EmptyResponseException)
+        {
+            (lines, error) = (null, ex.Message);
+            return false;
+        }
     }
 
     /// <summary>
