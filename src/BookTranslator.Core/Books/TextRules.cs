@@ -15,6 +15,12 @@ public sealed class TextRules
     private static readonly Regex ChineseSentenceEnd =
         new(@"(?:[。！？…][。！？….!?」』”’）》]*|[.!?][。！？….!?」』”’）》]*(?=\s))\s*");
 
+    private static readonly Regex SpacedLineEnd = new(@"[.!?…:”""’)\]»›]$");
+
+    private static readonly Regex ChineseLineEnd = new(@"[。！？…」』”’）》]$");
+
+    private static readonly Regex SpacedParagraphStart = new(@"^[\p{Lu}""“‘'\-–—]");
+
     private readonly bool _chinese;
 
     private TextRules(bool chinese) => _chinese = chinese;
@@ -31,6 +37,13 @@ public sealed class TextRules
 
     /// <summary>What stands between two sentences put together again.</summary>
     public string SentenceGlue => _chinese ? "" : " ";
+
+    /// <summary>Whether a line ends a sentence. Chinese text also has Latin marks in it.</summary>
+    public bool EndsSentence(string line) =>
+        SpacedLineEnd.IsMatch(line) || _chinese && ChineseLineEnd.IsMatch(line);
+
+    /// <summary>Whether a line can be the first of a paragraph. Chinese has no upper case, so any line can.</summary>
+    public bool StartsParagraph(string line) => _chinese || SpacedParagraphStart.IsMatch(line);
 
     public int CountWords(string text) => _chinese ? CountChineseWords(text) : Regex.Matches(text, @"\S+").Count;
 

@@ -8,11 +8,21 @@ namespace BookTranslator.Core.Books;
 
 public static class BookReader
 {
-    public static Book Read(string path, int pdfPagesPerChapter) =>
+    /// <summary>
+    /// Goes up when the PDF reader cuts paragraphs differently; a run records it. Version 1 is the reader that split
+    /// every page on its own.
+    /// </summary>
+    public const int PdfReaderVersion = 2;
+
+    /// <summary>The reader version of a PDF source; null for every other kind of source.</summary>
+    public static int? PdfReaderVersionFor(string sourceFile) =>
+        Path.GetExtension(sourceFile).Equals(".pdf", StringComparison.OrdinalIgnoreCase) ? PdfReaderVersion : null;
+
+    public static Book Read(string path, int pdfPagesPerChapter, TextRules rules) =>
         Path.GetExtension(path).ToLowerInvariant() switch
         {
             ".epub" => EpubReader.Read(path),
-            ".pdf" => ReadPdf(path, pdfPagesPerChapter),
+            ".pdf" => ReadPdf(path, pdfPagesPerChapter, rules),
             ".txt" => PlainTextReader.Read(path),
             ".md" => MarkdownReader.Read(path),
             ".docx" => DocxReader.Read(path),
@@ -44,29 +54,24 @@ public static class BookReader
     // ---------------------------------------------------------------- PDF
     // PDFs have no real paragraphs or chapters, only positioned text. We guess.
 
-    static Book ReadPdf(string path, int pagesPerChapter)
+    static Book ReadPdf(string path, int pagesPerChapter, TextRules rules)
     {
         using var doc = PdfDocument.Open(path);
         string title = SourceTitle.Resolve(doc.Information.Title, path);
 
-        var chapters = new List<Chapter>();
-        var current = new List<string>();
+        // one text per page of the document, empty pages included: the paragraphs carry their page numbers
+        var pageTexts = doc.GetPages().Select(p => ContentOrderTextExtractor.GetText(p)).ToList();
+        var paragraphs = PdfPagesToParagraphs(pageTexts, rules);
+        var chapters = paragraphs
+            .GroupBy(p => (p.Page - 1) / pagesPerChapter)
+            .Select(g => new Chapter(g.Select(p => p.Text).ToList()))
+            .ToList();
         var pageStarts = new List<int>();   // per page: the index of its first paragraph in the whole book
-        int read = 0;
-        int pageNo = 0;
-        foreach (var page in doc.GetPages())
+        for (int page = 1, next = 0; page <= pageTexts.Count; page++)
         {
-            pageNo++;
-            pageStarts.Add(read + current.Count);
-            current.AddRange(PdfTextToParagraphs(ContentOrderTextExtractor.GetText(page)));
-            if (pageNo % pagesPerChapter == 0 && current.Count > 0)
-            {
-                chapters.Add(new Chapter(current));
-                read += current.Count;
-                current = new List<string>();
-            }
+            while (next < paragraphs.Count && paragraphs[next].Page < page) next++;
+            pageStarts.Add(next);
         }
-        if (current.Count > 0) chapters.Add(new Chapter(current));
         string[] authors = string.IsNullOrWhiteSpace(doc.Information.Author) ? [] : [doc.Information.Author.Trim()];
         var toc = new List<TocEntry>();
         if (doc.TryGetBookmarks(out var bookmarks)) AddBookmarks(bookmarks.Roots, level: 1, pageStarts, chapters, toc);
@@ -99,46 +104,159 @@ public static class BookReader
         return null;
     }
 
-    public static List<string> PdfTextToParagraphs(string pageText)
+    public static List<PdfParagraph> PdfPagesToParagraphs(IReadOnlyList<string> pageTexts, TextRules rules)
     {
-        var lines = pageText.Replace("\r", "").Split('\n')
+        var paragraphs = new List<PdfParagraph>();
+        bool lastIsHeading = false;
+        var pages = pageTexts.Select(CleanPage).ToList();
+        DropRunningHeaders(pages);
+        var widths = FullWidths(pages);
+        for (int i = 0; i < pages.Count; i++)
+        {
+            var page = SplitPage(pages[i], widths[i], rules);
+            if (page.Count == 0) continue;
+
+            // the page end only ends a paragraph when a sentence or a heading ends there
+            if (paragraphs.Count > 0 && !(lastIsHeading && !ContinuesIn(page[0].Text)) && !page[0].IsHeading
+                && !rules.EndsSentence(paragraphs[^1].Text))
+            {
+                paragraphs[^1] = paragraphs[^1] with { Text = Join(paragraphs[^1].Text, page[0].Text, rules) };
+                lastIsHeading = false;
+                page.RemoveAt(0);
+            }
+            paragraphs.AddRange(page.Select(p => new PdfParagraph(p.Text, i + 1)));
+            if (page.Count > 0) lastIsHeading = page[^1].IsHeading;
+        }
+        return paragraphs;
+    }
+
+    /// <summary>
+    /// The lines of a page without bare page numbers and the watermark of a download site. A line that held only the
+    /// watermark goes entirely, so it leaves no paragraph break.
+    /// </summary>
+    /// <summary>A line that starts in lower case goes on with the sentence of the line before it.</summary>
+    private static bool ContinuesIn(string line) => line.Length > 0 && char.IsLower(line[0]);
+
+    private static string Join(string text, string next, TextRules rules) =>
+        EndsHyphenated(text) && char.IsLower(next[0])
+            ? text[..^1] + next                 // de-hyphenate: "trans-" + "lation"
+            : text + rules.SentenceGlue + next;
+
+    private static List<string> CleanPage(string pageText) =>
+        pageText.Replace("\r", "").Split('\n')
             .Select(l => l.Trim())
-            .Where(l => !Regex.IsMatch(l, @"^\d{1,4}$")) // bare page numbers
+            .Select(l => (Line: Watermark.Replace(l, "").Trim(), WasEmpty: l.Length == 0))
+            .Where(l => l.WasEmpty || l.Line.Length > 0)
+            .Select(l => l.Line)
+            .Where(l => !Regex.IsMatch(l, @"^\d{1,4}$"))
             .ToList();
 
-        var nonEmpty = lines.Where(l => l.Length > 0).ToList();
-        // "full line" width = 80th percentile of line lengths; a clearly shorter line usually ends a paragraph
-        var sorted = nonEmpty.Select(l => l.Length).OrderBy(x => x).ToList();
-        double fullLen = sorted.Count > 0 ? sorted[Math.Min(sorted.Count - 1, (int)(sorted.Count * 0.8))] : 0;
+    private static readonly Regex Watermark = new(@"OceanofPDF\.com", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
-        var paragraphs = new List<string>();
+    private const char SoftHyphen = '\u00AD';
+
+    private static bool EndsHyphenated(string text) => text.Length > 0 && text[^1] is '-' or SoftHyphen;
+
+    /// <summary>Two pages away covers headers that alternate between odd and even pages.</summary>
+    private const int HeaderReach = 2;
+
+    /// <summary>
+    /// Drops the first or last line of a page when a page nearby has the same first or last line, page numbers in it
+    /// aside: a running header or footer.
+    /// </summary>
+    private static void DropRunningHeaders(List<List<string>> pages)
+    {
+        var first = pages.Select(lines => lines.FindIndex(l => l.Length > 0)).ToList();
+        var last = pages.Select(lines => lines.FindLastIndex(l => l.Length > 0)).ToList();
+        // the keys are taken before any line goes
+        var headers = pages.Select((lines, i) => first[i] < 0 ? null : HeaderKey(lines[first[i]])).ToList();
+        var footers = pages.Select((lines, i) => last[i] < 0 ? null : HeaderKey(lines[last[i]])).ToList();
+
+        for (int i = 0; i < pages.Count; i++)
+        {
+            bool header = IsRepeated(headers, i), footer = IsRepeated(footers, i);
+            if (footer) pages[i].RemoveAt(last[i]);
+            if (header && !(footer && first[i] == last[i])) pages[i].RemoveAt(first[i]);
+        }
+    }
+
+    private static string HeaderKey(string line) => Regex.Replace(Regex.Replace(line, @"\d+", "#"), @"\s+", " ");
+
+    private static bool IsRepeated(List<string?> keys, int page) =>
+        keys[page] is { } key
+        && Enumerable.Range(page - HeaderReach, 2 * HeaderReach + 1)
+            .Any(other => other != page && other >= 0 && other < keys.Count && keys[other] == key);
+
+    private const int LinesOfAFullPage = 5;
+
+    /// <summary>
+    /// The full line width of each page. A page with too few lines to tell takes the median of the other pages; when
+    /// there is no page with enough lines, its own.
+    /// </summary>
+    private static List<int> FullWidths(List<List<string>> pages)
+    {
+        var own = pages.Select(FullWidth).ToList();
+        var sparse = pages.Select(p => p.Count(l => l.Length > 0) < LinesOfAFullPage).ToList();
+        var measured = own.Where((_, i) => !sparse[i]).Order().ToList();
+        return measured.Count == 0
+            ? own
+            : own.Select((width, i) => sparse[i] ? measured[measured.Count / 2] : width).ToList();
+    }
+
+    /// <summary>"Full line" width: the 80th percentile of the line lengths.</summary>
+    private static int FullWidth(List<string> lines)
+    {
+        var sorted = lines.Where(l => l.Length > 0).Select(l => l.Length).Order().ToList();
+        return sorted.Count > 0 ? sorted[Math.Min(sorted.Count - 1, (int)(sorted.Count * 0.8))] : 0;
+    }
+
+    /// <summary>A paragraph of one page; a heading is never joined with other text.</summary>
+    private readonly record struct PageParagraph(string Text, bool IsHeading);
+
+    /// <summary>
+    /// A clearly shorter line that ends a sentence usually ends a paragraph; an empty line always does. A short line
+    /// without a sentence end that starts a paragraph is a heading, a paragraph of its own, unless the next line shows
+    /// that the sentence goes on.
+    /// </summary>
+    private static List<PageParagraph> SplitPage(List<string> lines, int fullWidth, TextRules rules)
+    {
+        var paragraphs = new List<PageParagraph>();
         var sb = new System.Text.StringBuilder();
         string prev = "";
 
+        static string Collapsed(string text) => Regex.Replace(text, @"\s+", " ").Trim();
+
         void Flush()
         {
-            var t = Regex.Replace(sb.ToString(), @"\s+", " ").Trim();
-            if (t.Length > 0) paragraphs.Add(t);
+            var t = Collapsed(sb.ToString());
+            if (t.Length > 0) paragraphs.Add(new PageParagraph(t, IsHeading: false));
             sb.Clear();
         }
 
-        foreach (var line in lines)
+        for (int i = 0; i < lines.Count; i++)
         {
+            var line = lines[i];
             if (line.Length == 0) { Flush(); prev = ""; continue; }
 
-            bool prevEndsSentence = Regex.IsMatch(prev, @"[.!?…:”""’]$");
-            bool prevIsShort = prev.Length > 0 && prev.Length < fullLen * 0.75;
-            bool startsNew = Regex.IsMatch(line, @"^[\p{Lu}""“‘'\-–—]");
-            if (sb.Length > 0 && prevEndsSentence && prevIsShort && startsNew) Flush();
+            bool prevIsShort = prev.Length > 0 && prev.Length < fullWidth * 0.75;
+            if (sb.Length > 0 && rules.EndsSentence(prev) && prevIsShort && rules.StartsParagraph(line)) Flush();
 
-            if (sb.Length > 0 && sb[^1] == '-' && line.Length > 0 && char.IsLower(line[0]))
-                sb.Length--;                       // de-hyphenate: "trans-" + "lation"
-            else if (sb.Length > 0)
-                sb.Append(' ');
-            sb.Append(line);
+            if (sb.Length == 0 && line.Length < fullWidth * 0.5 && !rules.EndsSentence(line) && !EndsHyphenated(line)
+                && !(i + 1 < lines.Count && ContinuesIn(lines[i + 1])))
+            {
+                paragraphs.Add(new PageParagraph(Collapsed(line), IsHeading: true));
+                prev = "";
+                continue;
+            }
+
+            var joined = sb.Length == 0 ? line : Join(sb.ToString(), line, rules);
+            sb.Clear().Append(joined);
             prev = line;
         }
         Flush();
         return paragraphs;
     }
 }
+
+/// <summary>A paragraph of a PDF and the page (1-based) of its first line.</summary>
+public sealed record PdfParagraph(string Text, int Page);

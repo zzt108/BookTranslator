@@ -1,4 +1,5 @@
 using System.Globalization;
+using BookTranslator.Core.Books;
 using BookTranslator.Core.Engine;
 using BookTranslator.Core.Projects;
 
@@ -20,6 +21,7 @@ public static class RunRestore
             PdfPagesPerChapter = was.PdfPagesPerChapter,
         };
 
+        // the new fingerprint is the receiver, so the PDF reader check never fires: a profile match must not depend on it
         bool Matches(ModelProfile p) =>
             RunFingerprint.Create(restored, p, run.Glossary, was.SourceLayout).Diff(was).Count == 0;
 
@@ -29,7 +31,9 @@ public static class RunRestore
         if (profile is null)
             unrestored.Add(string.Create(CultureInfo.InvariantCulture,
                 $"No profile uses {was.ModelFile} with temperature {was.Temperature} any more."));
-        if (was.SourceLayout is { } layout && layoutOf(restored) is { } now && now != layout)
+        bool otherReader = BookReader.PdfReaderVersionFor(restored.SourceFile) is { } version
+                           && (was.PdfReader ?? 1) != version;
+        if (otherReader || was.SourceLayout is { } layout && layoutOf(restored) is { } now && now != layout)
             unrestored.Add("The chunks of the source changed (new app version); reset the run.");
         return new RestoredSettings(
             profile is null ? restored : restored with { ProfileId = profile.Id },

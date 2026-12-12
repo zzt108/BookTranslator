@@ -46,6 +46,9 @@ public interface ITranslationSource
     /// <summary>The hash of the chunk layout of a book, or of the batch plan of a string table.</summary>
     string? LayoutHash { get; }
 
+    /// <summary>The version of the reader that cuts the source; null when a run does not depend on one.</summary>
+    int? ReaderVersion { get; }
+
     IChunkTranslator Translator { get; }
 
     /// <summary>Checks an edited translation; throws <see cref="InvalidOperationException"/> when it is refused.</summary>
@@ -74,10 +77,15 @@ public static class TranslationSources
 
     /// <summary>
     /// Stored chunks of a started run are mapped back by cutting the source again, so they are only touched while the
-    /// cut is still the one the run started with. A run that recorded no layout always passes.
+    /// cut is still the one the run started with. A run that recorded no layout passes the layout check; a PDF run of another
+    /// reader version is refused all the same.
     /// </summary>
     public static void EnsureSameLayout(ITranslationSource source, ProjectPaths paths)
     {
+        // checked first: a run that recorded no layout would pass the layout check although the reader cuts differently
+        if (source.ReaderVersion is { } now && RunManifest.Load(paths) is { } run && (run.Fingerprint.PdfReader ?? 1) != now)
+            throw new InvalidOperationException(
+                "The PDF reader changed since the run started (new app version); reset the run.");
         if (source.LayoutHash is { } hash && RunManifest.Load(paths)?.Fingerprint.SourceLayout is { } was && was != hash)
             throw new InvalidOperationException(
                 "The chunks of the source changed since the run started; restore the previous settings or reset the run.");

@@ -48,6 +48,15 @@ public sealed class DriftSteps(RunContext context)
         File.WriteAllText(context.Paths.RunJson, json.ToJsonString());
     }
 
+    /// <summary>A run of the first PDF reader has no reader version in its run.json.</summary>
+    [Given("the run was read by the first PDF reader")]
+    public void GivenFirstPdfReader()
+    {
+        var json = JsonNode.Parse(File.ReadAllText(context.Paths.RunJson))!;
+        json["fingerprint"]!.AsObject().Remove("pdfReader").Should().BeTrue();
+        File.WriteAllText(context.Paths.RunJson, json.ToJsonString());
+    }
+
     [Given("a chunk file {} exists")]
     public void GivenChunkFile(TextArg file)
     {

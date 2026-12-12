@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.IO.Compression;
 using BookTranslator.Core.Books;
 using Reqnroll;
@@ -10,7 +11,7 @@ public sealed class ReadingSteps(TempFolder temp, RunContext context)
 {
     private readonly List<(string Id, string Href, string File, string Text)> _items = [];
     private readonly List<string> _spine = [];
-    private readonly List<string> _pageLines = [];
+    private readonly List<(int Page, string Line)> _pageLines = [];
     private IReadOnlyList<string> _paragraphs = [];
     private Book? _book;
 
@@ -30,12 +31,24 @@ public sealed class ReadingSteps(TempFolder temp, RunContext context)
         _paragraphs = BookReader.HtmlToParagraphs(html.Value!);
     }
 
+    /// <summary>The optional page column puts the lines on several pages; a number left out is an empty page.</summary>
     [Given("a PDF page with the lines:")]
-    public void GivenPageLines(DataTable table) =>
-        _pageLines.AddRange(table.Rows.Select(r => Cell(r, "line")));
+    public void GivenPageLines(DataTable table)
+    {
+        bool paged = table.Header.Contains("page");
+        _pageLines.AddRange(table.Rows.Select(r =>
+            (paged ? int.Parse(r["page"], CultureInfo.InvariantCulture) : 1, Cell(r, "line"))));
+    }
 
     [When("the page is split into paragraphs")]
-    public void WhenPageIsSplit() => _paragraphs = BookReader.PdfTextToParagraphs(string.Join('\n', _pageLines));
+    public void WhenPageIsSplit()
+    {
+        var pages = Enumerable.Range(1, _pageLines.Max(l => l.Page))
+            .Select(page => string.Join('\n', _pageLines.Where(l => l.Page == page).Select(l => l.Line)))
+            .ToList();
+        _paragraphs = BookReader.PdfPagesToParagraphs(pages, TextRules.For(context.Project.From))
+            .Select(p => p.Text).ToList();
+    }
 
     [Then("the paragraphs are {}")]
     public void ThenParagraphsAre(ListArg expected) => _paragraphs.Should().Equal(expected.Items);
@@ -61,13 +74,14 @@ public sealed class ReadingSteps(TempFolder temp, RunContext context)
                 $"<package><metadata><title>T</title></metadata><manifest>{manifest}</manifest><spine>{spine}</spine></package>");
             foreach (var item in _items) Add(zip, "OEBPS/" + item.File, $"<html><body><p>{item.Text}</p></body></html>");
         }
-        _book = BookReader.Read(path, pdfPagesPerChapter: 15);
+        _book = BookReader.Read(path, pdfPagesPerChapter: 15, TextRules.Spaced);
     }
 
     [When("the source book is read")]
     public void WhenSourceBookIsRead()
     {
-        _book = BookReader.Read(context.Paths.Source(context.Project.SourceFile), pdfPagesPerChapter: 15);
+        _book = BookReader.Read(context.Paths.Source(context.Project.SourceFile), pdfPagesPerChapter: 15,
+            TextRules.For(context.Project.From));
         _paragraphs = _book.Chapters.SelectMany(c => c.Paragraphs).ToList();
     }
 
@@ -76,7 +90,8 @@ public sealed class ReadingSteps(TempFolder temp, RunContext context)
 
     [When("the source book is read with {int} page(s) per chapter")]
     public void WhenSourceBookIsReadInPages(int pages) =>
-        _book = BookReader.Read(context.Paths.Source(context.Project.SourceFile), pages);
+        _book = BookReader.Read(context.Paths.Source(context.Project.SourceFile), pages,
+            TextRules.For(context.Project.From));
 
     [Then("the book title is {}")]
     public void ThenBookTitleIs(TextArg expected) => _book!.Title.Should().Be(expected.Value);

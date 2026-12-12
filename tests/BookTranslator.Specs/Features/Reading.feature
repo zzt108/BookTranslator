@@ -54,7 +54,7 @@ Feature: Reading
       Then the chapters are "one"
 
   Rule: Reading.PdfParagraphs
-    PDF text is rebuilt into paragraphs: bare page numbers are dropped, hyphenated words are joined, and a clearly short line that ends a sentence ends the paragraph.
+    PDF text is rebuilt into paragraphs: bare page numbers and the OceanofPDF.com watermark are dropped, hyphenated words are joined, and a clearly short line that ends a sentence ends the paragraph. In Chinese text the Chinese sentence ends count, any line may start a paragraph, and lines are joined without a space.
 
     Scenario: A bare page number is dropped
       Given a PDF page with the lines:
@@ -88,6 +88,246 @@ Feature: Reading
         | "The next sentence also fills the page width fully" |
       When the page is split into paragraphs
       Then the paragraphs are "This line is long and fills the whole page width. The next sentence also fills the page width fully"
+
+    Scenario: The watermark is removed from a line
+      Given a PDF page with the lines:
+        | line                       |
+        | "Some text OceanofPDF.com" |
+      When the page is split into paragraphs
+      Then the paragraphs are "Some text"
+
+    Scenario: A watermark line does not break a sentence
+      Given a PDF page with the lines:
+        | line                          |
+        | "First half of the sentence"  |
+        | "OceanofPDF.com"              |
+        | "second half of the sentence." |
+      When the page is split into paragraphs
+      Then the paragraphs are "First half of the sentence second half of the sentence."
+
+    Scenario: A soft hyphen joins a word
+      Given a PDF page with the lines:
+        | line    |
+        | "blei­" |
+        | "ben"   |
+      When the page is split into paragraphs
+      Then the paragraphs are "bleiben"
+
+    Scenario: A short Chinese line that ends a sentence ends the paragraph
+      Given the project translates from "Chinese" to "Hungarian"
+      And a PDF page with the lines:
+        | line                   |
+        | "这是一本关于心灵和意识的很长的书里的第一行" |
+        | "它在这里结束。"               |
+        | "然后下一个段落开始了并且又是很长的一行文字" |
+      When the page is split into paragraphs
+      Then the paragraphs are "这是一本关于心灵和意识的很长的书里的第一行它在这里结束。", "然后下一个段落开始了并且又是很长的一行文字"
+
+  Rule: Reading.PdfRunningHeaders
+    The first or last line of a page is a running header or footer when the same line, digits ignored, is the first or last line of a page up to two pages before or after it; it is dropped from both pages.
+
+    Scenario: A header on two pages is dropped from both
+      Given a PDF page with the lines:
+        | page | line |
+        | 1    | "THE TWO PARADIGMS"                                  |
+        | 1    | "This line is long and fills the whole page width"   |
+        | 1    | "This line is long and fills the whole page width."  |
+        | 2    | "THE TWO PARADIGMS"                                  |
+        | 2    | "The second page ends with another line as long."    |
+      When the page is split into paragraphs
+      Then the paragraphs are "This line is long and fills the whole page width This line is long and fills the whole page width.", "The second page ends with another line as long."
+
+    Scenario: A header that differs only in its page number is dropped
+      Given a PDF page with the lines:
+        | page | line |
+        | 1    | "Introduction 137"                                   |
+        | 1    | "there were"                                         |
+        | 2    | "Introduction 138"                                   |
+        | 2    | "times that I felt."                                 |
+      When the page is split into paragraphs
+      Then the paragraphs are "there were times that I felt."
+
+    Scenario: Chapter openers far apart are kept
+      Given a PDF page with the lines:
+        | page | line |
+        | 1    | "Chapter 1"                                          |
+        | 1    | "First text."                                        |
+        | 2    | "Second page."                                       |
+        | 3    | "Third page."                                        |
+        | 4    | "Fourth page."                                       |
+        | 5    | "Chapter 2"                                          |
+        | 5    | "Fifth text."                                        |
+      When the page is split into paragraphs
+      Then the paragraphs are "Chapter 1 First text.", "Second page.", "Third page.", "Fourth page.", "Chapter 2 Fifth text."
+
+    Scenario: A header on every other page is dropped
+      Given a PDF page with the lines:
+        | page | line |
+        | 1    | "THE TWO PARADIGMS"                                  |
+        | 1    | "First text."                                        |
+        | 2    | "Second page."                                       |
+        | 3    | "THE TWO PARADIGMS"                                  |
+        | 3    | "Third text."                                        |
+      When the page is split into paragraphs
+      Then the paragraphs are "First text.", "Second page.", "Third text."
+
+  Rule: Reading.PdfHeadings
+    A single short line without a sentence end that starts a paragraph and is not followed by a line starting in lower case is a heading: it is a paragraph of its own and is never joined with the text after it or across a page.
+
+    Scenario: A heading after an empty line
+      Given a PDF page with the lines:
+        | line                                               |
+        | "This line is long and fills the whole page width." |
+        | ""                                                 |
+        | "A New Section"                                    |
+        | "This line is long and fills the whole page width." |
+      When the page is split into paragraphs
+      Then the paragraphs are "This line is long and fills the whole page width.", "A New Section", "This line is long and fills the whole page width."
+
+    Scenario: Runs of spaces in a heading become one space
+      Given a PDF page with the lines:
+        | line                                               |
+        | "A   New   Section"                                |
+        | "This line is long and fills the whole page width." |
+      When the page is split into paragraphs
+      Then the paragraphs are "A New Section", "This line is long and fills the whole page width."
+
+    Scenario: A heading at the start of a page
+      Given a PDF page with the lines:
+        | line                                               |
+        | "A New Section"                                    |
+        | "This line is long and fills the whole page width." |
+      When the page is split into paragraphs
+      Then the paragraphs are "A New Section", "This line is long and fills the whole page width."
+
+    Scenario: A heading after a short line that ends a sentence
+      Given a PDF page with the lines:
+        | line                                               |
+        | "This line is long and fills the whole page width." |
+        | "Short end."                                       |
+        | "A New Section"                                    |
+        | "This line is long and fills the whole page width." |
+      When the page is split into paragraphs
+      Then the paragraphs are "This line is long and fills the whole page width. Short end.", "A New Section", "This line is long and fills the whole page width."
+
+    Scenario: A short line ending in a hyphen is not a heading
+      Given a PDF page with the lines:
+        | line                                               |
+        | "This line is long and fills the whole page width." |
+        | ""                                                 |
+        | "A short-"                                         |
+        | "Lived thought, and then a long enough line here." |
+      When the page is split into paragraphs
+      Then the paragraphs are "This line is long and fills the whole page width.", "A short- Lived thought, and then a long enough line here."
+
+    Scenario: A short line followed by a lower-case line is not a heading
+      Given a PDF page with the lines:
+        | line |
+        | "It is the"                                          |
+        | "extensions that matter, as this long line shows."   |
+      When the page is split into paragraphs
+      Then the paragraphs are "It is the extensions that matter, as this long line shows."
+
+    Scenario: A short line that continues in lower case on the next page is not a heading
+      Given a PDF page with the lines:
+        | page | line |
+        | 1    | "This line is long and fills the whole page width."  |
+        | 1    | "Short end."                                         |
+        | 1    | "In psychiatry"                                      |
+        | 2    | "some of the extensions were pointed out early."     |
+      When the page is split into paragraphs
+      Then the paragraphs are "This line is long and fills the whole page width. Short end.", "In psychiatry some of the extensions were pointed out early."
+
+    Scenario: A page of one short line is one paragraph
+      Given a PDF page with the lines:
+        | line            |
+        | "A New Section" |
+      When the page is split into paragraphs
+      Then the paragraphs are "A New Section"
+
+  Rule: Reading.PdfPageJoin
+    A paragraph that runs over a page end stays one paragraph: the last paragraph of a page is joined with the first of the next page with text when it does not end a sentence and neither is a heading. A joined paragraph belongs to the page and chapter where it starts.
+
+    Scenario: A sentence that runs over a page end is one paragraph
+      Given a PDF page with the lines:
+        | page | line |
+        | 1    | "there were"                                         |
+        | 2    | "times that I felt."                                 |
+      When the page is split into paragraphs
+      Then the paragraphs are "there were times that I felt."
+
+    Scenario: A page that ends a sentence ends the paragraph
+      Given a PDF page with the lines:
+        | page | line |
+        | 1    | "This line is long and fills the whole page width."  |
+        | 2    | "Next one."                                          |
+      When the page is split into paragraphs
+      Then the paragraphs are "This line is long and fills the whole page width.", "Next one."
+
+    Scenario: A capital letter can continue a sentence
+      Given a PDF page with the lines:
+        | page | line |
+        | 1    | "said to"                                            |
+        | 2    | "Freud that it was."                                 |
+      When the page is split into paragraphs
+      Then the paragraphs are "said to Freud that it was."
+
+    Scenario: A word hyphenated over a page end is joined
+      Given a PDF page with the lines:
+        | page | line |
+        | 1    | "trans-"                                             |
+        | 2    | "lation."                                            |
+      When the page is split into paragraphs
+      Then the paragraphs are "translation."
+
+    Scenario: A heading at a page end is not joined
+      Given a PDF page with the lines:
+        | page | line |
+        | 1    | "This line is long and fills the whole page width."  |
+        | 1    | "Short end."                                         |
+        | 1    | "The State of Ecstasy"                               |
+        | 2    | "The second page ends with another line as long."    |
+      When the page is split into paragraphs
+      Then the paragraphs are "This line is long and fills the whole page width. Short end.", "The State of Ecstasy", "The second page ends with another line as long."
+
+    Scenario: An empty page does not end the paragraph
+      Given a PDF page with the lines:
+        | page | line |
+        | 1    | "there were"                                         |
+        | 3    | "times that I felt."                                 |
+      When the page is split into paragraphs
+      Then the paragraphs are "there were times that I felt."
+
+    Scenario: Chinese pages are joined without a space
+      Given the project translates from "Chinese" to "Hungarian"
+      And a PDF page with the lines:
+        | page | line |
+        | 1    | "他说"                                                 |
+        | 2    | "了一句话。"                                              |
+      When the page is split into paragraphs
+      Then the paragraphs are "他说了一句话。"
+
+    Scenario: A sparse page is measured by the width of the full pages
+      Given a PDF page with the lines:
+        | page | line |
+        | 1    | "This line is long and fills the whole page width"   |
+        | 1    | "This line is long and fills the whole page width"   |
+        | 1    | "This line is long and fills the whole page width"   |
+        | 1    | "This line is long and fills the whole page width"   |
+        | 1    | "This line is long and fills the whole page width."  |
+        | 2    | "A New Section"                                      |
+        | 2    | "Tail of it."                                        |
+      When the page is split into paragraphs
+      Then the paragraphs are "This line is long and fills the whole page width This line is long and fills the whole page width This line is long and fills the whole page width This line is long and fills the whole page width This line is long and fills the whole page width.", "A New Section", "Tail of it."
+
+    Scenario: A joined paragraph belongs to the chapter where it starts
+      Given a source PDF with the pages:
+        | text    |
+        | "Runs"  |
+        | "on."   |
+        | "Next." |
+      When the source book is read with 1 page per chapter
+      Then the chapters are "Runs on.", "Next."
 
   Rule: Reading.SourceTitle
     The book's title is the title in the source metadata (EPUB `dc:title`, PDF document title, DOCX `dc:title`, Markdown front matter `title`). A plain text source, and a Markdown source without a front matter title, has the file name as its title. An empty or placeholder title (Untitled with or without a number, Unknown, No title, Title, Document) gives the source file name instead, and a catalogue string joined by ` -- ` keeps only its first part; a placeholder left after the cut also gives the file name.
@@ -586,6 +826,20 @@ Feature: Reading
         | title  | page | level |
         | "Part" | 2    | 1     |
         | "End"  | 4    | 1     |
+      When the source book is read with 15 pages per chapter
+      Then the table of contents is:
+        | label  | level | chapter | paragraph |
+        | "Part" | 1     | 1       | 2         |
+
+    Scenario: A bookmark on a page that only continues a paragraph targets the next one
+      Given a source PDF with the pages:
+        | text    |
+        | "Runs"  |
+        | "on."   |
+        | "Next." |
+      And the PDF bookmarks:
+        | title  | page | level |
+        | "Part" | 2    | 1     |
       When the source book is read with 15 pages per chapter
       Then the table of contents is:
         | label  | level | chapter | paragraph |
