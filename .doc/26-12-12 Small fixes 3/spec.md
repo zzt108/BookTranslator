@@ -17,7 +17,7 @@ Two UI fixes in `BookTranslator.App` (Blazor Server, interactive router).
 | File | Change |
 |---|---|
 | `src/BookTranslator.App/Components/Pages/Project.razor` | `NavigationLock`, one pending "leave" for tab and link, no question after Delete |
-| `src/BookTranslator.App/Components/ProjectTabs/SourceTab.razor` | the Title input reports on every keystroke |
+| `src/BookTranslator.App/Components/ProjectTabs/SourceTab.razor` | the Title input reports on every keystroke, warning text |
 | `src/BookTranslator.App/Components/Pages/Projects.razor` | hint text |
 | `.doc/plans-issues.md` | close the two backlog entries |
 
@@ -62,6 +62,11 @@ No new class or interface: one page owns the question, and there is one user of 
 `@bind="_title"` reports the value when the field loses focus, so F5 while still typing would not count as unsaved.
 Add `@bind:event="oninput"`. The number inputs keep the default: with `oninput` an emptied number field snaps back to
 the old value while typing.
+
+### Warning (`SourceTab.razor`)
+
+"Unsaved changes: press Save, or your changes will be discarded." (asked by the user after the manual check; it
+replaces "... or a job runs with the saved settings").
 
 ### Hint (`Projects.razor`)
 
