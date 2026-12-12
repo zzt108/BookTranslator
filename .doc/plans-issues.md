@@ -120,12 +120,6 @@ Both Low. A hand-edited `queue.json` with two `Running` entries: `QueueFile.Load
 queue stays idle. `JobService.SleepAsync` naps 15 s when the start time has just been reached, so a start can be up to
 15 s late. Evidence: `.doc/26-12-07 Translation queue/` `review.md` F3 and F4.
 
-### A book run dies on one chunk whose answer is cut off (2026-12-12)
-
-Seen on "The Holotropic Mind" (2026-12-11 22:25): chunk `0016_0001` (bibliography) was cut off at the length limit three
-times and the whole full run failed at 120/122. Reproduced on 2026-12-12: with the previous passage as context the model
-loops in 7 of 10 answers, without it in 0 of 10. Feature folder: `.doc/26-12-12 Book cut-off chunk bug/` (Phase 1).
-
 ### Footnote marks of a DOCX book are dropped by the model (2026-12-12)
 
 A one-chunk DOCX with two footnotes lost both `[^n]` marks in 2 of 2 real-model runs, so the EPUB has no links and the
@@ -374,6 +368,11 @@ asking the model. Out of scope of the supporting sources feature (D7).
 ## Done
 
 Kept as one-liners; the details live in the feature folders.
+
+- **A book run dies on one chunk whose answer is cut off** (2026-12-12): `.doc/26-12-12 Book cut-off chunk bug/`, rule
+  `Run.BadAnswer` (PR #28). A bad answer is asked again without the previous passage; a chunk that still has none keeps
+  its source text and is asked again by the next run; three in a row fail the job. Manual check with the real model
+  pending (task 7).
 
 - **The job ETA stands still between chunks and shows no finish time** (2026-12-11): `.doc/26-12-11 Small fixes 2/`,
   rule `Run.RemainingTime` (PR #25). The estimate counts only the model calls, the job line counts down every second

@@ -136,7 +136,7 @@ Feature: Run
       And the project has no chunks and no run manifest
 
   Rule: Run.Resume
-    A run translates only the chunks that are not there yet; half-written files are removed; the output is written even when nothing was left to translate.
+    A run translates the chunks that are not there yet and those that kept their source text; half-written files are removed; the output is written even when nothing was left to translate.
 
     Scenario: Existing chunks are not translated again
       Given a book of 5 chunks
@@ -159,6 +159,40 @@ Feature: Run
       When the book is translated
       Then the model was asked 0 times
       And the output is written
+
+    Scenario: A chunk that kept its source text is asked again
+      Given a book of 3 chunks
+      And a run was started with these settings
+      And the chunks "1", "3" are already translated
+      And chunk 2 kept its source text
+      When the book is translated
+      Then the model was asked for the chunks "2"
+      And chunk 2 is stored as "T1"
+      And the run summary is "3/3 chunks"
+      And the run does not need the model
+
+    Scenario: Only the kept and the missing chunks are asked
+      Given a book of 4 chunks
+      And a run was started with these settings
+      And the chunks "1", "3" are already translated
+      And chunk 2 kept its source text
+      When the book is translated
+      Then the model was asked for the chunks "2", "4"
+
+    Scenario: A kept chunk alone needs the model
+      Given a book of 2 chunks
+      And a run was started with these settings
+      And the chunks "1" are already translated
+      And chunk 2 kept its source text
+      Then the run needs the model
+
+    Scenario: A source text saved on Review is accepted and not asked again
+      Given a book of 2 chunks
+      And a run was started with these settings
+      And the chunks "1" are already translated
+      And chunk 2 kept its source text
+      When chunk 2 is edited to "Source 2."
+      Then the run does not need the model
 
   Rule: Run.TrialLimit
     A trial translates the first chunks of the book into a folder of its own, per profile.
@@ -207,6 +241,14 @@ Feature: Run
       And every request takes 10 seconds
       When the book is translated
       Then the remaining time after chunk 1 is 10 seconds
+
+    Scenario: A chunk that kept its source text counts in the remaining time
+      Given a book with chunks of "10", "100" words
+      And a run was started with these settings
+      And chunk 2 kept its source text
+      And every request takes 10 seconds
+      When the book is translated
+      Then the remaining time after chunk 1 is 100 seconds
 
     Scenario: A repair estimates from the asked lines
       Given a string table project with the texts "Das ist ein Test.", "Das ist auch ein Test."
@@ -293,3 +335,105 @@ Feature: Run
       When batch 1 is translated again
       Then the notes are "0001_0001: retry 1 (missing 2)", "0001_0001: retry 2 (missing 2)", "0001_0001: asking 2 strings one by one (missing 2)"
 
+  Rule: Run.BadAnswer
+    A book chunk without a usable answer after three tries keeps its source text with a warning, and the run goes on; its summary counts such chunks. Three such chunks in a row fail the job. A failure of the model server still fails the job. Translating one chunk again never replaces its translation with the source.
+
+    Scenario: A chunk cut off three times keeps its source text
+      Given a book of 3 chunks
+      And the first model response is "A"
+      And the model's answer is cut off
+      And the model's answer is cut off
+      And the model's answer is cut off
+      When the book is translated
+      Then chunk 2 is stored as "Source 2."
+      And the run warns "Not translated, the source text is kept: The model's answer was cut off at the length limit." for chunk 2
+      And the model was asked 5 times
+      And the run summary is "3/3 chunks, 1 not translated"
+      And the output is written
+
+    Scenario: A kept chunk is reported in the notes
+      Given a book of 1 chunks
+      And the model's answer is cut off 3 times
+      When the book is translated
+      Then the notes are "0001_0001: retry 1 (The model's answer was cut off at the length limit.)", "0001_0001: retry 2 (The model's answer was cut off at the length limit.)", "0001_0001: not translated, the source text is kept (The model's answer was cut off at the length limit.)"
+
+    Scenario: A chunk answered empty three times keeps its source text
+      Given a book of 3 chunks
+      And the first model response is "A"
+      And the model answers ""
+      And the model answers ""
+      And the model answers ""
+      When the book is translated
+      Then chunk 2 is stored as "Source 2."
+      And the run warns "Not translated, the source text is kept: The model returned an empty response." for chunk 2
+      And the run summary is "3/3 chunks, 1 not translated"
+
+    Scenario: A trial keeps the source text too
+      Given a book of 2 chunks
+      And the first model response is "A"
+      And the model's answer is cut off
+      And the model's answer is cut off
+      And the model's answer is cut off
+      When a trial of 2 chunks is run
+      Then the run summary is "trial 2/2, 1 not translated"
+
+    Scenario: A failure of the model server still fails the job
+      Given a book of 2 chunks
+      And the model fails with "down"
+      And the model fails with "down"
+      And the model fails with "down"
+      When the book is translated and the run fails
+      Then the run failed with "down"
+
+    Scenario: Translating again never replaces a translation with the source
+      Given a book of 2 chunks
+      And the first model response is "A\n\nB"
+      When the book is translated
+      Given the model's answer is cut off
+      And the model's answer is cut off
+      And the model's answer is cut off
+      When chunk 1 is translated again and it fails
+      Then the run failed with "cut off"
+      And chunk 1 is stored as "A\n\nB"
+      And the run warns "Paragraph count 2/1" for chunk 1
+
+    Scenario: Three chunks in a row without an answer fail the job
+      Given a book of 5 chunks
+      And the first model response is "A"
+      And the model's answer is cut off 9 times
+      When the book is translated and the run fails
+      Then the run failed with "3 chunks in a row got no usable answer. The model's answer was cut off at the length limit. Finished chunks are kept. Add the book to the queue again"
+      And the chunk folder holds 3 chunks and no output is written
+
+    Scenario: A trial with three chunks in a row without an answer suggests another profile
+      Given a book of 3 chunks
+      And the model's answer is cut off 9 times
+      When a trial of 3 chunks is run and fails
+      Then the run failed with "Try another profile"
+
+    Scenario: A usable answer starts the count again
+      Given a book of 5 chunks
+      And the model's answer is cut off 6 times
+      And the model answers "Good."
+      And the model's answer is cut off 6 times
+      When the book is translated
+      Then the run summary is "5/5 chunks, 4 not translated"
+      And the output is written
+
+    Scenario: A chunk already on disk does not start the count again
+      Given a book of 4 chunks
+      And the chunks "3" are already translated
+      And the model's answer is cut off 9 times
+      When the book is translated and the run fails
+      Then the run failed with "3 chunks in a row"
+      And the model was asked 9 times
+
+    Scenario: Chunks asked again do not count towards the three in a row
+      Given a book of 3 chunks
+      And a run was started with these settings
+      And chunk 1 kept its source text
+      And chunk 2 kept its source text
+      And the model's answer is cut off 9 times
+      When the book is translated
+      Then the run summary is "3/3 chunks, 3 not translated"
+      And the output is written

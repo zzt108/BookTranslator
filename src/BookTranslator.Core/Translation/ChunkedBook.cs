@@ -118,15 +118,26 @@ public sealed partial class BookSource : ITranslationSource
 
         public async Task<ChunkTranslation> TranslateAsync(ChunkJob job, CancellationToken ct)
         {
-            var messages = PromptStrategies.For(job.Profile.Request.Prompt).Build(new TranslationRequest(
-                job.Chunk.Text, job.Previous is null ? null : Tail(job.Previous), job.From, job.To, job.Glossary));
+            var strategy = PromptStrategies.For(job.Profile.Request.Prompt);
+            IReadOnlyList<ChatMessage> Messages(string? previous) => strategy.Build(
+                new TranslationRequest(job.Chunk.Text, previous, job.From, job.To, job.Glossary));
+            var messages = Messages(job.Previous is null ? null : Tail(job.Previous));
             var limit = OutputLimit.For(job.Chunk.Text, job.Profile.Request);
             int requests = 0;
             var (answered, result) = await job.Retry.ExecuteAsync(async token =>
             {
                 requests++;
-                var answer = await job.Llm.ChatAsync(messages, job.Profile.Request, limit, token);
-                return (ResponseCleaner.Clean(answer.Text), answer);
+                try
+                {
+                    var answer = await job.Llm.ChatAsync(messages, job.Profile.Request, limit, token);
+                    return (ResponseCleaner.Clean(answer.Text), answer);
+                }
+                catch (BadAnswerException)
+                {
+                    // the model can loop on the previous passage, so a bad answer is asked again without it
+                    messages = Messages(null);
+                    throw;
+                }
             }, job.OnRetry, ct);
             var translated = string.Join("\n\n", answered);
             var warning = FootnoteMarkCheck.Join(
