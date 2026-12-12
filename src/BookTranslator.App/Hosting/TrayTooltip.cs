@@ -1,5 +1,6 @@
 using BookTranslator.App.Services;
 using BookTranslator.Core.Engine;
+using BookTranslator.Core.Jobs;
 using BookTranslator.Core.Status;
 
 namespace BookTranslator.App.Hosting;

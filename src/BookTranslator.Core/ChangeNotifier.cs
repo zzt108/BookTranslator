@@ -1,4 +1,6 @@
-namespace BookTranslator.App.Services;
+using Microsoft.Extensions.Logging;
+
+namespace BookTranslator.Core;
 
 /// <summary>
 /// "Something changed" for the pages. A subscription is disposed with its component; the count is logged at

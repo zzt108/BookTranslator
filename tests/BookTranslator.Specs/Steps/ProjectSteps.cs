@@ -6,6 +6,7 @@ using System.Text.Json.Nodes;
 using BookTranslator.Core;
 using BookTranslator.Core.Books;
 using BookTranslator.Core.Projects;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Time.Testing;
 using Reqnroll;
 using SpecCatalog;
@@ -86,17 +87,20 @@ public sealed class ProjectSteps(TempFolder temp)
     private ReceivedBook? _pending;
     private IReadOnlyList<TranslationProject> _alreadyIn = [];
 
-    /// <summary>The way <c>ProjectService.UploadAsync</c> drives the store: receive, find by source, create when no match.</summary>
+    private ProjectService? _service;
+
+    private ProjectService Service => _service ??=
+        new(Store, new FakeProfileStore(() => []), new FakeProjectJobs(), NullLogger<ProjectService>.Instance);
+
     [Given("the book {} with content {word} was uploaded")]
     [When("the book {} with content {word} is uploaded")]
     public async Task WhenUploadedWithContent(TextArg fileName, string content)
     {
-        _pending = _lastReceived = await Store.ReceiveAsync(fileName.Value!,
+        var result = await Service.UploadAsync(fileName.Value!,
             new MemoryStream(BookBytes(fileName.Value!, Content(content))), CancellationToken.None);
-        _alreadyIn = Store.FindBySource(_pending.Sha256);
-        if (_alreadyIn.Count > 0) return;
-        Store.CreateFrom(_pending);
-        _pending = null;
+        _pending = (result as Duplicate)?.Book;
+        _lastReceived = _pending ?? _lastReceived;
+        _alreadyIn = (result as Duplicate)?.Existing ?? [];
     }
 
     /// <summary>The last received book, kept after a discard so a late "create another anyway" can be tried.</summary>
@@ -105,7 +109,7 @@ public sealed class ProjectSteps(TempFolder temp)
     [When("another project is asked for")]
     public void WhenAnotherAskedFor()
     {
-        try { Store.CreateFrom(_lastReceived!); }
+        try { Service.CreateAnyway(_lastReceived!); }
         catch (IOException ex) { _refusal = ex; }
         _pending = null;
     }
@@ -116,7 +120,7 @@ public sealed class ProjectSteps(TempFolder temp)
     [When("the upload is discarded")]
     public void WhenDiscarded()
     {
-        Store.Discard(_pending!);
+        Service.Discard(_pending!);
         _pending = null;
     }
 

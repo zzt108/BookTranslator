@@ -11,6 +11,13 @@ public interface IProfileStore
     ModelProfile Clone(string id);
 }
 
+/// <summary>The one "not found" refusal of the profile store, worded like the project store's.</summary>
+public static class ProfileStoreGuards
+{
+    public static ModelProfile Existing(this IProfileStore store, string id) =>
+        store.Get(id) ?? throw new InvalidOperationException($"There is no profile {id}.");
+}
+
 /// <summary>Built-in profiles from code, user profiles from <c>profiles\&lt;id&gt;.json</c>.</summary>
 public sealed class JsonProfileStore(string folder) : IProfileStore
 {

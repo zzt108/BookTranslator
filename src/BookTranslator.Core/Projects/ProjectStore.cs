@@ -184,8 +184,7 @@ public sealed class FileProjectStore(Func<string> projectsRoot, IFolderRecycler 
     public void Delete(string slug)
     {
         var paths = PathsFor(slug);
-        if (Load(slug) is null)
-            throw new InvalidOperationException($"Project not found: {slug}");
+        this.Existing(slug);
 
         var probe = paths.Root + ".deleting";
         var probeName = Path.GetFileName(probe);
@@ -286,7 +285,7 @@ public sealed class FileProjectStore(Func<string> projectsRoot, IFolderRecycler 
     public async Task<TranslationProject> AddSupportingAsync(
         string slug, string fileName, string language, Stream content, CancellationToken ct)
     {
-        var project = Existing(slug);
+        var project = this.Existing(slug);
         if (!TranslationSources.IsStringTable(project.SourceFile))
             throw new InvalidOperationException("Only a string table can have supporting sources.");
         var canonicalLanguage = UserLanguages.Canonical(language ?? "");
@@ -315,7 +314,7 @@ public sealed class FileProjectStore(Func<string> projectsRoot, IFolderRecycler 
             var target = paths.Supporting(added);
             Directory.CreateDirectory(Path.GetDirectoryName(target)!);
             File.Move(received, target, overwrite: true);
-            var current = Existing(slug);
+            var current = this.Existing(slug);
             var saved = current with { SupportingSources = [.. current.SupportingSources, added] };
             Save(saved);
             return saved;
@@ -328,7 +327,7 @@ public sealed class FileProjectStore(Func<string> projectsRoot, IFolderRecycler 
 
     public TranslationProject RemoveSupporting(string slug, string sha256)
     {
-        var project = Existing(slug);
+        var project = this.Existing(slug);
         if (project.SupportingSources.FirstOrDefault(s => s.Sha256 == sha256) is not { } source) return project;
         var saved = project with { SupportingSources = [.. project.SupportingSources.Where(s => s != source)] };
         Save(saved);
@@ -339,7 +338,7 @@ public sealed class FileProjectStore(Func<string> projectsRoot, IFolderRecycler 
     /// <summary>Swaps with the neighbour; nothing happens at the end of the list.</summary>
     public TranslationProject MoveSupporting(string slug, string sha256, bool up)
     {
-        var project = Existing(slug);
+        var project = this.Existing(slug);
         var list = project.SupportingSources.ToList();
         int from = list.FindIndex(s => s.Sha256 == sha256);
         int to = up ? from - 1 : from + 1;
@@ -349,9 +348,6 @@ public sealed class FileProjectStore(Func<string> projectsRoot, IFolderRecycler 
         Save(saved);
         return saved;
     }
-
-    private TranslationProject Existing(string slug) =>
-        Load(slug) ?? throw new InvalidOperationException($"Project not found: {slug}");
 
     private static void EnsureSameFormat(string path, string primary)
     {

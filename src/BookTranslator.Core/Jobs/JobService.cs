@@ -1,11 +1,12 @@
 using System.Threading.Channels;
-using BookTranslator.App.Hosting;
+using BookTranslator.Core.Languages;
 using BookTranslator.Core.Engine;
 using BookTranslator.Core.Platform;
 using BookTranslator.Core.Projects;
 using BookTranslator.Core.Translation;
+using Microsoft.Extensions.Logging;
 
-namespace BookTranslator.App.Services;
+namespace BookTranslator.Core.Jobs;
 
 public enum JobKind { Full, Trial, Retranslate, Repair }
 
@@ -21,11 +22,14 @@ public sealed record QueueSnapshot(IReadOnlyList<QueueEntry> Entries, bool Pause
 public sealed record JobOutcome(string Slug, string Title, JobKind Kind, bool Succeeded, string Message,
                                 DateTimeOffset Finished, TimeSpan Duration, RunResult? Result, bool Cancelled = false);
 
+/// <summary>What the job service needs of the app's settings and folders.</summary>
+public sealed record JobOptions(string QueueJson, string RejectedFolder, Func<UserLanguages> Languages, Func<bool> FakeModel);
+
 /// <summary>
 /// Runs one job at a time, away from any browser circuit: a closed tab stops nothing. Full runs come from the
 /// queue; a trial, a retranslation or a repair is not queued: the running full run steps aside for it.
 /// </summary>
-public sealed class JobService : BackgroundService
+public sealed class JobService : IProjectJobs
 {
     private sealed record Job(string Slug, string Title, JobKind Kind, string? ProfileId = null, int? Limit = null,
                               ChunkId? Chunk = null, bool FromScratch = false);
@@ -50,13 +54,13 @@ public sealed class JobService : BackgroundService
 
     private readonly IProjectStore _projects;
     private readonly IProfileStore _profiles;
-    private readonly EngineService _engine;
+    private readonly RunSettings _runSettings;
+    private readonly ILlamaServerHost _engine;
     private readonly TranslationRun _run;
     private readonly ISleepBlocker _sleep;
-    private readonly SettingsStore _settings;
+    private readonly JobOptions _options;
     private readonly JobGate _gate;
     private readonly TimeProvider _time;
-    private readonly string _rejectedFolder;
     private readonly ILogger<JobService> _logger;
 
     private readonly Lock _lock = new();
@@ -69,15 +73,14 @@ public sealed class JobService : BackgroundService
     private JobState? _current;
     private bool _exiting;
 
-    public JobService(IProjectStore projects, IProfileStore profiles, EngineService engine, TranslationRun run,
-        ISleepBlocker sleep, SettingsStore settings, JobGate gate, AppPaths paths, TimeProvider time,
-        ILogger<JobService> logger)
+    public JobService(IProjectStore projects, IProfileStore profiles, ILlamaServerHost engine, TranslationRun run,
+        ISleepBlocker sleep, JobOptions options, JobGate gate, TimeProvider time, ILogger<JobService> logger)
     {
         (_projects, _profiles, _engine, _run, _sleep) = (projects, profiles, engine, run, sleep);
-        (_settings, _gate, _time, _logger) = (settings, gate, time, logger);
+        _runSettings = new RunSettings(projects, profiles);
+        (_options, _gate, _time, _logger) = (options, gate, time, logger);
         Changes = new ChangeNotifier("jobs", logger);
-        _queuePath = paths.QueueJson;
-        _rejectedFolder = paths.RejectedAnswers;
+        _queuePath = options.QueueJson;
         (_queue, var note) = LoadQueue();
         if (note is not null) _logger.LogWarning("{Note}", note);
     }
@@ -242,34 +245,19 @@ public sealed class JobService : BackgroundService
     }
 
     /// <summary>Settings changed since the project's run started; empty when there is nothing to protect.</summary>
-    public IReadOnlyList<string> Drift(string slug)
-    {
-        var project = Load(slug);
-        var paths = _projects.PathsFor(slug);
-        // without a run there is nothing to compare, and a large string table need not be read
-        if (RunManifest.Load(paths) is null) return [];
-        var glossary = new RunPlan(project, paths, Profile(project.ProfileId)).ReadGlossary();
-        return RunManifest.Drift(paths, RunFingerprint.Create(project, Profile(project.ProfileId), glossary,
-            TranslationSources.LayoutHashOf(project, paths)));
-    }
+    public IReadOnlyList<string> Drift(string slug) => _runSettings.Drift(slug);
 
     /// <summary>Puts the run's settings back into the project. Returns what could not be restored.</summary>
     public IReadOnlyList<string> RestoreSettings(string slug)
     {
-        EnsureIdle(slug);
-        var paths = _projects.PathsFor(slug);
-        var run = RunManifest.Load(paths) ?? throw new InvalidOperationException("There is no run to restore from.");
-        var restored = RunRestore.From(run, Load(slug), _profiles.All(),
-            project => TranslationSources.LayoutHashOf(project, paths));
-        _projects.Save(restored.Project);
-        BookTranslator.Core.AtomicFile.WriteAllText(paths.Glossary, restored.Glossary);
-        return restored.Unrestored;
+        this.EnsureIdle(slug);
+        return _runSettings.Restore(slug);
     }
 
     public void ResetRun(string slug)
     {
-        EnsureIdle(slug);
-        RunManifest.Reset(_projects.PathsFor(slug), _time.GetLocalNow());
+        this.EnsureIdle(slug);
+        _runSettings.Reset(slug, _time.GetLocalNow());
         Changes.Notify();
     }
 
@@ -282,7 +270,8 @@ public sealed class JobService : BackgroundService
             .Select(x => (x.Project, x.Run!))
             .ToList();
 
-    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    /// <summary>The job loop: takes the next job until cancelled. The app's worker runs it for the life of the app.</summary>
+    public async Task RunAsync(CancellationToken stoppingToken)
     {
         IDisposable? awaitingStart = null; // a computer that falls asleep before the start time never starts
         try
@@ -425,7 +414,7 @@ public sealed class JobService : BackgroundService
         // Read now, not when the book was added: the project may have changed while it waited.
         var project = Load(job.Slug);
         var plan = new RunPlan(project, _projects.PathsFor(job.Slug), Profile(job.ProfileId ?? project.ProfileId),
-            job.Limit, job.FromScratch, _settings.Current.Languages);
+            job.Limit, job.FromScratch, _options.Languages());
         if (job.Kind is JobKind.Full or JobKind.Retranslate or JobKind.Repair) EnsureNoDrift(job.Slug);
 
         using var inside = _gate.Enter();
@@ -435,7 +424,7 @@ public sealed class JobService : BackgroundService
             JobKind.Repair => TranslationRun.NeedsRepair(plan), // a stale list must not start the engine
             _ => TranslationRun.NeedsModel(plan),
         };
-        bool usesEngine = needsModel && !_settings.Current.FakeModel;
+        bool usesEngine = needsModel && !_options.FakeModel();
 
         void LogNote(RetryNote note) =>
             _logger.LogInformation("{Project} {Chunk}: {Text}", job.Slug, note.Chunk, note.Text);
@@ -443,7 +432,7 @@ public sealed class JobService : BackgroundService
         void SaveRejected(RejectedAnswer answer)
         {
             var file = RejectedAnswerFile.Write(
-                _rejectedFolder, job.Slug, plan.IsTrial, answer, _time.GetLocalNow());
+                _options.RejectedFolder, job.Slug, plan.IsTrial, answer, _time.GetLocalNow());
             if (file is null)
                 _logger.LogWarning("{Project} {Chunk}: rejected answer not saved", job.Slug, answer.Chunk);
             else
@@ -474,25 +463,20 @@ public sealed class JobService : BackgroundService
                     await _run.RetranslateAsync(plan, chunk, ct, LogNote, SaveRejected);
                     return ($"Chunk {chunk} translated again.", null);
                 }
+                var progress = new SyncProgress<RunProgress>(p => Update(s => s with { Progress = p }));
                 if (job.Kind == JobKind.Repair)
                 {
-                    var fix = await _run.RepairAsync(plan, new Report(p => Update(s => s with { Progress = p })), ct,
-                        LogNote, SaveRejected);
+                    var fix = await _run.RepairAsync(plan, progress, ct, LogNote, SaveRejected);
                     return (fix.Chunks == 0
                         ? "Nothing to fix."
                         : $"Fixed {Plural.Of(fix.Chunks, "chunk")}: {Plural.Of(fix.Lines, "line")} handled again, " +
                           $"{fix.Failed} still not translated.",
                         null);
                 }
-                var result = await _run.ExecuteAsync(plan, new Report(p => Update(s => s with { Progress = p })), ct,
-                    yieldAt, LogNote, SaveRejected);
+                var result = await _run.ExecuteAsync(plan, progress, ct, yieldAt, LogNote, SaveRejected);
                 if (result.TitleNote is { } titleNote)
                     _logger.LogWarning("{Project}: {Note}", job.Slug, titleNote);
-                if (result.Output is { NotDeleted.Count: > 0 } output)
-                    _logger.LogWarning("{Project}: old output files could not be deleted and stay for the next rebuild: {Files}",
-                        job.Slug, string.Join(", ", output.NotDeleted));
-                if (result.Output?.PathNote is { } pathNote)
-                    _logger.LogWarning("{Project}: {Note}", job.Slug, pathNote);
+                OutputLog.Write(_logger, job.Slug, result.Output);
                 return ($"Done: {result.Summary}.", result);
             }
             catch (Exception ex) when (wasReady && attempt == 1 && !ct.IsCancellationRequested
@@ -613,25 +597,12 @@ public sealed class JobService : BackgroundService
     private JobOutcome Outcome(Job job, bool succeeded, string message, long started, RunResult? result) =>
         new(job.Slug, job.Title, job.Kind, succeeded, message, _time.GetLocalNow(), _time.GetElapsedTime(started), result);
 
-    private TranslationProject Load(string slug) =>
-        _projects.Load(slug) ?? throw new InvalidOperationException($"There is no project {slug}.");
+    private TranslationProject Load(string slug) => _projects.Existing(slug);
 
-    private ModelProfile Profile(string id) =>
-        _profiles.Get(id) ?? throw new InvalidOperationException($"There is no profile {id}.");
+    private ModelProfile Profile(string id) => _profiles.Existing(id);
 
     private void EnsureNoDrift(string slug)
     {
         if (Drift(slug) is { Count: > 0 } changed) throw new SettingsDriftException(changed);
-    }
-
-    private void EnsureIdle(string slug)
-    {
-        if (IsBusyWith(slug)) throw new InvalidOperationException("A job is running for this project.");
-    }
-
-    /// <summary>Unlike <see cref="Progress{T}"/> it reports in order and on the job's thread.</summary>
-    private sealed class Report(Action<RunProgress> report) : IProgress<RunProgress>
-    {
-        void IProgress<RunProgress>.Report(RunProgress value) => report(value);
     }
 }

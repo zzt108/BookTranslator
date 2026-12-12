@@ -20,7 +20,7 @@ public sealed class ProjectMetadata(IProjectStore store)
 
     private MetadataSaved Save(string slug, Func<TranslationProject, TranslationProject> change)
     {
-        var project = change(store.Load(slug) ?? throw new InvalidOperationException($"Project not found: {slug}"));
+        var project = change(store.Existing(slug));
         store.Save(project);
         var paths = store.PathsFor(slug);
         // Without an output folder the source is not even read.

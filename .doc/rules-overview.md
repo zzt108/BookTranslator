@@ -2,7 +2,7 @@
 
 Generated from the feature files. Do not edit by hand: run the tests with UPDATE_RULES_OVERVIEW=1 to regenerate.
 
-✅ 116 · ◐ 1 · ❌ 0 · ⛔ 0 · 🐞 0
+✅ 124 · ◐ 1 · ❌ 0 · ⛔ 0 · 🐞 0
 
 ## Chunking
 
@@ -29,6 +29,7 @@ Generated from the feature files. Do not edit by hand: run the tests with UPDATE
 | Engine.FailureDiagnosis | When llama-server stops, its log is read for the usual causes, each with a suggestion. | ✅ | 1 | 4 |  | Engine.feature |
 | Engine.ServerLog | The server's output goes to the log view and to one log file a day; a server that has ended writes nothing more. | ✅ | 2 | 2 |  | Engine.feature |
 | Engine.HealthStates | The engine is Starting, then Loading while the server says so, then Ready; a server that exits, does not get ready in time, finds its port taken or is given arguments the app refuses has Failed. A ready engine is restarted only when its model or server settings changed, starts do not overlap, and it is not started while a job runs. A stop ends the starts asked before it, not the ones asked after it, also a start whose server is still being launched: the engine is Stopped only after that server has been killed and has exited, and a launch that fails after the stop leaves it Stopped. | ✅ | 17 | 17 |  | Engine.feature |
+| Engine.Activity | One engine install or model download runs at a time; the engine is not installed or switched while it runs and not started while a job runs; a test translation needs a ready engine; a cancelled download says that starting it again resumes it. | ✅ | 6 | 6 |  | Engine.feature |
 
 ## Files
 
@@ -36,6 +37,16 @@ Generated from the feature files. Do not edit by hand: run the tests with UPDATE
 |---|---|---|---|---|---|---|
 | Files.AtomicWrite | A file is written whole or not at all: a short lock, such as a program reading the file, is waited out, and a lock that outlasts the wait fails the write with the old content and no half-written file left. | ✅ | 3 | 3 |  | Files.feature |
 | Files.SharedRead | Reading a file the app writes never keeps the app from replacing it for longer than the read takes, and reads it the way the app always has, with or without a UTF-8 BOM. | ✅ | 3 | 3 |  | Files.feature |
+
+## Jobs
+
+| ID | Rule | Status | Scenarios | Cases | Gaps | Feature |
+|---|---|---|---|---|---|---|
+| Jobs.Settle | When a full run ends, its queue entry follows how it ended: done when it succeeded, failed with its message when it failed, waiting at the head with the queue paused when it was paused or the app exited, and gone when it was removed; the queue then goes on with the next book unless it is paused. | ✅ | 6 | 6 |  | Jobs.feature |
+| Jobs.StepAside | A trial, a retranslation or a repair is not queued: a running full run steps aside for it and continues afterwards. Only one of them runs or waits at a time, none starts while the app exits, and stopping one does not stop the queue. | ✅ | 6 | 6 |  | Jobs.feature |
+| Jobs.Refusals | A full run, a retranslation or a repair with changed settings is refused at the button; a project's run settings are not restored or reset while its job runs; a missing project or profile is refused with its name. | ✅ | 6 | 7 |  | Jobs.feature |
+| Jobs.EngineRestart | An engine that fails in the middle of a job is restarted once and the run continues from its chunk files; a second failure fails the job, and an engine that never got ready is not started again. | ✅ | 3 | 3 |  | Jobs.feature |
+| Jobs.ExitQuestion | An exit asks first while a job runs or waits, or while the queue waits for its start time with a waiting book; otherwise it asks nothing. | ✅ | 5 | 5 |  | Jobs.feature |
 
 ## Languages
 
@@ -98,6 +109,8 @@ Generated from the feature files. Do not edit by hand: run the tests with UPDATE
 | Projects.CreatedAt | A new project records when it was created. A project made before this was recorded takes the creation time of its folder; reading it does not change the project file, saving it keeps that time. | ✅ | 5 | 5 |  | Projects.feature |
 | Projects.Sort | The project list is sorted by name or by creation date, either way round. Names are compared ignoring case; projects with the same name or date are listed by name, then by folder name, always A to Z. | ✅ | 3 | 6 |  | Projects.feature |
 | Projects.Filter | The project list can be narrowed to the projects whose name contains the filter text, ignoring case, accents and spaces around the text. An empty filter shows every project. | ✅ | 1 | 7 |  | Projects.feature |
+| Projects.BusyRefusal | While a job runs for a project, the project, its settings, glossary, supporting sources, translations, metadata and output cannot be changed; accepting or undoing a suspect line still works, and other projects are not affected. | ✅ | 6 | 16 |  | Projects.feature |
+| Projects.SettingsLimits | A chunk has at least 50 words and a PDF chapter at least 1 page. | ✅ | 2 | 4 |  | Projects.feature |
 
 ## Queue
 
