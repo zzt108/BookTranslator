@@ -50,10 +50,12 @@ tests, and a regenerated `.doc/rules-overview.md` when a feature file changed.
   **Verification:** the paragraph matches the messages in the code word for word; `.doc/rules-overview.md` is current
   and the `Meta` scenarios pass; `dotnet build BookTranslator.slnx` and `dotnet test BookTranslator.slnx` are green.
 
-- [ ] **7. Check against the real model** (manual, with the user) — on a copy of "The Holotropic Mind", finish the two
+- [x] **7. Check against the real model** (manual, with the user) — on a copy of "The Holotropic Mind", finish the two
   missing chunks through the app.
   **Verification:** the run ends with `Done: 122/122 chunks` (with or without "not translated"), and the log of chunk
   `0016_0001` shows at most one retry before an answer, or the kept-source note.
+  Done 2026-12-12: the run asked the two missing chunks (`0016_0001`, `0017_0001`) and ended with
+  `Done: 122/122 chunks.`; `0016_0001` was cut off once and answered on the retry; nothing was kept as source.
 
 ## Test review follow-ups (`test-quality.md`, T1–T7)
 

@@ -371,8 +371,8 @@ Kept as one-liners; the details live in the feature folders.
 
 - **A book run dies on one chunk whose answer is cut off** (2026-12-12): `.doc/26-12-12 Book cut-off chunk bug/`, rule
   `Run.BadAnswer` (PR #28). A bad answer is asked again without the previous passage; a chunk that still has none keeps
-  its source text and is asked again by the next run; three in a row fail the job. Manual check with the real model
-  pending (task 7).
+  its source text and is asked again by the next run; three in a row fail the job. Checked with the real model
+  (2026-12-12): the failed book finished, 122/122 chunks.
 
 - **The job ETA stands still between chunks and shows no finish time** (2026-12-11): `.doc/26-12-11 Small fixes 2/`,
   rule `Run.RemainingTime` (PR #25). The estimate counts only the model calls, the job line counts down every second
