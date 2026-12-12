@@ -1,4 +1,4 @@
-namespace BookTranslator.App.Services;
+namespace BookTranslator.Core;
 
 public static class Plural
 {

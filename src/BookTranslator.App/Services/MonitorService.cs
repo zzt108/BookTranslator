@@ -1,3 +1,5 @@
+using BookTranslator.Core;
+using BookTranslator.Core.Jobs;
 using BookTranslator.Core.Monitoring;
 using Microsoft.AspNetCore.Components.Server.Circuits;
 

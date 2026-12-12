@@ -1,4 +1,4 @@
-namespace BookTranslator.App.Services;
+namespace BookTranslator.Core.Jobs;
 
 /// <summary>
 /// Is a job using the engine? The job's own calls pass: it must be able to start and restart the server,

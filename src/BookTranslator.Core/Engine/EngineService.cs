@@ -1,10 +1,11 @@
-using BookTranslator.App.Hosting;
 using BookTranslator.Core.Downloads;
-using BookTranslator.Core.Engine;
+using BookTranslator.Core.Jobs;
 using BookTranslator.Core.Platform;
+using BookTranslator.Core.Projects;
 using BookTranslator.Core.Translation;
+using Microsoft.Extensions.Logging;
 
-namespace BookTranslator.App.Services;
+namespace BookTranslator.Core.Engine;
 
 /// <summary>A long operation of the setup: an engine install or a model download.</summary>
 public sealed record Activity(string Title, bool Running, DownloadProgress? Progress, string? Message, bool Failed);
@@ -24,7 +25,8 @@ public sealed class EngineService : IDisposable
     private readonly IGpuQuery _gpu;
     private readonly IProfileStore _profiles;
     private readonly ILlmClient _llm;
-    private readonly AppPaths _paths;
+    private readonly Func<string> _modelsRoot;
+    private readonly TimeProvider _time;
     private readonly JobGate _gate;
     private readonly ILogger<EngineService> _logger;
     private readonly SemaphoreSlim _activityLock = new(1, 1);
@@ -32,10 +34,10 @@ public sealed class EngineService : IDisposable
 
     public EngineService(ILlamaServerHost host, EngineInstaller installer, LlamaReleaseResolver resolver,
         HuggingFaceCatalog catalog, ResumableDownloader downloader, IGpuQuery gpu, IProfileStore profiles,
-        ILlmClient llm, AppPaths paths, JobGate gate, ILogger<EngineService> logger)
+        ILlmClient llm, EngineOptions options, JobGate gate, TimeProvider time, ILogger<EngineService> logger)
     {
         (_host, _installer, _resolver, _catalog, _downloader) = (host, installer, resolver, catalog, downloader);
-        (_gpu, _profiles, _llm, _paths, _gate, _logger) = (gpu, profiles, llm, paths, gate, logger);
+        (_gpu, _profiles, _llm, _modelsRoot, _gate, _time, _logger) = (gpu, profiles, llm, options.ModelsRoot, gate, time, logger);
         Changes = new ChangeNotifier("engine", logger);
         _host.StatusChanged += OnStatus;
     }
@@ -51,7 +53,7 @@ public sealed class EngineService : IDisposable
 
     public bool IsReadyWith(ModelProfile profile) => _host.IsReadyWith(profile);
 
-    public string ModelPath(ModelProfile profile) => ModelPaths.Resolve(profile.Model, _paths.Models);
+    public string ModelPath(ModelProfile profile) => ModelPaths.Resolve(profile.Model, _modelsRoot());
 
     public bool HasModel(ModelProfile profile)
     {
@@ -66,7 +68,7 @@ public sealed class EngineService : IDisposable
     /// <summary>Starts without making the caller wait; the outcome shows in <see cref="Status"/>.</summary>
     public void StartInBackground(string profileId)
     {
-        var profile = _profiles.Get(profileId) ?? throw new InvalidOperationException($"There is no profile {profileId}.");
+        var profile = _profiles.Existing(profileId);
         if (_gate.BlocksCaller) throw new InvalidOperationException("The engine cannot be started or switched while a job is running.");
         _ = Task.Run(async () =>
         {
@@ -111,7 +113,7 @@ public sealed class EngineService : IDisposable
                         ?? throw new DownloadException($"{repo} has no file {file}.");
             foreach (var part in group.Parts)
             {
-                var target = ModelPaths.Resolve(profile.Model with { File = part.Path }, _paths.Models);
+                var target = ModelPaths.Resolve(profile.Model with { File = part.Path }, _modelsRoot());
                 await _downloader.DownloadAsync(part.Url, target, part.Size, part.Sha256, progress, ct);
             }
         });
@@ -159,11 +161,11 @@ public sealed class EngineService : IDisposable
         _ = Task.Run(async () =>
         {
             long last = 0;
-            var progress = new Report(p =>
+            var progress = new SyncProgress<DownloadProgress>(p =>
             {
                 Activity = new Activity(title, true, p, null, false);
-                if (TimeProvider.System.GetElapsedTime(last) < ProgressInterval) return;
-                last = TimeProvider.System.GetTimestamp();
+                if (_time.GetElapsedTime(last) < ProgressInterval) return;
+                last = _time.GetTimestamp();
                 Changes.Notify();
             });
             try
@@ -187,11 +189,5 @@ public sealed class EngineService : IDisposable
                 Changes.Notify();
             }
         });
-    }
-
-    /// <summary>Unlike <see cref="Progress{T}"/> it does not post to the circuit that started the work.</summary>
-    private sealed class Report(Action<DownloadProgress> report) : IProgress<DownloadProgress>
-    {
-        void IProgress<DownloadProgress>.Report(DownloadProgress value) => report(value);
     }
 }

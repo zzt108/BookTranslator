@@ -366,3 +366,74 @@ Feature: Projects
         | (null)    | "the-hobbit", "unnepi-konyv" |
         | "xyz"     | (none)                       |
 
+  Rule: Projects.BusyRefusal
+    While a job runs for a project, the project, its settings, glossary, supporting sources, translations, metadata and output cannot be changed; accepting or undoing a suspect line still works, and other projects are not affected.
+
+    Background:
+      Given the file "The Hobbit.epub" was uploaded
+      And the file "Dune.epub" was uploaded
+      And a job runs for the project "the-hobbit"
+
+    Scenario Outline: A change of the project is refused while its job runs
+      When <change>
+      Then the change is refused with "A job is running for this project."
+
+      Examples:
+        | change                                                                |
+        | the settings of the project "the-hobbit" are saved                    |
+        | the glossary of the project "the-hobbit" is saved                     |
+        | the output of the project "the-hobbit" is rebuilt                     |
+        | the project "the-hobbit" is deleted from its page                     |
+        | a supporting source is added to the project "the-hobbit"              |
+        | a supporting source is removed from the project "the-hobbit"          |
+        | a supporting source is moved up in the project "the-hobbit"           |
+        | a translation of the project "the-hobbit" is saved                    |
+        | a line of the project "the-hobbit" is saved                           |
+        | the title of the project "the-hobbit" is saved by the project page    |
+        | the authors of the project "the-hobbit" are saved by the project page |
+
+    Scenario: The refused deletion keeps the project in the job queue
+      When the project "the-hobbit" is deleted from its page
+      Then the project "the-hobbit" is not forgotten by the job queue
+
+    Scenario: An idle project is deleted and forgotten
+      When the project "dune" is deleted from its page
+      Then the project "dune" is forgotten by the job queue
+
+    Scenario: A suspect line can still be accepted
+      When the suspect line "Hello" translated as "Szia" of the project "the-hobbit" is accepted
+      Then the line "Hello" is accepted as "Szia" in the project "the-hobbit"
+
+    Scenario: A suspect line can still be undone
+      When the suspect line "Hello" translated as "Szia" of the project "the-hobbit" is accepted
+      And the acceptance of the suspect line "Hello" translated as "Szia" of the project "the-hobbit" is undone
+      Then the line "Hello" is not accepted in the project "the-hobbit"
+
+    Scenario: Another project is not affected
+      When the settings of the project "dune" are saved
+      Then the change is saved
+
+  Rule: Projects.SettingsLimits
+    A chunk has at least 50 words and a PDF chapter at least 1 page.
+
+    Background:
+      Given the file "The Hobbit.epub" was uploaded
+
+    Scenario Outline: The chunk size has a lower limit
+      When the settings of the project "the-hobbit" are saved with <words> words per chunk
+      Then <outcome>
+
+      Examples:
+        | words | outcome                                                 |
+        | 49    | the change is refused with "A chunk needs at least 50 words." |
+        | 50    | the change is saved                                     |
+
+    Scenario Outline: A PDF chapter has a lower limit
+      When the settings of the project "the-hobbit" are saved with <pages> pages per chapter
+      Then <outcome>
+
+      Examples:
+        | pages | outcome                                                       |
+        | 0     | the change is refused with "A chapter needs at least 1 page." |
+        | 1     | the change is saved                                           |
+

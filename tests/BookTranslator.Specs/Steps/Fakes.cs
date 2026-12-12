@@ -1,4 +1,6 @@
 using BookTranslator.Core.Engine;
+using BookTranslator.Core.Jobs;
+using BookTranslator.Core.Monitoring;
 using BookTranslator.Core.Platform;
 using BookTranslator.Core.Translation;
 using Microsoft.Extensions.Time.Testing;
@@ -64,4 +66,105 @@ public sealed class RecordingFolderRecycler(string binFolder) : IFolderRecycler
         Directory.CreateDirectory(binFolder);
         Directory.Move(folder, Path.Combine(binFolder, Path.GetFileName(folder)));
     }
+}
+
+/// <summary>The profiles of a scenario, held in memory.</summary>
+public sealed class FakeProfileStore(Func<IEnumerable<ModelProfile>> profiles) : IProfileStore
+{
+    public IReadOnlyList<ModelProfile> All() => [.. profiles()];
+
+    public ModelProfile? Get(string id) => profiles().FirstOrDefault(p => p.Id == id);
+
+    public void Save(ModelProfile profile) => throw new NotSupportedException();
+
+    public void Delete(string id) => throw new NotSupportedException();
+
+    public ModelProfile Clone(string id) => throw new NotSupportedException();
+}
+
+/// <summary>The jobs of a scenario: busy with the projects the scenario names, and a record of the forgotten ones.</summary>
+public sealed class FakeProjectJobs : IProjectJobs
+{
+    public HashSet<string> Busy { get; } = [];
+
+    public List<string> Forgotten { get; } = [];
+
+    public bool IsBusyWith(string slug) => Busy.Contains(slug);
+
+    public void Forget(string slug) => Forgotten.Add(slug);
+}
+
+/// <summary>
+/// An engine that starts at once for the scenario's profile, or fails to start, and that can be made to fail. The
+/// scenarios count its starts.
+/// </summary>
+public sealed class FakeLlamaServerHost : ILlamaServerHost
+{
+    public EngineStatus Status { get; private set; } = new(EngineState.Stopped, null, null);
+
+    public event Action<EngineStatus>? StatusChanged;
+
+    public IReadOnlyList<string> RecentLog => [];
+
+    public int Starts { get; private set; }
+
+    /// <summary>When set, every start ends in this failure instead of a ready engine.</summary>
+    public EngineFailure? StartFailure { get; set; }
+
+    public bool IsReadyWith(ModelProfile profile) => Status is { State: EngineState.Ready } && Status.ProfileId == profile.Id;
+
+    public Task StartAsync(ModelProfile profile, CancellationToken ct)
+    {
+        if (IsReadyWith(profile)) return Task.CompletedTask;
+        Starts++;
+        Set(StartFailure is null
+            ? new EngineStatus(EngineState.Ready, profile.Id, null)
+            : new EngineStatus(EngineState.Failed, profile.Id, StartFailure));
+        return Task.CompletedTask;
+    }
+
+    public Task StopAsync(CancellationToken ct)
+    {
+        Set(new EngineStatus(EngineState.Stopped, null, null));
+        return Task.CompletedTask;
+    }
+
+    public void Set(EngineStatus status)
+    {
+        Status = status;
+        StatusChanged?.Invoke(status);
+    }
+}
+
+/// <summary>A sleep blocker that blocks nothing.</summary>
+public sealed class NoSleepBlocker : ISleepBlocker
+{
+    public IDisposable Block(string reason) => new Nothing();
+
+    private sealed class Nothing : IDisposable
+    {
+        public void Dispose() { }
+    }
+}
+
+/// <summary>A machine without an NVIDIA GPU.</summary>
+public sealed class FakeGpuQuery : IGpuQuery
+{
+    public Task<GpuSnapshot?> SnapshotAsync(CancellationToken ct) => Task.FromResult<GpuSnapshot?>(null);
+
+    public Task<Version?> DriverCudaVersionAsync(CancellationToken ct) => Task.FromResult<Version?>(null);
+}
+
+/// <summary>The installed builds of a scenario, held in memory.</summary>
+public sealed class FakeEngineSelection : IEngineSelection
+{
+    public string? ActiveBuild { get; private set; }
+
+    public string? PreviousBuild { get; private set; }
+
+    public string? ExternalServerPath { get; private set; }
+
+    public void SetBuilds(string? active, string? previous) => (ActiveBuild, PreviousBuild) = (active, previous);
+
+    public void SetExternalServer(string? path) => ExternalServerPath = path;
 }

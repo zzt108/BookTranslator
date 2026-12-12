@@ -1,3 +1,4 @@
+using BookTranslator.Core;
 using BookTranslator.App.Services;
 using Microsoft.AspNetCore.Components;
 

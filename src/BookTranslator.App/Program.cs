@@ -2,8 +2,10 @@ using BookTranslator.App.Components;
 using BookTranslator.App.Hosting;
 using BookTranslator.App.Platform;
 using BookTranslator.App.Services;
+using BookTranslator.Core;
 using BookTranslator.Core.Downloads;
 using BookTranslator.Core.Engine;
+using BookTranslator.Core.Jobs;
 using BookTranslator.Core.Monitoring;
 using BookTranslator.Core.Platform;
 using BookTranslator.Core.Projects;
@@ -90,9 +92,13 @@ services.AddSingleton<ILlamaServerHost>(sp =>
         TimeProvider.System);
 });
 
+services.AddSingleton(new EngineOptions(() => paths.Models));
 services.AddSingleton<EngineService>();
+services.AddSingleton(sp => new JobOptions(paths.QueueJson, paths.RejectedAnswers,
+    () => settings.Current.Languages, () => settings.Current.FakeModel));
 services.AddSingleton<JobService>();
-services.AddHostedService(sp => sp.GetRequiredService<JobService>());
+services.AddSingleton<IProjectJobs>(sp => sp.GetRequiredService<JobService>());
+services.AddHostedService<JobWorker>();
 services.AddSingleton<MonitorService>();
 services.AddHostedService(sp => sp.GetRequiredService<MonitorService>());
 services.AddSingleton<ProjectService>();
@@ -109,6 +115,9 @@ app.MapGet("/projects/{slug}/output/{file}", (string slug, string file, ProjectS
     return match is null ? Results.NotFound() : Results.File(match.FullName, "application/octet-stream", match.Name);
 });
 
+// EngineService subscribes to the engine host in its constructor; it must exist before the job loop (JobWorker) starts.
+var engineService = app.Services.GetRequiredService<EngineService>();
+
 try
 {
     await app.StartAsync();
@@ -122,7 +131,7 @@ catch (IOException ex)
 
 var jobs = app.Services.GetRequiredService<JobService>();
 var engine = app.Services.GetRequiredService<ILlamaServerHost>();
-using (var tooltip = new TrayTooltip(jobs, app.Services.GetRequiredService<EngineService>(),
+using (var tooltip = new TrayTooltip(jobs, engineService,
            app.Services.GetRequiredService<TimeProvider>(), version?.ShortText))
 using (new TrayIcon(settings.Url, tooltip, () => jobs.ExitQuestion, async () =>
        {

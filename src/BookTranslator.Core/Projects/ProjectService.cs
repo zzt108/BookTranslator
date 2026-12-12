@@ -1,12 +1,12 @@
 using System.Collections.Concurrent;
-using BookTranslator.Core;
 using BookTranslator.Core.Books;
 using BookTranslator.Core.Engine;
-using BookTranslator.Core.Projects;
+using BookTranslator.Core.Jobs;
 using BookTranslator.Core.StringTables;
 using BookTranslator.Core.Translation;
+using Microsoft.Extensions.Logging;
 
-namespace BookTranslator.App.Services;
+namespace BookTranslator.Core.Projects;
 
 public enum SourceKind { Book, StringTable }
 
@@ -30,7 +30,7 @@ public sealed record Created(TranslationProject Project) : UploadResult;
 public sealed record Duplicate(ReceivedBook Book, IReadOnlyList<TranslationProject> Existing) : UploadResult;
 
 /// <summary>What the project pages show and change. Reading a book takes a while, so it is done off the circuit.</summary>
-public sealed class ProjectService(IProjectStore store, IProfileStore profiles, JobService jobs,
+public sealed class ProjectService(IProjectStore store, IProfileStore profiles, IProjectJobs jobs,
                                    ILogger<ProjectService> logger)
 {
     private const int PreviewLength = 20_000;
@@ -78,14 +78,14 @@ public sealed class ProjectService(IProjectStore store, IProfileStore profiles, 
     /// <summary>Moves the project folder to the Recycle Bin; refused while a job runs or a file is in use.</summary>
     public async Task DeleteAsync(string slug)
     {
-        EnsureIdle(slug);
+        jobs.EnsureIdle(slug);
         await Task.Run(() => store.Delete(slug));
         jobs.Forget(slug);
     }
 
     public void Save(TranslationProject project)
     {
-        EnsureIdle(project.Slug);
+        jobs.EnsureIdle(project.Slug);
         if (project.ChunkWords < 50) throw new InvalidOperationException("A chunk needs at least 50 words.");
         if (project.PdfPagesPerChapter < 1) throw new InvalidOperationException("A chapter needs at least 1 page.");
         store.SaveSettings(project);
@@ -95,19 +95,19 @@ public sealed class ProjectService(IProjectStore store, IProfileStore profiles, 
     public Task<TranslationProject> AddSupportingAsync(
         string slug, string fileName, string language, Stream content, CancellationToken ct)
     {
-        EnsureIdle(slug);
+        jobs.EnsureIdle(slug);
         return store.AddSupportingAsync(slug, fileName, language, content, ct);
     }
 
     public void RemoveSupporting(string slug, string sha256)
     {
-        EnsureIdle(slug);
+        jobs.EnsureIdle(slug);
         store.RemoveSupporting(slug, sha256);
     }
 
     public void MoveSupporting(string slug, string sha256, bool up)
     {
-        EnsureIdle(slug);
+        jobs.EnsureIdle(slug);
         store.MoveSupporting(slug, sha256, up);
     }
 
@@ -144,7 +144,7 @@ public sealed class ProjectService(IProjectStore store, IProfileStore profiles, 
 
     public void SaveGlossary(string slug, string text)
     {
-        EnsureIdle(slug);
+        jobs.EnsureIdle(slug);
         AtomicFile.WriteAllText(Paths(slug).Glossary, text);
     }
 
@@ -183,11 +183,11 @@ public sealed class ProjectService(IProjectStore store, IProfileStore profiles, 
     /// <summary>Saves one listed line as the user edited it; refused while a job runs, as a chunk's Save is.</summary>
     public Task<ChunkCheck> SaveLineAsync(string slug, ChunkId chunk, int line, string text)
     {
-        EnsureIdle(slug);
+        jobs.EnsureIdle(slug);
         return Task.Run(() =>
         {
             var paths = Paths(slug);
-            var project = store.Load(slug) ?? throw new InvalidOperationException($"Project not found: {slug}");
+            var project = store.Existing(slug);
             return TranslationSources.SaveLine(TranslationSources.Load(project, paths), paths, chunk, line, text);
         });
     }
@@ -195,9 +195,9 @@ public sealed class ProjectService(IProjectStore store, IProfileStore profiles, 
     /// <summary>Saves an edited translation and checks it again, as the kind of the source says.</summary>
     public ReviewItem SaveTranslation(string slug, ReviewItem item, string text)
     {
-        EnsureIdle(slug);
+        jobs.EnsureIdle(slug);
         var paths = Paths(slug);
-        var project = store.Load(slug) ?? throw new InvalidOperationException($"Project not found: {slug}");
+        var project = store.Existing(slug);
         var (saved, warning) = TranslationSources.SaveEdit(
             TranslationSources.Load(project, paths), paths, item.Id, text);
         return item with { Translation = saved, Warning = warning };
@@ -230,18 +230,18 @@ public sealed class ProjectService(IProjectStore store, IProfileStore profiles, 
 
     private async Task<MetadataSaved> SaveMetadataAsync(string slug, Func<MetadataSaved> save)
     {
-        EnsureIdle(slug);
+        jobs.EnsureIdle(slug);
         return await WithOutputLockAsync(slug, () =>
         {
             var saved = save();
-            LogNotes(slug, saved.Output);
+            OutputLog.Write(logger, slug, saved.Output);
             return saved;
         });
     }
 
     public async Task<OutputFiles?> RebuildOutputAsync(TranslationProject project)
     {
-        EnsureIdle(project.Slug);
+        jobs.EnsureIdle(project.Slug);
         return await WithOutputLockAsync(project.Slug, () =>
         {
             var paths = Paths(project.Slug);
@@ -249,7 +249,7 @@ public sealed class ProjectService(IProjectStore store, IProfileStore profiles, 
             var current = store.Load(project.Slug) ?? project;
             var output = TranslationSources.Load(current, paths)
                 .WriteOutput(current, paths, new ChunkStore(paths.Chunks));
-            LogNotes(project.Slug, output);
+            OutputLog.Write(logger, project.Slug, output);
             return output;
         });
     }
@@ -268,26 +268,12 @@ public sealed class ProjectService(IProjectStore store, IProfileStore profiles, 
         }
     }
 
-    private void LogNotes(string slug, OutputFiles? output)
-    {
-        if (output is { NotDeleted.Count: > 0 })
-            logger.LogWarning("{Project}: old output files could not be deleted and stay for the next rebuild: {Files}",
-                slug, string.Join(", ", output.NotDeleted));
-        if (output?.PathNote is { } pathNote)
-            logger.LogWarning("{Project}: {Note}", slug, pathNote);
-    }
-
     public IReadOnlyList<FileInfo> OutputFiles(string slug)
     {
         var folder = new DirectoryInfo(Paths(slug).Output);
         return folder.Exists
             ? folder.GetFiles().Where(f => f.Extension is ".epub" or ".md" or ".xml").OrderBy(f => f.Name).ToList()
             : [];
-    }
-
-    private void EnsureIdle(string slug)
-    {
-        if (jobs.IsBusyWith(slug)) throw new InvalidOperationException("A job is running for this project.");
     }
 }
 

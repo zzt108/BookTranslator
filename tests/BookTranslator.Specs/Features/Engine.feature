@@ -223,3 +223,36 @@ Feature: Engine
       Given a job is running
       When the engine is started
       Then the start is refused and no process is launched
+
+  Rule: Engine.Activity
+    One engine install or model download runs at a time; the engine is not installed or switched while it runs and not started while a job runs; a test translation needs a ready engine; a cancelled download says that starting it again resumes it.
+
+    Scenario: A second download is refused while one runs
+      Given a model download is under way
+      When another model download is started
+      Then the engine page refuses with "Another download or install is running."
+
+    Scenario: The engine is not installed while it runs
+      Given the engine is ready
+      When the engine is installed
+      Then the engine page refuses with "Stop the engine before installing."
+
+    Scenario: The builds are not switched while the engine runs
+      Given the engine is ready
+      When the builds are switched
+      Then the engine page refuses with "Stop the engine before switching builds."
+
+    Scenario: The page cannot start the engine while a job runs
+      Given a job is using the engine
+      When the engine is started in the background
+      Then the engine page refuses with "The engine cannot be started or switched while a job is running."
+
+    Scenario: A test translation needs a ready engine
+      When a test translation is asked
+      Then the engine page refuses with "Start the engine first."
+
+    Scenario: A cancelled download says that it resumes
+      Given a model download is under way
+      When the running download is cancelled
+      Then the activity says "Cancelled. Starting it again resumes the download."
+
