@@ -261,6 +261,7 @@ The rules at the top apply. Order: step-code fixes (F), new examples (G), produc
   done note.
   **Verification:** `git diff --stat` shows only the files named by tasks 23–33, plus the overview and this file.
   **Done:** Overview regenerated, `Meta` green; suite 964 → 967 test cases; App build 0 warnings, 0 errors (separate `--artifacts-path`). Changed files are those of tasks 23-33 plus the overview and this file.
-- [ ] 35. **Manual check (user).** Close the running app, build in place, start it once, open a project (the DI
+- [x] 35. **Manual check (user).** Close the running app, build in place, start it once, open a project (the DI
   registrations of `RunSettings` and `JobRunner`).
   **Verification:** the app starts and the Run tab opens.
+  **Done:** Confirmed by the user.

@@ -32,7 +32,7 @@ public sealed record RunManifest
         warnings.GetValueOrDefault(id.ToString());
 
     /// <summary>The stored warnings; empty without a run.</summary>
-    public static Dictionary<string, string> WarningsOf(ProjectPaths paths) => Load(paths)?.Warnings ?? [];
+    public static IReadOnlyDictionary<string, string> WarningsOf(ProjectPaths paths) => Load(paths)?.Warnings ?? [];
 
     /// <summary>Sets the warning of a chunk; null removes it.</summary>
     public static void SetWarning(IDictionary<string, string> warnings, ChunkId id, string? warning)

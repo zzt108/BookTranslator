@@ -1,5 +1,8 @@
 # Review — DRY SOLID refactor, part 2 (Phase 4)
 
+Two rounds: round 1 (sections 1–5) reviewed tasks 1–22; round 2 (section 6, at the end) reviews the Phase 4–6
+follow-ups, tasks 23–35 (commit `aacf2c2`).
+
 Scope: `git diff main` on `feature/dry-solid-part-2` (working tree, nothing committed yet beyond the docs commit),
 compared with `spec.md`. Abbreviations: DRY (Don't Repeat Yourself), SRP (Single Responsibility Principle), ETA
 (Estimated Time of Arrival).
@@ -168,5 +171,123 @@ TR --> JR : RunResult
 JR --> JS : ("Done: ...", result)
 JS -> JS : Outcome, Settle, LastOutcome
 note over JS : catch blocks stay here:\nPaused / Stopped / Removed / yielded
+@enduml
+```
+
+## 6. Round 2 — follow-ups (tasks 23–35)
+
+Scope: commit `aacf2c2` (tasks 23–34) plus the uncommitted `todo.md` change (task 35, the user's manual check),
+compared with the findings they answer: `review.md` R1–R2, `test-quality.md` TQ1–TQ3 and TQ-C1–C3, `dry-solid.md`
+DS10 and DS12–DS15, and the §5 backlog of `dry-solid.md`.
+
+### 6.1 Summary & verdict
+
+**Verdict: ready to merge.** No blocking finding; the three new findings are a Nit, a Nit and an Info.
+
+- `dotnet build BookTranslator.slnx` in place (App included): 0 warnings, 0 errors.
+- `dotnet test BookTranslator.slnx`: **967/967 green**, `Meta` included. 964 → 967: one example each for TQ-C1,
+  TQ-C2 and TQ-C3.
+- Round 1's R1 and R2 are fixed; R3 and R4 stay "no change", as proposed.
+- The manual check of the DI registrations (`RunSettings`, `JobRunner`) was done by the user (task 35).
+
+### 6.2 Compliance checklist
+
+| Source finding | Task | Status | Note |
+|---|---|---|---|
+| R1 + DS15: `RunState` built after `remainingWords`, speed fallback inside `RunState`, comment on `Warnings` | 28 | ✅ | `manifest` is a local, `OpenManifest` still runs at the same point; `_started` is taken when `RunState` is built, i.e. after the `store.Exists` scan, as before the split. `ProgressOf` reads `state.Speed`. |
+| R2 + DS10: `JobOptions` comment, unused `using` | 29 | ✅ | |
+| DS12: dispatch by `job.Kind` | 30 | ✅ | `job.Chunk is` no longer in `JobRunner.cs`. A `Full` or `Trial` request never carries a `Chunk` (`JobService` lines 194, 309), so no path changes branch. See R7. |
+| DS13: `WarningOf` / `WarningsOf` | 31 | ✅ / R5, R6 | No `GetValueOrDefault` on warnings left in `src` outside `RunManifest.cs`. |
+| DS14: `StringTableSource.TextsOf` | 32 | ✅ | Three callers; the nested translator keeps its own list, as the task allowed. |
+| TQ3: `Refusal` resets `Last` | 23 | ✅ | Both `Attempt` and `AttemptAsync`. |
+| TQ1 + TQ2: no pointless assertion, zone comment | 24 | ✅ | |
+| TQ-C2: pause during the engine start | 25 | ✅ | Existing steps only. Path checked: the pause cancels `ct`, so the `when (yieldAt… && !ct…)` filter in `JobRunner` does not match and the `OperationCanceledException` reaches `JobService`'s pause handling. |
+| TQ-C3: line of a broken batch refused | 26 | ✅ | Asserts the message and that the batch is unchanged; red once through the first `TryParse` of `CheckLine`. |
+| TQ-C1: line saved through `ProjectService.SaveLineAsync` | 27 | ✅ | One new `When` step, reason in the done note; it reuses `context.StoreProject()`, so the stored copy and `context.Paths` are the same folder. |
+| §5 backlog: DS1, DS6 + S4, D2, D3, S3, S6, S7, coverage rows | 33 | ✅ | Eight entries in `.doc/plans-issues.md`, each with its evidence folder. |
+| Overview regenerated, suite count noted | 34 | ✅ | `Meta` green. |
+
+### 6.3 Findings
+
+#### R5 — `WarningOf(WarningsOf(paths), id)` is composed at two call sites (Nit)
+
+**Where:** `TranslationRun.RepairAsync` (line 270) and `TranslationSources` line edit (`TranslationSource.cs` line 100).
+
+**Evidence:** Both load the manifest only to read one chunk's warning. A third overload
+`RunManifest.WarningOf(ProjectPaths, ChunkId)` would turn each into one call.
+
+**Proposal:** Optional. Two callers sit on the YAGNI (You Aren't Gonna Need It) line; leave it unless a third caller
+appears. Cost: three lines.
+
+#### R6 — `WarningsOf` returns a mutable `Dictionary` (Nit)
+
+**Where:** `RunManifest.WarningsOf(ProjectPaths)`.
+
+**Evidence:** Every caller only reads (`ILineRepairer.FindSuspects` and `FindTranslatedVia` take an
+`IReadOnlyDictionary`). The dictionary is a fresh load, so a write would be lost silently rather than corrupt anything.
+
+**Proposal:** Return `IReadOnlyDictionary<string, string>`, so a future caller cannot mistake it for the manifest's
+live warnings (the `RunState.Warnings` comment exists for exactly that confusion). Cost: one word; no caller changes.
+
+#### R7 — The new "a retranslation names its chunk" refusal has no scenario (Info)
+
+**Where:** `JobRunner.RunAsync`, the `job.Chunk ?? throw` line.
+
+**Evidence:** `JobService.Retranslate` always sets `Chunk`, so the app cannot reach the throw; only a hand-built
+`JobRequest` (the record is public) can. It is a guard, not a rule.
+
+**Proposal:** Accept without a scenario. If one is wanted, it needs a step that queues a raw `JobRequest`, which no
+other scenario does.
+
+### 6.4 Recommended follow-ups
+
+1. R6 (one word) can ride along with the merge commit if wanted; R5 and R7 need nothing.
+   **Done:** R6 applied (`WarningsOf` returns `IReadOnlyDictionary<string, string>`); build 0 warnings, 0 errors,
+   suite 967/967 green.
+2. Phase 5 for round 2 adds little: the three new examples were already written to close `test-quality.md` gaps.
+   Recommendation: skip it, mark the PR ready for review. **Decided by the user:** skipped.
+
+### 6.5 Diagrams (as built)
+
+The run's speed and remaining time after task 28: `ProgressOf` only assembles, `RunState` owns the speed.
+
+```plantuml
+@startuml
+participant TranslationRun as TR
+participant RunState as ST
+participant ProgressMeter as PM
+TR -> TR : OpenManifest (saves run.json)
+TR -> TR : planned, remainingWords (store.Exists scan)
+TR -> ST : new RunState(time, project, manifest)
+note right of ST : _started taken here\n(R1 fixed: after the scan, as before the split)
+loop each chunk
+  TR -> ST : Count(result)
+  TR -> PM : Add(words, elapsed)
+  TR -> ST : Speed
+  ST --> TR : model average, else tokens / elapsed
+  TR -> PM : Estimate(remainingWords)
+end
+@enduml
+```
+
+The job dispatch after task 30: by kind only.
+
+```plantuml
+@startuml
+start
+:EnsureEngineAsync when the model is needed;
+if (job.Kind == Retranslate?) then (yes)
+  if (job.Chunk set?) then (yes)
+    :RetranslateAsync;
+  else (no)
+    :throw InvalidOperationException;
+    note right: R7, unreachable from JobService
+  endif
+elseif (job.Kind == Repair?) then (yes)
+  :RepairAsync;
+else (Full or Trial)
+  :ExecuteAsync;
+endif
+stop
 @enduml
 ```
