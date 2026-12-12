@@ -146,6 +146,22 @@ sentence. It changes the chunk layout, so existing PDF projects would drift. Pro
 `Paragraph count` warning on 80 of 120 chunks of that run. Needs its own feature folder (Phase 1). Evidence:
 `.doc/26-12-12 Holotropic run analysis/analysis.md` F1.
 
+### PDF leftovers after the page-end fix (2026-12-12)
+
+Accepted as out of scope in `.doc/26-12-12 PDF reading/` (`roast.md`, `spec.md` §1):
+- A Chinese page that ends inside a quote (on `」`) still ends a paragraph.
+- A page number glued to the end of a text line (`… Discourse on the 58`, "The Turning Point") stays in the text.
+
+### Footnotes of a PDF book break sentences at page ends (2026-12-12)
+
+**Actual:** a footnote at the bottom of a PDF page stays in the running text, between the two halves of a sentence
+that runs over the page end; it ends a sentence, so the page-end join of `.doc/26-12-12 PDF reading/` cannot step over
+it. **Expected:** footnotes leave the running text (like `Reading.Footnotes` for EPUB/DOCX) and the sentence is whole.
+Seen on almost every page of "Antwort auf Hiob" (`10. 1. c., 42, 3-6.`), and `*` footnotes in "The Turning Point"
+(`C:\=Download\eBook\`). Needs its own feature folder (Phase 1): footnote block detection without geometry, matching
+the marks in the text, where the notes go. The manual check of the PDF reading feature counts the page ends still cut
+by a footnote.
+
 ## Waiting for a manual check
 
 What is left needs the tray, Explorer or Visual Studio:
@@ -199,7 +215,8 @@ own, so the cause had to be found by replaying the request against the model.
 
 "The Holotropic Mind" has one bookmark ("Start"), so the output's clickable table of contents has one entry, while the
 printed "Contents" page is translated as plain text. Idea: build the entries from the printed contents page or from
-chapter headings. Needs its own feature folder (Phase 1).
+chapter headings. Test book: "The Turning Point" (no bookmarks; `C:\=Download\eBook\`); headings come from `Reading.PdfHeadings`
+(`.doc/26-12-12 PDF reading/`). Needs its own feature folder (Phase 1).
 
 ### Subtitle translation: SRT and other subtitle formats (2026-12-11)
 
