@@ -2,7 +2,7 @@
 
 Generated from the feature files. Do not edit by hand: run the tests with UPDATE_RULES_OVERVIEW=1 to regenerate.
 
-✅ 124 · ◐ 1 · ❌ 0 · ⛔ 0 · 🐞 0
+✅ 125 · ◐ 1 · ❌ 0 · ⛔ 0 · 🐞 0
 
 ## Chunking
 
@@ -144,11 +144,12 @@ Generated from the feature files. Do not edit by hand: run the tests with UPDATE
 | ID | Rule | Status | Scenarios | Cases | Gaps | Feature |
 |---|---|---|---|---|---|---|
 | Run.SettingsDrift | A run is not resumed with settings that would change the translation without telling the user; resetting a run moves its chunks to the archive. A book's chunk layout is part of the run's settings; a run file written before books had one counts as unchanged. | ✅ | 18 | 18 |  | Run.feature |
-| Run.Resume | A run translates only the chunks that are not there yet; half-written files are removed; the output is written even when nothing was left to translate. | ✅ | 3 | 3 |  | Run.feature |
+| Run.Resume | A run translates the chunks that are not there yet and those that kept their source text; half-written files are removed; the output is written even when nothing was left to translate. | ✅ | 7 | 7 |  | Run.feature |
 | Run.TrialLimit | A trial translates the first chunks of the book into a folder of its own, per profile. | ✅ | 4 | 4 |  | Run.feature |
-| Run.RemainingTime | The remaining time and the finish time of a run are estimated from the time the model calls took per word so far; the time before the first request, such as the model load or the title proposal, is not counted. A repair estimates from the time per asked line. Nothing is estimated before the first chunk is done. | ✅ | 5 | 5 |  | Run.feature |
+| Run.RemainingTime | The remaining time and the finish time of a run are estimated from the time the model calls took per word so far; the time before the first request, such as the model load or the title proposal, is not counted. A repair estimates from the time per asked line. Nothing is estimated before the first chunk is done. | ✅ | 6 | 6 |  | Run.feature |
 | Run.ScheduledStart | A run set for a time of day starts at the next occurrence of that time; the current minute starts now. | ✅ | 1 | 4 |  | Run.feature |
 | Run.RetryLog | Every retry and every switch to asking strings one by one is reported with the chunk and the reason; the run's retry count counts only the retries. | ✅ | 6 | 6 |  | Run.feature |
+| Run.BadAnswer | A book chunk without a usable answer after three tries keeps its source text with a warning, and the run goes on; its summary counts such chunks. Three such chunks in a row fail the job. A failure of the model server still fails the job. Translating one chunk again never replaces its translation with the source. | ✅ | 11 | 11 |  | Run.feature |
 
 ## StringTable
 
@@ -200,11 +201,11 @@ Generated from the feature files. Do not edit by hand: run the tests with UPDATE
 | Translation.ParagraphCountCheck | A chunk whose translation has a different number of paragraphs than its source gets a warning; it is not translated again. | ✅ | 1 | 3 |  | Translation.feature |
 | Translation.FootnoteMarks | A translated chunk should hold the same footnote marks as its source, each as many times; the order may change. A missing, extra or doubled mark gives a warning. | ✅ | 2 | 9 |  | Translation.feature |
 | Translation.PromptStrategy | For any target language a chat model gets a system and a user message; the system message carries the glossary and, for a Hungarian target only, also the Hungarian dialogue rules. | ✅ | 2 | 3 |  | Translation.feature |
-| Translation.Retry | A failed request is tried up to three times in all; only a failure of the model server waits 10 seconds before the next try, a bad answer is asked again at once. The last error fails the job. A cancelled job is not retried. | ✅ | 5 | 5 |  | Translation.feature |
+| Translation.Retry | A failed request is tried up to three times in all; only a failure of the model server waits 10 seconds before the next try, a bad answer is asked again at once. The last error fails the request. A cancelled job is not retried. | ✅ | 5 | 5 |  | Translation.feature |
 | Translation.OutputLimit | A request allows the model at most one and a half times as many tokens as the text to translate has characters, a Chinese character counting as four, but at least 256; with thinking on it sends no limit. | ✅ | 8 | 14 |  | Translation.feature |
-| Translation.PreviousContext | Each request carries the last two paragraphs of the previous chunk's translation as context, also when that chunk was translated earlier. | ✅ | 3 | 3 |  | Translation.feature |
+| Translation.PreviousContext | Each request carries the last two paragraphs of the previous chunk's translation as context, also when that chunk was translated earlier. After a bad answer, and after a chunk that kept its source text, the request carries none. | ✅ | 10 | 10 |  | Translation.feature |
 | Translation.TitleLanguage | A translated title belongs to the project's language pair: changing the source or target language, by hand or by restoring a run's settings, clears it. | ✅ | 2 | 4 |  | Translation.feature |
-| Translation.Title | A run that translates at least one chunk, a trial or the full run, first translates the book's title when the project has none yet; an answer that is not a single line, or is much longer than the original, is dropped. A book whose title is still a placeholder (see `Reading.SourceTitle`) gets no title request; the run's title note says to type the title by hand. Re-translations and runs that translate nothing leave the title alone. Retries of the title request are counted with the chunks' retries. | ✅ | 16 | 24 |  | Translation.feature |
+| Translation.Title | A run that translates at least one chunk, a trial or the full run, first translates the book's title when the project has none yet; an answer that is not a single line, or is much longer than the original, is dropped. A book whose title is still a placeholder (see `Reading.SourceTitle`) gets no title request; the run's title note says to type the title by hand. Re-translations and runs that translate nothing leave the title alone. Retries of the title request are counted with the chunks' retries. | ✅ | 17 | 25 |  | Translation.feature |
 
 ## Tray
 

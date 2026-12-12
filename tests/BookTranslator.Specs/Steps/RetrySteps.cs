@@ -6,9 +6,9 @@ using SpecCatalog;
 namespace BookTranslator.Specs.Steps;
 
 [Binding]
-public sealed class RetrySteps : IDisposable
+public sealed class RetrySteps(RunContext context) : IDisposable
 {
-    private readonly FakeLlmClient _llm = new();
+    private readonly FakeLlmClient _llm = context.Llm; // shared, so the same phrases script a run's model
     private readonly SkippingTimeProvider _time = new();
     private readonly CancellationTokenSource _cancel = new();
     private int _retries;
@@ -21,6 +21,13 @@ public sealed class RetrySteps : IDisposable
 
     [Given("the model's answer is cut off")]
     public void GivenCutOff() => _llm.Behaviours.Enqueue(() => throw new ResponseCutOffException());
+
+    /// <summary>Several chunks in a row fail only after many answers; one line each would drown the scenario.</summary>
+    [Given("the model's answer is cut off {int} times")]
+    public void GivenCutOffTimes(int times)
+    {
+        for (int i = 0; i < times; i++) GivenCutOff();
+    }
 
     [Given("the model answers {}")]
     public void GivenAnswers(TextArg text) => _llm.Behaviours.Enqueue(() => new LlmResult(text.Value!, 1, null));

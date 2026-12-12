@@ -247,14 +247,53 @@ public sealed class RunSteps(RunContext context)
     private Exception? _failure;
 
     [When("the book is translated and the run fails")]
-    public async Task WhenTranslationFails()
+    public Task WhenTranslationFails() => FailingRunAsync(limit: null);
+
+    [When("a trial of {int} chunks is run and fails")]
+    public Task WhenTrialFails(int limit) => FailingRunAsync(limit);
+
+    private async Task FailingRunAsync(int? limit)
     {
-        try { await RunAsync(limit: null); }
+        try { await RunAsync(limit); }
         catch (Exception ex) when (ex is HttpRequestException or InvalidOperationException) { _failure = ex; }
     }
 
+    [When("chunk {int} is translated again and it fails")]
+    public async Task WhenRetranslationFails(int number)
+    {
+        try { await WhenRetranslated(number); }
+        catch (BadAnswerException ex) { _failure = ex; }
+    }
+
+    /// <summary>What an earlier run leaves for a chunk the model could not answer.</summary>
+    [Given("chunk {int} kept its source text")]
+    public void GivenKept(int number)
+    {
+        new ChunkStore(context.Paths.Chunks).Write(new ChunkId(number, 1), $"Source {number}.");
+        RunManifest.SetWarning(context.Paths, new ChunkId(number, 1),
+            "Not translated, the source text is kept: The model's answer was cut off at the length limit.");
+    }
+
+    [When("chunk {int} is edited to {}")]
+    public void WhenChunkEdited(int number, LinesArg text) => TranslationSources.SaveEdit(
+        TranslationSources.Load(context.Project, context.Paths), context.Paths, new ChunkId(number, 1), text.Value);
+
+    [Then("the run needs the model")]
+    public void ThenNeedsModel() => TranslationRun.NeedsModel(context.Plan()).Should().BeTrue();
+
+    [Then("the run does not need the model")]
+    public void ThenNeedsNoModel() => TranslationRun.NeedsModel(context.Plan()).Should().BeFalse();
+
+    [Then("chunk {int} is stored as {}")]
+    public void ThenChunkStored(int number, LinesArg text) =>
+        new ChunkStore(context.Paths.Chunks).Read(new ChunkId(number, 1)).ReplaceLineEndings("\n").Should().Be(text.Value);
+
     [Then("the run failed with {}")]
     public void ThenFailedWith(TextArg message) => _failure!.Message.Should().Contain(message.Value!);
+
+    [Then("request {int} holds {}")]
+    public void ThenRequestHolds(int request, TextArg text) =>
+        Calls[request - 1].Should().Contain(m => m.Content.Contains(text.Value!));
 
     [Then("request {int} does not hold {}")]
     public void ThenRequestLacks(int request, TextArg text) =>

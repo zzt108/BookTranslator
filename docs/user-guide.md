@@ -200,6 +200,8 @@ line holds the source text in the output.
 | The output still shows old text | Output tab: `Rebuild from the chunks`. |
 | "These settings changed since the run started" | `Restore previous settings` to continue, or `Reset run` to start over (the old chunks move to the `archive` folder). |
 | A book is marked failed in the queue | Read the message, fix the cause, then `Retry` in the row's menu on the Dashboard. |
+| "Done: 122/122 chunks, 1 not translated." or a chunk warns "Not translated, the source text is kept" | The model gave no usable answer for that chunk. Add the book to the queue again (Run tab): only such chunks are asked again. To keep the source text, press `Edit` and `Save` on the Review tab. |
+| "3 chunks in a row got no usable answer" | Add the book to the queue again (Run tab). If it stops again, check the profile with a trial; a changed model, prompt, temperature or thinking setting needs `Reset run`, which translates the whole book again. For a trial, try another profile. |
 | The engine does not start | Look at `Logs`; see also Troubleshooting in the [README](../README.md#troubleshooting). |
 
 ## Where your work is

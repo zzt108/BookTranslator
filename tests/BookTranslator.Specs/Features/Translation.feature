@@ -84,7 +84,7 @@ Feature: Translation
       And the system message contains "Hogwarts = Roxfort"
 
   Rule: Translation.Retry
-    A failed request is tried up to three times in all; only a failure of the model server waits 10 seconds before the next try, a bad answer is asked again at once. The last error fails the job. A cancelled job is not retried.
+    A failed request is tried up to three times in all; only a failure of the model server waits 10 seconds before the next try, a bad answer is asked again at once. The last error fails the request. A cancelled job is not retried.
 
     Scenario: Two failures and a success
       Given the model fails with "first"
@@ -180,7 +180,7 @@ Feature: Translation
       And request 2 allows at most 256 tokens
 
   Rule: Translation.PreviousContext
-    Each request carries the last two paragraphs of the previous chunk's translation as context, also when that chunk was translated earlier.
+    Each request carries the last two paragraphs of the previous chunk's translation as context, also when that chunk was translated earlier. After a bad answer, and after a chunk that kept its source text, the request carries none.
 
     Scenario: The next chunk gets the last two paragraphs
       Given a book of 2 chunks
@@ -189,11 +189,65 @@ Feature: Translation
       Then the request for chunk 1 has no previous passage
       And the request for chunk 2 has the previous passage "B\n\nC"
 
+    Scenario: A cut-off answer is asked again without the previous passage
+      Given a book of 2 chunks
+      And chunk 1 was translated as "X\n\nY"
+      And the model's answer is cut off
+      When the book is translated
+      Then request 1 holds "PREVIOUS PASSAGE"
+      And request 2 does not hold "PREVIOUS PASSAGE"
+
+    Scenario: A server failure keeps the previous passage
+      Given a book of 2 chunks
+      And chunk 1 was translated as "X\n\nY"
+      And the model fails with "down"
+      When the book is translated
+      Then request 2 holds "PREVIOUS PASSAGE"
+
+    Scenario: An empty answer is asked again without the previous passage
+      Given a book of 2 chunks
+      And chunk 1 was translated as "X\n\nY"
+      And the model answers ""
+      When the book is translated
+      Then request 1 holds "PREVIOUS PASSAGE"
+      And request 2 does not hold "PREVIOUS PASSAGE"
+
+    Scenario: A server failure after a bad answer does not bring the previous passage back
+      Given a book of 2 chunks
+      And chunk 1 was translated as "X\n\nY"
+      And the model's answer is cut off
+      And the model fails with "down"
+      When the book is translated
+      Then request 2 does not hold "PREVIOUS PASSAGE"
+      And request 3 does not hold "PREVIOUS PASSAGE"
+
     Scenario: A chunk read from disk provides the context
       Given a book of 2 chunks
       And chunk 1 was translated as "X\n\nY\n\nZ"
       When the book is translated
       Then the request for chunk 2 has the previous passage "Y\n\nZ"
+
+    Scenario: A chunk that kept its source text gives no context
+      Given a book of 2 chunks
+      And the model's answer is cut off
+      And the model's answer is cut off
+      And the model's answer is cut off
+      When the book is translated
+      Then the request for chunk 2 has no previous passage
+
+    Scenario: A chunk stored as its source text gives no context
+      Given a book of 2 chunks
+      And chunk 1 was translated as "Source 1."
+      When the book is translated
+      Then the request for chunk 2 has no previous passage
+
+    Scenario: Translating again after a chunk stored as its source text sends no context
+      Given a book of 2 chunks
+      And a run was started with these settings
+      And chunk 1 was translated as "Source 1."
+      And chunk 2 was translated as "old"
+      When chunk 2 is translated again
+      Then the request for chunk 2 has no previous passage
 
     Scenario: A chunk translated again gets the previous chunk's end and a new warning
       Given a book of 2 chunks
@@ -253,6 +307,15 @@ Feature: Translation
       When the book is translated
       Then the model was asked 0 times
       And the saved translated title is (null)
+
+    Scenario: A first chunk that kept its source text does not ask for the title again
+      Given a book of 2 chunks
+      And the project has no translated title
+      And the title request fails with "no title"
+      And the model's answer is cut off 3 times
+      When the book is translated
+      Then the model was asked 7 times
+      And the run summary is "2/2 chunks, 1 not translated"
 
     Scenario: A trial proposes the title and writes no output
       Given a book of 3 chunks
