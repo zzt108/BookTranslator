@@ -130,10 +130,6 @@ public static class BookReader
         return paragraphs;
     }
 
-    /// <summary>
-    /// The lines of a page without bare page numbers and the watermark of a download site. A line that held only the
-    /// watermark goes entirely, so it leaves no paragraph break.
-    /// </summary>
     /// <summary>A line that starts in lower case goes on with the sentence of the line before it.</summary>
     private static bool ContinuesIn(string line) => line.Length > 0 && char.IsLower(line[0]);
 
@@ -142,6 +138,10 @@ public static class BookReader
             ? text[..^1] + next                 // de-hyphenate: "trans-" + "lation"
             : text + rules.SentenceGlue + next;
 
+    /// <summary>
+    /// The lines of a page without bare page numbers and the watermark of a download site. A line that held only the
+    /// watermark goes entirely, so it leaves no paragraph break.
+    /// </summary>
     private static List<string> CleanPage(string pageText) =>
         pageText.Replace("\r", "").Split('\n')
             .Select(l => l.Trim())
@@ -215,8 +215,8 @@ public static class BookReader
 
     /// <summary>
     /// A clearly shorter line that ends a sentence usually ends a paragraph; an empty line always does. A short line
-    /// without a sentence end that starts a paragraph is a heading, a paragraph of its own, unless the next line shows
-    /// that the sentence goes on.
+    /// without a sentence end that starts a paragraph is a heading, a paragraph of its own, unless the line itself or
+    /// the next line starts in lower case: then the sentence goes on.
     /// </summary>
     private static List<PageParagraph> SplitPage(List<string> lines, int fullWidth, TextRules rules)
     {
@@ -242,6 +242,7 @@ public static class BookReader
             if (sb.Length > 0 && rules.EndsSentence(prev) && prevIsShort && rules.StartsParagraph(line)) Flush();
 
             if (sb.Length == 0 && line.Length < fullWidth * 0.5 && !rules.EndsSentence(line) && !EndsHyphenated(line)
+                && !ContinuesIn(line)
                 && !(i + 1 < lines.Count && ContinuesIn(lines[i + 1])))
             {
                 paragraphs.Add(new PageParagraph(Collapsed(line), IsHeading: true));

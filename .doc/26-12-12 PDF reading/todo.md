@@ -115,3 +115,33 @@ and keeps the `Meta` scenarios green. Scenarios go under the `Rule:` block they 
   **Verification:** `archive\<timestamp>\` exists in the Holotropic copy; the measurements recorded in
   `manual-check.md`; optional: no `Paragraph count` warning on retranslated `0002_0002`, `0004_0003`, `0013_0004`.
   Prepared 2026-12-13 (`manual-check.md`); finding M1 fixed (task 14); the app steps are next.
+
+## Phase 4 follow-ups (`review.md`, accepted 2026-12-13)
+
+- [x] **15. A line that starts in lower case is never a heading (F1).** In `SplitPage` the heading test also asks
+  `!ContinuesIn(line)`. `Reading.PdfHeadings` wording updated to the text approved 2026-12-13 ("A single short line without a sentence end
+  that starts a paragraph, does not itself start in lower case and is not followed by a line starting in lower case
+  is a heading: it is a paragraph of its own and is never joined with the text after it or across a page."); `spec.md` §3 step 5 and the
+  §5 table updated. Scenarios: under `Reading.PdfHeadings` "A short line that starts in lower case is not a heading"
+  (one page: `L.`, empty line, `"the young Sigmund"`, `"Freud in Vienna."` → one paragraph after `L.`); under
+  `Reading.PdfPageJoin` "A short lower-case line at the top of a page continues the sentence" (page 1 `L`, `L`, `L`,
+  `L`, `"and the theory was developed further by"` ¦ page 2 `"the young Sigmund"`, `"Freud in Vienna."` → one
+  paragraph). Overview regenerated.
+  **Verification:** both scenarios red before the code change and green after; whole suite green; `Meta` green.
+  Re-measured from the source chunks (as in `manual-check.md`): Turning Point, Holotropic and Hiob chunk boundaries
+  without a sentence end and paragraphs starting in lower case, recorded in `manual-check.md`; no book worse than
+  before.
+  Done 2026-12-13: both scenarios red before, green after; 1023 tests green; re-measured (`manual-check.md`): Turning Point boundaries 7 → 6, lower-case paragraphs 40 → 39 (all across a page end after a footnote), Holotropic and Hiob unchanged.
+
+- [x] **16. Cleanup (F4, F5).** Move the `CleanPage` `<summary>` from above `ContinuesIn` to `CleanPage`
+  (`BookReader.cs`); `EnsureSameLayout` loads `run.json` once into a local (`TranslationSource.cs`).
+  **Verification:** build green, no new warning; whole suite green, no scenario changed.
+  Done 2026-12-13: 0 warnings, 1023 tests green, no scenario changed. `EnsureSameLayout` returns early when the source has neither a reader version nor a layout, so a non-PDF source without a layout still reads no `run.json`.
+
+- [x] **17. Backlog (F7, F2, F3, M3).** `.doc/plans-issues.md`: remove "A page end of a PDF breaks paragraphs and
+  sentences" (fixed by this feature); add to "PDF leftovers after the page-end fix": German closing quotes `“ ‘ « ‹`
+  are no sentence end (F2), a `)` / `]` at a page end inside a sentence blocks the join (F3), a hyphen inside a line
+  merged by the extractor stays (`ap- plied`, M3).
+  **Verification:** `git grep "A page end of a PDF breaks"` finds only the feature folder; the three items are in the
+  leftovers entry.
+  Done 2026-12-13: entry removed; `git grep` finds it only in `001 issue.md` and `todo.md` of this folder.

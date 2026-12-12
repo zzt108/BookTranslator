@@ -136,21 +136,18 @@ scratch" is refused on a full run (`TranslationRun.cs`). Evidence: `.doc/26-12-1
 Built-in and user profiles, save, clone and delete of `profiles\*.json` are not covered (a `Profiles.*` rule).
 Evidence: `.doc/26-12-11 DRY SOLID refactor/` `test-quality.md` coverage table.
 
-### A page end of a PDF breaks paragraphs and sentences (2026-12-12)
-
-**Actual:** `BookReader.ReadPdf` calls `PdfTextToParagraphs` per page, so a page end always ends a paragraph, and a
-chunk can be cut inside a sentence. In the "Holotropic Mind" run 34 of 121 chunk boundaries cut a sentence, at least 8
-visibly wrong in the output (words said twice, broken grammar). **Expected:** a paragraph that runs over a page end
-stays one paragraph. Idea: join the last paragraph of a page with the first of the next when the first does not end a
-sentence. It changes the chunk layout, so existing PDF projects would drift. Probably also the cause of the
-`Paragraph count` warning on 80 of 120 chunks of that run. Needs its own feature folder (Phase 1). Evidence:
-`.doc/26-12-12 Holotropic run analysis/analysis.md` F1.
-
 ### PDF leftovers after the page-end fix (2026-12-12)
 
 Accepted as out of scope in `.doc/26-12-12 PDF reading/` (`roast.md`, `spec.md` §1):
 - A Chinese page that ends inside a quote (on `」`) still ends a paragraph.
 - A page number glued to the end of a text line (`… Discourse on the 58`, "The Turning Point") stays in the text.
+- German closing quotes `“` `‘` `«` `‹` (as in „Ja.“, »Ja.«) are no sentence end, so a German PDF joins two paragraphs
+  at a page end or under a short last line (`review.md` F2). Adding them needs care: `“` and `«` open a quote in
+  English and French.
+- A `)` or `]` at a page end inside a sentence (`… as shown by (Grof 1985)` ¦ `and later by …`) counts as a sentence
+  end and blocks the join, so the sentence is cut (`review.md` F3).
+- A hyphen inside a line merged by the text extractor stays (`ap- plied`, "The Turning Point"); the old reader did
+  the same (`manual-check.md` M3).
 
 ### Footnotes of a PDF book break sentences at page ends (2026-12-12)
 

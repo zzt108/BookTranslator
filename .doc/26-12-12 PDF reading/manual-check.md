@@ -61,6 +61,18 @@ Fixed (the user accepted the wording): a short line followed by a line that star
 the next, is not a heading. Turning Point boundaries 25 → **7** of 274, lower-case paragraphs 121 → 40; Holotropic and
 Hiob unchanged (7 of 128, 8 of 70).
 
+**Re-measured after `review.md` F1 (task 15, 2026-12-13)** — a line that starts in lower case is never a heading.
+Same tool and settings as above:
+
+| | Holotropic | Turning Point | Antwort auf Hiob |
+|---|---|---|---|
+| chunk boundaries without a sentence end | 7 of 128 (unchanged) | **6** of 274 (was 7) | 8 of 70 (unchanged) |
+| paragraphs starting in lower case | 1 (unchanged) | **39** (was 40) | 47 (unchanged) |
+
+No book is worse. All 39 lower-case paragraphs of Turning Point are across a page end; the sampled ones follow a page
+whose last sentence ends in a footnote block (`*  The  biomedical  model …`), so the last paragraph ends a sentence and
+the join is refused: input for the footnote feature, not for the heading rule.
+
 **M2 (fixed)** — a heading kept the runs of spaces of the PDF (568 double spaces in Turning Point). Fixed, with a
 scenario under `Reading.PdfHeadings`.
 

@@ -172,7 +172,7 @@ Feature: Reading
       Then the paragraphs are "First text.", "Second page.", "Third text."
 
   Rule: Reading.PdfHeadings
-    A single short line without a sentence end that starts a paragraph and is not followed by a line starting in lower case is a heading: it is a paragraph of its own and is never joined with the text after it or across a page.
+    A single short line without a sentence end that starts a paragraph, does not itself start in lower case and is not followed by a line starting in lower case is a heading: it is a paragraph of its own and is never joined with the text after it or across a page.
 
     Scenario: A heading after an empty line
       Given a PDF page with the lines:
@@ -237,6 +237,16 @@ Feature: Reading
         | 2    | "some of the extensions were pointed out early."     |
       When the page is split into paragraphs
       Then the paragraphs are "This line is long and fills the whole page width. Short end.", "In psychiatry some of the extensions were pointed out early."
+
+    Scenario: A short line that starts in lower case is not a heading
+      Given a PDF page with the lines:
+        | line |
+        | "This line is long and fills the whole page width." |
+        | "" |
+        | "the young Sigmund" |
+        | "Freud in Vienna." |
+      When the page is split into paragraphs
+      Then the paragraphs are "This line is long and fills the whole page width.", "the young Sigmund Freud in Vienna."
 
     Scenario: A page of one short line is one paragraph
       Given a PDF page with the lines:
@@ -306,6 +316,19 @@ Feature: Reading
         | 2    | "了一句话。"                                              |
       When the page is split into paragraphs
       Then the paragraphs are "他说了一句话。"
+
+    Scenario: A short lower-case line at the top of a page continues the sentence
+      Given a PDF page with the lines:
+        | page | line |
+        | 1    | "This line is long and fills the whole page width." |
+        | 1    | "This line is long and fills the whole page width." |
+        | 1    | "This line is long and fills the whole page width." |
+        | 1    | "This line is long and fills the whole page width." |
+        | 1    | "and the theory was developed further by" |
+        | 2    | "the young Sigmund" |
+        | 2    | "Freud in Vienna." |
+      When the page is split into paragraphs
+      Then the paragraphs are "This line is long and fills the whole page width. This line is long and fills the whole page width. This line is long and fills the whole page width. This line is long and fills the whole page width. and the theory was developed further by the young Sigmund Freud in Vienna."
 
     Scenario: A sparse page is measured by the width of the full pages
       Given a PDF page with the lines:

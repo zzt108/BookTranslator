@@ -100,8 +100,8 @@ pages included). The heading flag lives in a private working type of the stitch.
    previous line ends in `-` or a soft hyphen `U+00AD` and the line starts lower-case (the hyphen is removed).
 5. **Heading**: a line that starts a paragraph (the first line of the page, a line after an empty line, or a line after
    one that ended a paragraph by the rule in step 4), is shorter than 50 % of full width, has no sentence end, does not
-   end in `-` or `U+00AD` and is not followed by a line starting in lower case (added in Phase 3, `manual-check.md`
-   M1), is a paragraph of its own: the next line starts a new paragraph. A page with only one
+   end in `-` or `U+00AD`, does not itself start in lower case (added after Phase 4, `review.md` F1) and is not
+   followed by a line starting in lower case (added in Phase 3, `manual-check.md` M1), is a paragraph of its own: the next line starts a new paragraph. A page with only one
    non-empty line never has a heading (its line is the full width), unless the fallback of step 3 applies.
 6. **Stitch**: for each page with paragraphs, its first paragraph is appended to the last paragraph so far (on the
    previous page with text) when that one does not end a sentence and neither is a heading. Glue: de-hyphenation as in
@@ -180,8 +180,8 @@ abstraction for a single reader (YAGNI, You Aren't Gonna Need It).
 |---|---|---|---|---|
 | `Reading.PdfParagraphs` | Changed | the 4 existing; `"Some text OceanofPDF.com"` → `"Some text"`; lines `"First half of the sentence"`, `"OceanofPDF.com"`, `"second half of the sentence."` → one paragraph; soft hyphen `"blei\u00AD"`, `"ben"` → `"bleiben"`; Chinese: three lines of similar length, the second a short one ending `。` → two paragraphs, lines joined without a space | — | `Reading.feature` |
 | `Reading.PdfRunningHeaders` | New | pages `"THE TWO PARADIGMS"`, `L`, `L.` ¦ `"THE TWO PARADIGMS"`, `L.` → the header is gone from both pages; `"Introduction 137"` ¦ `"Introduction 138"` as first lines → gone (digits ignored); `"Chapter 1"` on page 1 and `"Chapter 2"` on page 5 → both kept; a header on pages 1 and 3 (odd/even) → gone | — | `Reading.feature` |
-| `Reading.PdfHeadings` | New | page `L.`, empty line, `"A New Section"`, `L.` → 3 paragraphs; page `"A New Section"`, `L.` → 2 (heading at the page start); page `L.`, `"Short end."`, `"A New Section"`, `L.` → 3 (heading after a short sentence end, no empty line); page `L.`, empty line, `"A short-"` → the last line is not a heading; a page of one short line → 1 paragraph; a short line followed by a lower-case line, on the same page or the next → joined | — | `Reading.feature` |
-| `Reading.PdfPageJoin` | New | `"there were"` ¦ `"times that I felt."` → 1 paragraph; `L.` ¦ `"Next one."` → 2; `"said to"` ¦ `"Freud that it was."` → 1 (capital continues); `"trans-"` ¦ `"lation."` → `"translation."`; page 1 `L.`, `"Short end."`, `"The State of Ecstasy"` ¦ page 2 `L.` → 3 paragraphs (a heading at a page end is not joined); empty page between → joined; Chinese one line per page `"他说"` ¦ `"了一句话。"` → `"他说了一句话。"`; source PDF `"Runs"` ¦ `"on."` ¦ `"Next."` with 1 page per chapter → chapters `["Runs on."]`, `["Next."]`; a sparse page uses the book's width: a 5-line page plus a 2-line page whose short first line is a heading by the book's width | — | `Reading.feature` |
+| `Reading.PdfHeadings` | New | page `L.`, empty line, `"A New Section"`, `L.` → 3 paragraphs; page `"A New Section"`, `L.` → 2 (heading at the page start); page `L.`, `"Short end."`, `"A New Section"`, `L.` → 3 (heading after a short sentence end, no empty line); page `L.`, empty line, `"A short-"` → the last line is not a heading; a page of one short line → 1 paragraph; a short line followed by a lower-case line, on the same page or the next → joined; page `L.`, empty line, `"the young Sigmund"`, `"Freud in Vienna."` → 2 (a lower-case line is never a heading) | — | `Reading.feature` |
+| `Reading.PdfPageJoin` | New | `"there were"` ¦ `"times that I felt."` → 1 paragraph; `L.` ¦ `"Next one."` → 2; `"said to"` ¦ `"Freud that it was."` → 1 (capital continues); `"trans-"` ¦ `"lation."` → `"translation."`; page 1 `L.`, `"Short end."`, `"The State of Ecstasy"` ¦ page 2 `L.` → 3 paragraphs (a heading at a page end is not joined); empty page between → joined; Chinese one line per page `"他说"` ¦ `"了一句话。"` → `"他说了一句话。"`; source PDF `"Runs"` ¦ `"on."` ¦ `"Next."` with 1 page per chapter → chapters `["Runs on."]`, `["Next."]`; a sparse page uses the book's width: a 5-line page plus a 2-line page whose short first line is a heading by the book's width; page 1 `L` ×4, `"and the theory was developed further by"` ¦ page 2 `"the young Sigmund"`, `"Freud in Vienna."` → 1 paragraph | — | `Reading.feature` |
 | `Reading.Toc` | Changed (scenario only) | source PDF `"Runs"` ¦ `"on."` ¦ `"Next."`, bookmark on page 2, 15 pages per chapter → chapter 1, paragraph 2 | — | `Reading.feature` |
 | `Run.SettingsDrift` | Changed | a source PDF, a run started, the run read by the first PDF reader → changed `"PdfReader"`, rebuild and edit refused with `"reset the run"`; an EPUB run without a reader version → none; after reset → rebuild not refused; restore of such a run reports `"The chunks of the source changed (new app version); reset the run."` once | — | `Run.feature` |
 
@@ -195,9 +195,9 @@ Rule: Reading.PdfRunningHeaders   (new, approved)
   The first or last line of a page is a running header or footer when the same line, digits ignored, is the first or
   last line of a page up to two pages before or after it; it is dropped from both pages.
 
-Rule: Reading.PdfHeadings   (revised wording, approved)
-  A single short line without a sentence end that starts a paragraph and is not followed by a line starting in lower
-  case is a heading: it is a paragraph of its own and is never joined with the text after it or across a page.
+Rule: Reading.PdfHeadings   (revised wording, approved; lower-case start added 2026-12-13)
+  A single short line without a sentence end that starts a paragraph, does not itself start in lower case and is not
+  followed by a line starting in lower case is a heading: it is a paragraph of its own and is never joined with the text after it or across a page.
 
 Rule: Reading.PdfPageJoin
   A paragraph that runs over a page end stays one paragraph: the last paragraph of a page is joined with the first of
@@ -259,7 +259,7 @@ start
 :Drop running headers and footers\n(first/last line repeated within 2 pages);
 :Full-line width per page\n(sparse page: median of full pages);
 :Split each page into paragraphs\n(TextRules: sentence end, paragraph start, glue);
-:Mark headings\n(short line, no sentence end, starts a paragraph);
+:Mark headings\n(short line, no sentence end, starts a paragraph,\nno lower-case start);
 while (next page with text?) is (yes)
   if (last paragraph so far ends a sentence\nor either is a heading?) then (yes)
     :Keep the page break;

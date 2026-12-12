@@ -82,11 +82,13 @@ public static class TranslationSources
     /// </summary>
     public static void EnsureSameLayout(ITranslationSource source, ProjectPaths paths)
     {
+        if (source.ReaderVersion is null && source.LayoutHash is null) return;
+        var run = RunManifest.Load(paths);
         // checked first: a run that recorded no layout would pass the layout check although the reader cuts differently
-        if (source.ReaderVersion is { } now && RunManifest.Load(paths) is { } run && (run.Fingerprint.PdfReader ?? 1) != now)
+        if (source.ReaderVersion is { } now && run is not null && (run.Fingerprint.PdfReader ?? 1) != now)
             throw new InvalidOperationException(
                 "The PDF reader changed since the run started (new app version); reset the run.");
-        if (source.LayoutHash is { } hash && RunManifest.Load(paths)?.Fingerprint.SourceLayout is { } was && was != hash)
+        if (source.LayoutHash is { } hash && run?.Fingerprint.SourceLayout is { } was && was != hash)
             throw new InvalidOperationException(
                 "The chunks of the source changed since the run started; restore the previous settings or reset the run.");
     }
