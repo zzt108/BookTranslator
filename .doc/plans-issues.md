@@ -103,8 +103,7 @@ Process, install, download and test translation in one class. Evidence: `.doc/26
 `[MED]` coverage rows: `UnfinishedRuns` (`Jobs.Resume`, needs Phase 1), a queue that starts at its start time
 (`JobService.ScheduleQueue`, `ResumeQueue`), queue file save errors, `JobService.Forget`, the successful
 `EngineService` actions (background start, install, rollback, download, test translation) and its activity progress
-throttle (`Engine.Activity`). Covered meanwhile (checked 2026-12-12): an unreadable `queue.json` in `QueueFile.Load`,
-and the refusals and the cancelled download under `Engine.Activity`. Evidence: `.doc/26-12-11 DRY SOLID refactor/`
+throttle (`Engine.Activity`). Evidence: `.doc/26-12-11 DRY SOLID refactor/`
 `test-quality.md` §5.
 
 ### An unexpected error at engine start leaves it in `Starting` (2026-12-12)
@@ -132,11 +131,6 @@ notes are plain paragraphs. The run warns (`Footnote marks: missing`), it does n
 scratch" is refused on a full run (`TranslationRun.cs`). Evidence: `.doc/26-12-12 Book cut-off chunk bug/`
 `test-quality.md` §5.
 
-### `Paragraph count` warns on most chunks of a PDF book (2026-12-12)
-
-Same run: 80 of 120 chunks carry `Paragraph count <source>/<translation>`, so the warning no longer points at anything.
-Cause not analysed.
-
 ### `JsonProfileStore` has no scenarios of its own (2026-12-12)
 
 Built-in and user profiles, save, clone and delete of `profiles\*.json` are not covered (a `Profiles.*` rule).
@@ -148,17 +142,13 @@ Evidence: `.doc/26-12-11 DRY SOLID refactor/` `test-quality.md` coverage table.
 chunk can be cut inside a sentence. In the "Holotropic Mind" run 34 of 121 chunk boundaries cut a sentence, at least 8
 visibly wrong in the output (words said twice, broken grammar). **Expected:** a paragraph that runs over a page end
 stays one paragraph. Idea: join the last paragraph of a page with the first of the next when the first does not end a
-sentence. It changes the chunk layout, so existing PDF projects would drift. Probably also the cause of most
-`Paragraph count` warnings above. Needs its own feature folder (Phase 1). Evidence:
+sentence. It changes the chunk layout, so existing PDF projects would drift. Probably also the cause of the
+`Paragraph count` warning on 80 of 120 chunks of that run. Needs its own feature folder (Phase 1). Evidence:
 `.doc/26-12-12 Holotropic run analysis/analysis.md` F1.
 
 ## Waiting for a manual check
 
-Checked by Claude on 2026-12-12 in a sandbox instance (own data folder, browser pane, fake and real model) and removed
-from this list: atomic write (also 760 chunks of the night run in OneDrive), XML translation (untranslated rebuild
-byte-identical, output `Hungarian Translation.xml`, warnings on Review), output name and title, output path length
-(Calibre command line), repair follow-ups, input formats (DOCX, `.md`, `.txt`, EPUB; DOCX footnotes are an issue above),
-queue start while the engine loads. What is left needs the tray, Explorer or Visual Studio:
+What is left needs the tray, Explorer or Visual Studio:
 
 - **Tray** (`.doc/26-12-07 Translation queue/` task 15, `.doc/26-12-09 Version display/` task 9,
   `.doc/26-12-11 Small fixes 2/` task 9): exit confirmation while a start time waits; the tooltip's version line and
@@ -215,8 +205,6 @@ chapter headings. Needs its own feature folder (Phase 1).
 
 User idea: translate subtitle files, `.srt` first, other subtitle types too.
 
-Not part of any current spec. Needs its own feature folder (Phase 1).
-
 Current state: a string table (`.xml`) is already translated as numbered lines in batches, behind
 `IStringTableFormat`, with token checks, the suspect line check and line editing. A subtitle cue is a short text with an
 id, so this path is the likely base.
@@ -232,13 +220,6 @@ Open questions:
   shorten? Timings stay as they are.
 - Same text in different cues: a string table translates each distinct text once; for subtitles the context may differ.
 - Text encoding of old `.srt` files (UTF-8 only, or detect?), and the output name (`<name>.hu.srt`).
-
-### Analyze a book translation run for defects (2026-12-10)
-
-User request. After the RDR2 German run is finished, the user translates a book, and the run is analyzed for defects
-the same way as the string table run: the app log (retries, warnings, time per chunk), the stored chunks against the
-source (untranslated, repeated or missing sentences and paragraphs, lost sentence ends), and single chunks replayed
-against the engine instead of repeating long runs.
 
 ### Sampling settings in model profiles (2026-12-10)
 
@@ -264,10 +245,7 @@ folder (Phase 1).
 
 Request: a modest Markdown-like formatting in the output: headings, bold, italic and similar.
 
-Not part of the current spec. Needs its own feature folder (Phase 1). Overlaps with "Table of contents and layout in
-the translated output" (formatting not kept today).
-
-Current state (2026-12-12): footnote marks `[^n]` are carried through the chunks, and headings are read and feed the
+Footnote marks `[^n]` are carried through the chunks, and headings are read and feed the
 table of contents (`.doc/26-12-11 Input formats/`). Headings stay plain paragraphs in the output; bold and italic are
 dropped.
 
@@ -280,14 +258,9 @@ Open questions:
   contents.
 - Existing projects: chunks translated without marks stay plain, or a re-run is needed?
 
-### Table of contents and layout in the translated output (2026-12-06)
+### A translated PDF that corresponds to the source PDF (2026-12-06)
 
-Request: take over the table of contents from the source EPUB; possibly produce a translated PDF that
-corresponds to the source PDF.
-
-Current state (2026-12-12): the table of contents part is done (`.doc/26-12-11 Input formats/`, PR #23): the source's
-`nav` / `toc.ncx`, DOCX and Markdown headings and PDF bookmarks give a nested, translated table of contents (rules
-`Reading.Toc`, `Output.Toc`). Images and formatting are not kept. Left: the translated PDF.
+The table of contents part is done (`.doc/26-12-11 Input formats/`). Left: the translated PDF.
 
 Open questions:
 - PDF: is a reflowed PDF enough (calibre's `ebook-convert` is installed on this machine), or must it keep the
@@ -295,21 +268,12 @@ Open questions:
 
 ### Drop files on a project's tabs (2026-12-06)
 
-Request: part of "drag'n'drop and things compatible with it".
-
-Not part of the current spec. Needs its own feature folder (Phase 1). Builds on "Drag and drop a book to create
-a project".
-
 Open questions:
 - Which drops: a glossary file on the Glossary tab, a new edition of the source book on the project page?
 - Glossary: which file formats, and merge with or replace the current glossary?
 - New source edition: what happens to the existing translation and the run state?
 
 ### Drag the output out of the app (2026-12-06)
-
-Request: part of "drag'n'drop and things compatible with it".
-
-Not part of the current spec. Needs its own feature folder (Phase 1).
 
 Current state: the Output tab can rebuild and download the EPUB.
 
@@ -324,10 +288,6 @@ Open questions:
 
 Priority: low (user, 2026-12-06).
 
-Request: part of "drag'n'drop and things compatible with it".
-
-Not part of the current spec. Needs its own feature folder (Phase 1).
-
 Entry points: a file dropped on the exe or its shortcut, "Open with" / "Send to" BookTranslator, a command-line
 argument. Unlike the browser, these give the original path.
 
@@ -341,10 +301,7 @@ Open questions:
 
 ### Paste a book from the clipboard (2026-12-06)
 
-Request: part of "drag'n'drop and things compatible with it".
-
-Not part of the current spec. Small; not in the drag and drop spec, so it comes after that feature as its own
-small one (or a follow-up of it).
+Small.
 
 Open questions:
 - Does the browser expose a file copied in Explorer to a paste event on the page (to be checked)?
@@ -354,8 +311,6 @@ Open questions:
 
 Request: given an English book and its Hungarian translation (a different book than the one to translate),
 build a glossary for that topic, to be used when translating other books.
-
-Not part of the current spec. Needs its own feature folder (Phase 1).
 
 Open questions:
 - Input: two EPUB files of the same book? What if their chapters do not line up one to one?
@@ -370,8 +325,6 @@ Related: the user expects Qwen with a glossary to be able to beat Google Transla
 ### Add translations to the Calibre and FBReader libraries (2026-12-05)
 
 Request: add translated books to the FBReader library and the Calibre library.
-
-Not part of the current spec. Needs its own feature folder (Phase 1).
 
 Seen on this machine: calibre 9.20.0 (`C:\Program Files\Calibre2\calibredb.exe`) and the Microsoft Store
 FBReader 2.5.2.0.
@@ -394,81 +347,4 @@ asking the model. Out of scope of the supporting sources feature (D7).
 
 ## Done
 
-Kept as one-liners; the details live in the feature folders.
-
-- **A book run dies on one chunk whose answer is cut off** (2026-12-12): `.doc/26-12-12 Book cut-off chunk bug/`, rule
-  `Run.BadAnswer` (PR #28). A bad answer is asked again without the previous passage; a chunk that still has none keeps
-  its source text and is asked again by the next run; three in a row fail the job. Checked with the real model
-  (2026-12-12): the failed book finished, 122/122 chunks.
-
-- **The job ETA stands still between chunks and shows no finish time** (2026-12-11): `.doc/26-12-11 Small fixes 2/`,
-  rule `Run.RemainingTime` (PR #25). The estimate counts only the model calls, the job line counts down every second
-  and shows `ETA 1 h 1 min (~14:35)`, the tray tooltip shows `done ~14:35`. Manual check pending (task 9).
-- **Unsaved changes of the other Source tab fields are not seen by a job** (2026-12-07): same folder. The Source tab
-  was dropped on every tab switch, so the changes were lost silently; it now marks "Unsaved changes" and asks
-  Stay / Discard changes when it is left. Leaving the project page asks too (`.doc/26-12-12 Small fixes 3/`).
-  Manual check pending (task 9).
-
-- **String table batches fail with `unnumbered line`** (2026-12-10): the model wrote `[n~` or `[n>` in place of `[n]`,
-  and every string of the batch was asked alone. Diagnostics in `.doc/26-12-10 Unnumbered line diagnostics/`; fixed in
-  `.doc/26-12-10 Unclosed line prefix bug/` (keep the good lines, ask only the broken ones), PR 18. Checked on the RDR2
-  run on 2026-12-11.
-
-- **The model drops the trailing colon of a subtitle timing code** (2026-12-11): `.doc/26-12-11 Repair follow-ups/`,
-  rule `StringTable.LostColon`; `~sl:1.0~` is restored to `~sl:1.0:~` when the source proves it (PR #24). Manual check
-  done (2026-12-12).
-- **Lines that Repair translates leave the Review list without a trace** (2026-12-11): same folder, rule
-  `StringTable.TranslatedViaList`; the Review tab lists them in their own table.
-- **Word, Markdown and plain text source files** (2026-12-06): `.doc/26-12-11 Input formats/`, merged (PR #23);
-  moved here as housekeeping. Manual check done (2026-12-12; skipped at merge, task 15).
-- **Chinese as a language** (2026-12-11): `.doc/26-12-11 Chinese source language/`, rules `Chunking.WordCount` and
-  `Chunking.LongParagraph`. Manual check passed (task 8).
-- **Favorite languages** (2026-12-11): `.doc/26-12-11 Supporting sources/`, rule `Languages.SelectorOrder`; the languages of the user's profile head every language selector, branch `feature/supporting-sources` (PR #21).
-- **A project created from an empty file** (2026-12-11): `.doc/26-12-11 Small fixes/`, rule `Projects.Storage`;
-  empty, unreadable and textless books are refused, branch `bug/small-fixes` (PR #20). Upload refusal not checked by hand.
-- **A non-ASCII digit in a line prefix fails the run** (2026-12-11): same folder, rule `StringTable.NumberedLines`.
-- **A line with a broken `]` is asked again** (2026-12-11): same folder, rule `StringTable.BentPrefix`; `[n>`, `[n~`
-  and `[n|` are closed in model answers.
-- **Setup test button has a fixed target language** (2026-12-11): same folder, a language selector. Manual check
-  passed.
-- **String table batches saved with untranslated or repeated lines** (2026-12-11): `.doc/26-12-10 Translation
-  check/`, rules `StringTable.SuspectLines`, `SuspectRetry`, `StoredCheck`, `Repair`, `Accepted`, merged (PR #19).
-  Manual check done (task 11; the counts before a first fix could not be seen any more).
-- **String table runs spend about half their time on retries** (2026-12-10): `.doc/26-12-10 String table retries
-  bug/`, rules `Translation.Retry`, `Translation.OutputLimit`, `StringTable.BatchRetry`, `StringTable.Fallback`,
-  `Run.RetryLog`, branch `bug/string-table-retries` (PR #16). Manual check passed.
-- **User friendly UI** (2026-12-09): `.doc/26-12-09 User friendly UI/`, rules `Projects.Sort`, `Projects.Filter`,
-  `Projects.CreatedAt`, merged (PR #15). Manual checks passed (task 13; tasks 19 and 20 on 2026-12-12); the lost last
-  job outcome is parked as an issue above.
-- **Retry of a failed queue book seems to do nothing, and re-adding it moves it to the end** (2026-12-09):
-  `.doc/26-12-09 Queue retry bug/`, rule `Queue.Failure`; Retry keeps the slot and runs the same checks as Add,
-  merged (PR #14). Manual check passed.
-- **Dashboard profile picker** (2026-12-09): `.doc/26-12-09 Dashboard profile picker/`, the picker removed from the
-  Dashboard, merged (PR #13). Manual check passed.
-- **A translation job dies with "Access to the path is denied" while saving run.json** (2026-12-09):
-  `.doc/26-12-09 Atomic write access denied bug/`, rules `Files.AtomicWrite`, `Files.SharedRead`, merged (PR #12).
-  Manual check done (2026-12-12).
-- **XML string table translation** (2026-12-09): `.doc/26-12-09 XML translation/`, rules `StringTable.*`, merged
-  (PR #11). Manual check done (task 21, 2026-12-12).
-- **The app shows no version** (2026-12-09): `.doc/26-12-09 Version display/`, rules `Version.Number`,
-  `Tray.StatusTooltip`, `Tray.TooltipLength`, merged (PR #10). Manual check open (task 9).
-- **Translation queue** (2026-12-07): `.doc/26-12-07 Translation queue/`, rules `Queue.*`, `Run.ScheduledStart`,
-  merged (PR #9). Manual check partly open (task 15, see "Waiting for a manual check").
-- **An icon for the app, the tray included** (2026-12-07): `.doc/26-12-07 App icon/`, rules `Tray.StatusTooltip`,
-  `Tray.TooltipLength`, merged (PR #8). Manual checks passed.
-- **Title and author** (2026-12-07): `.doc/26-12-07 Title and author/`, rules `Projects.AuthorList`,
-  `Projects.Metadata`, `Output.Authors`, `Output.Refresh`; closes the unsaved translated title, the edited title and
-  author in the output, and the `Unknown Author` placeholder. Manual check passed.
-- **Placeholder title bug** (2026-12-07): `.doc/26-12-07 Placeholder title bug/`, rules `Reading.SourceTitle`,
-  `Translation.Title`, branch `bug/placeholder-title`.
-- **Drag and drop a book to create a project, and delete a project** (2026-12-06): `.doc/26-12-06 Drag and drop
-  book/`, rules `Projects.Duplicate`, `Projects.Storage`, `Projects.Delete`, branch
-  `feature/drag-and-drop-book`. Review follow-ups done (tasks 10–19); open hand checks:
-  task 12 (pending duplicate rows across drops) and task 18 ("Deleting…" without buttons; no navigation after
-  leaving the page during an upload).
-- **A stop during the process launch leaves `llama-server` running** (2026-12-06): `.doc/26-12-06 Engine stop
-  during launch bug/`, merged (PR #4).
-- **Output EPUB cannot be opened in Calibre: file name too long for the full path** (2026-12-06):
-  `.doc/26-12-06 Output path length bug/`, rule `Output.PathLength`, merged (PR #3). Manual check done (2026-12-12).
-- **Translated title next to the original one** (2026-12-06): `.doc/26-12-06 Output name and title/`, merged
-  (PR #2). Manual check done (task 10, 2026-12-12).
+Finished items are not kept here: see the feature folders in `.doc/` and the git log.
