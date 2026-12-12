@@ -17,9 +17,15 @@ public sealed class RunSettings(IProjectStore projects, IProfileStore profiles)
         // without a run there is nothing to compare, and a large string table need not be read
         if (RunManifest.Load(paths) is null) return [];
         var profile = profiles.Existing(project.ProfileId);
-        var glossary = new RunPlan(project, paths, profile).ReadGlossary();
+        var glossary = GlossaryFile.Read(paths);
         return RunManifest.Drift(paths, RunFingerprint.Create(project, profile, glossary,
             TranslationSources.LayoutHashOf(project, paths)));
+    }
+
+    /// <exception cref="SettingsDriftException">Settings changed since the project's run started.</exception>
+    public void EnsureNoDrift(string slug)
+    {
+        if (Drift(slug) is { Count: > 0 } changed) throw new SettingsDriftException(changed);
     }
 
     /// <summary>Puts the run's settings back into the project. Returns what could not be restored.</summary>
@@ -30,7 +36,7 @@ public sealed class RunSettings(IProjectStore projects, IProfileStore profiles)
         var restored = RunRestore.From(run, projects.Existing(slug), profiles.All(),
             project => TranslationSources.LayoutHashOf(project, paths));
         projects.Save(restored.Project);
-        AtomicFile.WriteAllText(paths.Glossary, restored.Glossary);
+        GlossaryFile.Write(paths, restored.Glossary);
         return restored.Unrestored;
     }
 

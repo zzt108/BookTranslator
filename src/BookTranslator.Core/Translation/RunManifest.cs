@@ -28,6 +28,21 @@ public sealed record RunManifest
 
     public void Save(ProjectPaths paths) => Json.Write(paths.RunJson, this);
 
+    /// <summary>Sets the warning of a chunk; null removes it.</summary>
+    public static void SetWarning(IDictionary<string, string> warnings, ChunkId id, string? warning)
+    {
+        if (warning is null) warnings.Remove(id.ToString());
+        else warnings[id.ToString()] = warning;
+    }
+
+    /// <summary>Reads the stored manifest, sets the warning and saves it; does nothing without a run.</summary>
+    public static void SetWarning(ProjectPaths paths, ChunkId id, string? warning)
+    {
+        if (Load(paths) is not { } run) return;
+        SetWarning(run.Warnings, id, warning);
+        run.Save(paths);
+    }
+
     /// <summary>Settings changed since the run started; empty when there is no run yet.</summary>
     public static IReadOnlyList<string> Drift(ProjectPaths paths, RunFingerprint current) =>
         Load(paths)?.Fingerprint.Diff(current) ?? [];

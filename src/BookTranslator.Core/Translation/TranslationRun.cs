@@ -14,7 +14,6 @@ public sealed record RunPlan(TranslationProject Project, ProjectPaths Paths, Mod
 {
     public bool IsTrial => Limit is not null;
     public string ChunkFolder => IsTrial ? Paths.Trial(Profile.Id) : Paths.Chunks;
-    public string? ReadGlossary() => File.Exists(Paths.Glossary) ? AtomicFile.ReadAllText(Paths.Glossary) : null;
 }
 
 /// <summary>
@@ -83,98 +82,106 @@ public sealed class TranslationRun(ILlmClient llm, RetryPolicy retry, TimeProvid
                                               Action<RejectedAnswer>? rejected = null)
     {
         var source = TranslationSources.Load(plan.Project, plan.Paths);
-        if (plan is { FromScratch: true, IsTrial: false })
-            throw new InvalidOperationException("Only a trial is run again from scratch; a full run is reset.");
-        var store = new ChunkStore(plan.ChunkFolder);
-        if (plan.FromScratch) store.Clear();
-        else store.CleanupTemp();
-
-        var glossary = plan.ReadGlossary();
+        var store = PrepareStore(plan);
+        var glossary = GlossaryFile.Read(plan.Paths);
         var project = WithSavedTitle(plan);
-        string? titleNote = null;
-        var manifest = plan.IsTrial ? null : OpenManifest(plan, glossary, source);
-        var warnings = manifest?.Warnings ?? [];
-        int retriesBefore = manifest?.Retries ?? 0;
+        var state = new RunState(time, project, plan.IsTrial ? null : OpenManifest(plan, glossary, source));
 
         var planned = source.Chunks.Take(plan.Limit ?? source.Chunks.Count).ToList();
-        int completed = 0, translated = 0, retries = 0;
         // Chunks differ a lot in size (a title page is a few words), so the estimate goes by words, not by chunks.
-        int translatedWords = 0, remainingWords = planned.Where(c => !store.Exists(c.Id)).Sum(c => c.Words);
-        long tokens = 0;
-        double speedSum = 0;
-        int speedCount = 0;
-        string? previous = null;
-        var started = time.GetTimestamp();
-        // the estimate goes by the time the model calls took: the model load and the title proposal before the first
-        // chunk would make every word look slower than it is
-        var modelTime = TimeSpan.Zero;
+        int remainingWords = planned.Where(c => !store.Exists(c.Id)).Sum(c => c.Words);
         progress?.Report(new RunProgress(0, planned.Count, "", null, null, 0));
 
         foreach (var chunk in source.Chunks)
         {
             ct.ThrowIfCancellationRequested();
+            if (state.Completed >= plan.Limit) break;
             string text;
             if (store.Exists(chunk.Id))
-            {
-                if (completed >= plan.Limit) break;
                 text = store.Read(chunk.Id);
-            }
             else
             {
-                if (completed >= plan.Limit) break;
                 if (yieldAt.IsCancellationRequested) throw new RunYieldedException();
-                var job = Job(plan, glossary, chunk, previous, notes, rejected, () => retries++);
-                if (translated == 0 && source.ProposesTitle && string.IsNullOrWhiteSpace(project.TranslatedTitle))
-                {
-                    // A placeholder would be translated faithfully ("Untitled"), so it is not sent at all.
-                    if (SourceTitle.IsPlaceholder(source.Title))
-                        titleNote = NoUsableTitle(source.Title);
-                    else
-                        (project, titleNote) = await ProposeTitleAsync(
-                            plan, project, source.Title, PromptStrategies.For(plan.Profile.Request.Prompt), glossary, job.OnRetry, ct);
-                }
+                var job = Job(plan, glossary, chunk, state.Previous, notes, rejected, () => state.Retries++);
+                await ProposeTitleOnceAsync(plan, source, state, glossary, job.OnRetry, ct);
+                // the estimate goes by the time the model calls took: the model load and the title proposal before the
+                // first chunk would make every word look slower than it is
                 var modelStarted = time.GetTimestamp();
                 var result = await source.Translator.TranslateAsync(job, ct);
-                modelTime += time.GetElapsedTime(modelStarted);
+                state.Meter.Add(chunk.Words, time.GetElapsedTime(modelStarted));
                 text = result.Text;
-                SetWarning(warnings, chunk.Id, result.Warning);
+                RunManifest.SetWarning(state.Warnings, chunk.Id, result.Warning);
                 store.Write(chunk.Id, text);
-                translated++;
-                translatedWords += chunk.Words;
+                state.Count(result);
                 remainingWords -= chunk.Words;
-                tokens += result.CompletionTokens;
-                if (result.TokensPerSecond is double speed) { speedSum += speed; speedCount++; }
             }
 
-            previous = text;
-            completed++;
-            double? average = speedCount > 0 ? speedSum / speedCount : null;
-            if (manifest is not null)
-            {
-                manifest = manifest with
-                {
-                    CompletedChunks = completed,
-                    Retries = retriesBefore + retries,
-                    AverageTokensPerSecond = average ?? manifest.AverageTokensPerSecond,
-                };
-                manifest.Save(plan.Paths);
-            }
-
-            var elapsed = time.GetElapsedTime(started);
-            TimeSpan? remaining = translatedWords > 0 ? modelTime / translatedWords * remainingWords : null;
-            progress?.Report(new RunProgress(completed, planned.Count, chunk.Id.ToString(),
-                average ?? (translated > 0 && elapsed.TotalSeconds > 0 ? tokens / elapsed.TotalSeconds : null),
-                remaining, retries, remaining is { } left ? time.GetUtcNow() + left : null));
+            state.Previous = text;
+            state.Completed++;
+            AdvanceManifest(plan, state);
+            progress?.Report(ProgressOf(state, chunk, planned.Count, remainingWords));
         }
 
-        var output = plan.IsTrial ? null : source.WriteOutput(project, plan.Paths, store);
-        if (manifest is not null)
+        return Finish(plan, source, store, state);
+    }
+
+    private static ChunkStore PrepareStore(RunPlan plan)
+    {
+        if (plan is { FromScratch: true, IsTrial: false })
+            throw new InvalidOperationException("Only a trial is run again from scratch; a full run is reset.");
+        var store = new ChunkStore(plan.ChunkFolder);
+        if (plan.FromScratch) store.Clear();
+        else store.CleanupTemp();
+        return store;
+    }
+
+    /// <summary>A book's title is proposed before the first chunk that needs the model, when it has none yet.</summary>
+    private async Task ProposeTitleOnceAsync(RunPlan plan, ITranslationSource source, RunState state, string? glossary,
+                                             Action<int, Exception> onRetry, CancellationToken ct)
+    {
+        if (state.Translated > 0 || !source.ProposesTitle
+            || !string.IsNullOrWhiteSpace(state.Project.TranslatedTitle)) return;
+        // A placeholder would be translated faithfully ("Untitled"), so it is not sent at all.
+        if (SourceTitle.IsPlaceholder(source.Title))
+            state.TitleNote = NoUsableTitle(source.Title);
+        else
+            (state.Project, state.TitleNote) = await ProposeTitleAsync(
+                plan, state.Project, source.Title, PromptStrategies.For(plan.Profile.Request.Prompt), glossary, onRetry, ct);
+    }
+
+    private static void AdvanceManifest(RunPlan plan, RunState state)
+    {
+        if (state.Manifest is not { } manifest) return;
+        state.Manifest = manifest with
         {
-            manifest = manifest with { Finished = time.GetLocalNow() };
-            manifest.Save(plan.Paths);
+            CompletedChunks = state.Completed,
+            Retries = state.RetriesBefore + state.Retries,
+            AverageTokensPerSecond = state.AverageSpeed ?? manifest.AverageTokensPerSecond,
+        };
+        state.Manifest.Save(plan.Paths);
+    }
+
+    private RunProgress ProgressOf(RunState state, SourceChunk chunk, int total, int remainingWords)
+    {
+        var elapsed = time.GetElapsedTime(state.Started);
+        var (remaining, finish) = state.Meter.Estimate(remainingWords);
+        return new RunProgress(state.Completed, total, chunk.Id.ToString(),
+            state.AverageSpeed
+                ?? (state.Translated > 0 && elapsed.TotalSeconds > 0 ? state.Tokens / elapsed.TotalSeconds : null),
+            remaining, state.Retries, finish);
+    }
+
+    /// <summary>The output first, then the run is marked finished.</summary>
+    private RunResult Finish(RunPlan plan, ITranslationSource source, ChunkStore store, RunState state)
+    {
+        var output = plan.IsTrial ? null : source.WriteOutput(state.Project, plan.Paths, store);
+        if (state.Manifest is { } manifest)
+        {
+            state.Manifest = manifest with { Finished = time.GetLocalNow() };
+            state.Manifest.Save(plan.Paths);
         }
-        return new RunResult(plan.IsTrial, completed, source.Chunks.Count, translated, retries,
-            speedCount > 0 ? speedSum / speedCount : null, warnings, output, titleNote);
+        return new RunResult(plan.IsTrial, state.Completed, source.Chunks.Count, state.Translated, state.Retries,
+            state.AverageSpeed, state.Warnings, output, state.TitleNote);
     }
 
     /// <summary>
@@ -233,14 +240,10 @@ public sealed class TranslationRun(ILlmClient llm, RetryPolicy retry, TimeProvid
         var store = new ChunkStore(plan.ChunkFolder);
         var previous = index > 0 && store.Exists(chunks[index - 1].Id) ? store.Read(chunks[index - 1].Id) : null;
         var result = await source.Translator.TranslateAsync(
-            Job(plan, plan.ReadGlossary(), chunks[index], previous, notes, rejected, () => { }), ct);
+            Job(plan, GlossaryFile.Read(plan.Paths), chunks[index], previous, notes, rejected, () => { }), ct);
         store.Write(id, result.Text);
 
-        if (!plan.IsTrial && RunManifest.Load(plan.Paths) is { } manifest)
-        {
-            SetWarning(manifest.Warnings, id, result.Warning);
-            manifest.Save(plan.Paths);
-        }
+        if (!plan.IsTrial) RunManifest.SetWarning(plan.Paths, id, result.Warning);
     }
 
     /// <summary>
@@ -256,10 +259,10 @@ public sealed class TranslationRun(ILlmClient llm, RetryPolicy retry, TimeProvid
         var chunks = found.GroupBy(s => s.Chunk).ToList();
         if (chunks.Count == 0) return new RepairResult(0, 0, 0);
 
-        var glossary = plan.ReadGlossary();
+        var glossary = GlossaryFile.Read(plan.Paths);
         int completed = 0, asked = 0, failed = 0, retries = 0;
         int total = chunks.Count, pending = found.Count;
-        var modelTime = TimeSpan.Zero; // only the repair requests count, not the reading and writing around them
+        var meter = new ProgressMeter(time); // only the repair requests count, not the reading and writing around them
         progress?.Report(new RunProgress(0, chunks.Count, "", null, null, 0));
         foreach (var group in chunks)
         {
@@ -272,7 +275,7 @@ public sealed class TranslationRun(ILlmClient llm, RetryPolicy retry, TimeProvid
                 ? await repairer.RepairAsync(
                     Job(plan, glossary, chunk, null, notes, rejected, () => retries++), store.Read(id), warning, ct)
                 : new ChunkRepair("", warning, 0, 0); // deleted since the check
-            modelTime += time.GetElapsedTime(modelStarted);
+            meter.Add(result.Asked, time.GetElapsedTime(modelStarted));
             pending -= group.Count();
             if (result.Asked == 0)
                 total--; // nothing to ask any more: accepted, edited, broken or gone since the repair started
@@ -280,19 +283,14 @@ public sealed class TranslationRun(ILlmClient llm, RetryPolicy retry, TimeProvid
             {
                 store.Write(id, result.Text);
                 // read again: the request took a while
-                if (RunManifest.Load(plan.Paths) is { } manifest)
-                {
-                    SetWarning(manifest.Warnings, id, result.Warning);
-                    manifest.Save(plan.Paths);
-                }
+                RunManifest.SetWarning(plan.Paths, id, result.Warning);
                 completed++;
                 asked += result.Asked;
                 failed += result.Failed;
             }
             // the lines take about the same time each, the chunks do not hold the same number of them
-            TimeSpan? remaining = asked > 0 ? modelTime / asked * pending : null;
-            progress?.Report(new RunProgress(completed, total, id.ToString(), null, remaining, retries,
-                remaining is { } left ? time.GetUtcNow() + left : null));
+            var (remaining, finish) = meter.Estimate(pending);
+            progress?.Report(new RunProgress(completed, total, id.ToString(), null, remaining, retries, finish));
         }
         return new RepairResult(completed, asked, failed);
     }
@@ -324,9 +322,34 @@ public sealed class TranslationRun(ILlmClient llm, RetryPolicy retry, TimeProvid
         return manifest;
     }
 
-    private static void SetWarning(Dictionary<string, string> warnings, ChunkId id, string? warning)
+    /// <summary>What the loop of one run has done so far.</summary>
+    private sealed class RunState(TimeProvider time, TranslationProject project, RunManifest? manifest)
     {
-        if (warning is null) warnings.Remove(id.ToString());
-        else warnings[id.ToString()] = warning;
+        private double _speedSum;
+        private int _speedCount;
+
+        public TranslationProject Project { get; set; } = project;
+        public RunManifest? Manifest { get; set; } = manifest;
+        public Dictionary<string, string> Warnings { get; } = manifest?.Warnings ?? [];
+        public int RetriesBefore { get; } = manifest?.Retries ?? 0;
+        public long Started { get; } = time.GetTimestamp();
+        public ProgressMeter Meter { get; } = new(time);
+        public string? TitleNote { get; set; }
+        public string? Previous { get; set; }
+        public int Completed { get; set; }
+        public int Retries { get; set; }
+        public int Translated { get; private set; }
+        public long Tokens { get; private set; }
+        public double? AverageSpeed => _speedCount > 0 ? _speedSum / _speedCount : null;
+
+        /// <summary>A chunk the model translated in this run.</summary>
+        public void Count(ChunkTranslation result)
+        {
+            Translated++;
+            Tokens += result.CompletionTokens;
+            if (result.TokensPerSecond is not double speed) return;
+            _speedSum += speed;
+            _speedCount++;
+        }
     }
 }

@@ -114,8 +114,7 @@ public sealed class ProjectService(IProjectStore store, IProfileStore profiles, 
     /// <summary>Statistics of the source; for a book also writes <c>source.md</c> for checking the extraction.</summary>
     public Task<SourceInfo> AnalyzeAsync(TranslationProject project) => Task.Run(() =>
     {
-        var paths = Paths(project.Slug);
-        var source = TranslationSources.Load(project, paths);
+        var (paths, source) = LoadSource(project);
         if (source is StringTableSource table) return Analyze(table);
         var book = (BookSource)source;
         var rules = TextRules.For(project.From);
@@ -136,24 +135,19 @@ public sealed class ProjectService(IProjectStore store, IProfileStore profiles, 
         string.Join('\n', table.Units.Take(PreviewStrings).Select(u => $"{u.Id}: {u.Text}")),
         [], SourceKind.StringTable, table.FormatName, table.Units.Count, table.DistinctTexts, table.CopiedUnchanged);
 
-    public string ReadGlossary(string slug)
-    {
-        var path = Paths(slug).Glossary;
-        return File.Exists(path) ? AtomicFile.ReadAllText(path) : "";
-    }
+    public string ReadGlossary(string slug) => GlossaryFile.Read(Paths(slug)) ?? "";
 
     public void SaveGlossary(string slug, string text)
     {
         jobs.EnsureIdle(slug);
-        AtomicFile.WriteAllText(Paths(slug).Glossary, text);
+        GlossaryFile.Write(Paths(slug), text);
     }
 
     public Task<IReadOnlyList<ReviewItem>> ReviewAsync(TranslationProject project) => Task.Run(() =>
     {
-        var paths = Paths(project.Slug);
+        var (paths, source) = LoadSource(project);
         var chunks = new ChunkStore(paths.Chunks);
         var warnings = RunManifest.Load(paths)?.Warnings ?? [];
-        var source = TranslationSources.Load(project, paths);
         TranslationSources.EnsureSameLayout(source, paths);
         return (IReadOnlyList<ReviewItem>)source.Chunks
             .Select(c => new ReviewItem(c.Id, c.Text,
@@ -166,8 +160,8 @@ public sealed class ProjectService(IProjectStore store, IProfileStore profiles, 
     /// <summary>The suspect lines and the lines translated via a supporting source, from one load of the source.</summary>
     public Task<CheckedLines> CheckLinesAsync(TranslationProject project) => Task.Run(() =>
     {
-        var paths = Paths(project.Slug);
-        var source = TranslationSources.Load(project, paths) as ILineRepairer
+        var (paths, loaded) = LoadSource(project);
+        var source = loaded as ILineRepairer
                      ?? throw new InvalidOperationException("Only a string table can be checked line by line.");
         var store = new ChunkStore(paths.Chunks);
         var warnings = RunManifest.Load(paths)?.Warnings ?? [];
@@ -186,9 +180,8 @@ public sealed class ProjectService(IProjectStore store, IProfileStore profiles, 
         jobs.EnsureIdle(slug);
         return Task.Run(() =>
         {
-            var paths = Paths(slug);
-            var project = store.Existing(slug);
-            return TranslationSources.SaveLine(TranslationSources.Load(project, paths), paths, chunk, line, text);
+            var (paths, source) = LoadSource(slug);
+            return TranslationSources.SaveLine(source, paths, chunk, line, text);
         });
     }
 
@@ -196,17 +189,15 @@ public sealed class ProjectService(IProjectStore store, IProfileStore profiles, 
     public ReviewItem SaveTranslation(string slug, ReviewItem item, string text)
     {
         jobs.EnsureIdle(slug);
-        var paths = Paths(slug);
-        var project = store.Existing(slug);
-        var (saved, warning) = TranslationSources.SaveEdit(
-            TranslationSources.Load(project, paths), paths, item.Id, text);
+        var (paths, source) = LoadSource(slug);
+        var (saved, warning) = TranslationSources.SaveEdit(source, paths, item.Id, text);
         return item with { Translation = saved, Warning = warning };
     }
 
     public Task<TrialView> TrialsAsync(TranslationProject project, int count) => Task.Run(() =>
     {
-        var paths = Paths(project.Slug);
-        var source = TranslationSources.Load(project, paths).Chunks.Take(count).ToList();
+        var (paths, loaded) = LoadSource(project);
+        var source = loaded.Chunks.Take(count).ToList();
         var columns = profiles.All()
             .Where(p => Directory.Exists(paths.Trial(p.Id)))
             .Select(p =>
@@ -244,15 +235,22 @@ public sealed class ProjectService(IProjectStore store, IProfileStore profiles, 
         jobs.EnsureIdle(project.Slug);
         return await WithOutputLockAsync(project.Slug, () =>
         {
-            var paths = Paths(project.Slug);
             // The stored project: a metadata save may have finished after the page took its snapshot.
             var current = store.Load(project.Slug) ?? project;
-            var output = TranslationSources.Load(current, paths)
-                .WriteOutput(current, paths, new ChunkStore(paths.Chunks));
+            var (paths, source) = LoadSource(current);
+            var output = source.WriteOutput(current, paths, new ChunkStore(paths.Chunks));
             OutputLog.Write(logger, project.Slug, output);
             return output;
         });
     }
+
+    private (ProjectPaths Paths, ITranslationSource Source) LoadSource(TranslationProject project)
+    {
+        var paths = Paths(project.Slug);
+        return (paths, TranslationSources.Load(project, paths));
+    }
+
+    private (ProjectPaths Paths, ITranslationSource Source) LoadSource(string slug) => LoadSource(store.Existing(slug));
 
     private async Task<T> WithOutputLockAsync<T>(string slug, Func<T> write)
     {

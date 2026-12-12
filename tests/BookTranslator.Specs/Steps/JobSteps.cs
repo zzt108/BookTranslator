@@ -18,7 +18,7 @@ namespace BookTranslator.Specs.Steps;
 /// <c>"second"</c>.
 /// </summary>
 [Binding]
-public sealed class JobSteps(RunContext context, TempFolder temp)
+public sealed class JobSteps(RunContext context, TempFolder temp, Refusal refusal)
 {
     private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(10);
 
@@ -46,15 +46,17 @@ public sealed class JobSteps(RunContext context, TempFolder temp)
 
     private JobService Start()
     {
-        var store = new FileProjectStore(() => ProjectsRoot, new RecordingFolderRecycler(temp.File("recycle-bin")));
-        store.Save(context.Project with { Slug = Slug, ProfileId = context.Profile.Id });
-        if (context.Glossary is not null) File.WriteAllText(context.Paths.Glossary, context.Glossary);
-        if (_second is not null) store.Save(_second with { ProfileId = context.Profile.Id });
-        var service = new JobService(store, new FakeProfileStore(() => [context.Profile]), _host,
+        var store = context.StoreProject();
+        if (_second is not null) store.Save(_second);
+        _clock.SetLocalTimeZone(TimeZoneInfo.Utc); // the start time of the exit question is written in this zone
+        var profiles = new FakeProfileStore(() => [context.Profile]);
+        var settings = new RunSettings(store, profiles);
+        var options = new JobOptions(temp.File("queue.json"), temp.File("rejected"), () => context.Reader, () => false);
+        var runner = new JobRunner(store, profiles, settings, _host,
             new TranslationRun(context.Llm, new RetryPolicy(new SkippingTimeProvider()), TimeProvider.System),
-            new NoSleepBlocker(),
-            new JobOptions(temp.File("queue.json"), temp.File("rejected"), () => context.Reader, () => false),
-            new JobGate(), _clock, NullLogger<JobService>.Instance);
+            new NoSleepBlocker(), options, new JobGate(), _clock, NullLogger<JobRunner>.Instance);
+        var service = new JobService(store, profiles, settings, runner, new NoSleepBlocker(), options, _clock,
+            NullLogger<JobService>.Instance);
         service.Changes.Subscribe(() => RecordOutcome(service));
         _loop = Task.Run(() => service.RunAsync(_stop.Token));
         return service;
@@ -147,6 +149,17 @@ public sealed class JobSteps(RunContext context, TempFolder temp)
     public void GivenEngineNeverReady() =>
         _host.StartFailure = new EngineFailure(EngineFailureKind.Unknown, "The server stopped.", "Look at the log.");
 
+    [Given("the first engine start waits until it is cancelled")]
+    public void GivenStartHeld() => _host.HoldFirstStart = true;
+
+    /// <summary>The phase says nothing here: a new job is in <c>StartingEngine</c> before the host is asked.</summary>
+    [When("the engine is starting")]
+    public void WhenEngineStarting()
+    {
+        Jobs.Should().NotBeNull();
+        WaitFor(() => _host.Starts == 1, "the engine start");
+    }
+
     [Then("the engine was started {int} time(s)")]
     public void ThenEngineStarts(int times) => _host.Starts.Should().Be(times);
 
@@ -185,27 +198,8 @@ public sealed class JobSteps(RunContext context, TempFolder temp)
     [When("the user stops the trial")]
     public void WhenTrialStopped() => Jobs.Stop();
 
-    private Exception? _refusal;
-
-    private void Attempt(Action request)
-    {
-        try { request(); }
-        catch (Exception ex) when (ex is InvalidOperationException or SettingsDriftException) { _refusal = ex; }
-    }
-
-    [Then("the request is refused with {}")]
-    public void ThenRefused(TextArg message)
-    {
-        _refusal.Should().NotBeNull();
-        _refusal!.Message.Should().Be(message.Value);
-    }
-
-    [Then("the request is refused for the changed settings {}")]
-    public void ThenRefusedForChangedSettings(ListArg changed)
-    {
-        _refusal.Should().BeOfType<SettingsDriftException>();
-        ((SettingsDriftException)_refusal!).Changed.Should().Equal(changed.Items);
-    }
+    private void Attempt(Action request) =>
+        refusal.Attempt(request, typeof(InvalidOperationException), typeof(SettingsDriftException));
 
     [When("a trial of {int} chunk(s) of {} is asked with the profile {}")]
     public void WhenTrialWithProfileAsked(int chunks, TextArg book, TextArg profile) =>
@@ -243,14 +237,9 @@ public sealed class JobSteps(RunContext context, TempFolder temp)
     private static DateTimeOffset At(string value) =>
         new(DateTime.ParseExact(value, "yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture), TimeSpan.Zero);
 
+    /// <summary>The weekday is written in the current culture: pinned here.</summary>
     [Then("the exit question is {}")]
     public void ThenExitQuestion(TextArg question) => InEnglish(() => Jobs.ExitQuestion).Should().Be(question.Value);
-
-    /// <summary>The weekday and the time are written in the local zone and the current culture: both pinned here.</summary>
-    [Then("the exit question announces the start time {}")]
-    public void ThenExitQuestionAnnounces(TextArg time) =>
-        InEnglish(() => Jobs.ExitQuestion).Should().Be(
-            $"The queue waits to start at {At(time.Value!).LocalDateTime.ToString("ddd HH:mm", CultureInfo.GetCultureInfo("en-US"))}. Exit anyway?");
 
     private static T InEnglish<T>(Func<T> read)
     {

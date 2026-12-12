@@ -105,10 +105,7 @@ public static class TranslationSources
     private static void Store(ProjectPaths paths, ChunkId id, ChunkCheck check)
     {
         new ChunkStore(paths.Chunks).Write(id, check.Text);
-        if (RunManifest.Load(paths) is not { } run) return;
-        if (check.Warning is null) run.Warnings.Remove(id.ToString());
-        else run.Warnings[id.ToString()] = check.Warning;
-        run.Save(paths);
+        RunManifest.SetWarning(paths, id, check.Warning);
     }
 
     /// <summary>

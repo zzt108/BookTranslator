@@ -19,6 +19,13 @@ Feature: Diagnostics
       When the rejected answer of "german-translation" is saved at "2026-12-10 17:50:57.123"
       Then the saved file holds "project: german-translation\ntrial: no\nchunk: 0001_1226\nattempt: 1 of 3\nreason: missing 2\ntime: 2026-12-10 17:50:57\n----- asked -----\n[1] Alpha\n[2] Beta\n----- answer -----\n<think>x</think>\n[1] x"
 
+    Scenario: A rejected answer of a job is saved in the rejected answers folder
+      Given a string table project with the texts "Alpha", "Beta"
+      And the model then answers 1 time with the lines "[1] x"
+      When "book" is queued
+      Then the full run of "book" succeeds and its entry is done
+      And the rejected answers folder holds "book-0001_0001-20261207-120000000-a1.txt"
+
     Scenario: A save that fails returns no file name
       Given the rejected answers folder is a file
       When the rejected answer of "german-translation" is saved at "2026-12-10 17:50:57.123"

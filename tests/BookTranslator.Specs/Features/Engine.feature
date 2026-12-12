@@ -230,26 +230,26 @@ Feature: Engine
     Scenario: A second download is refused while one runs
       Given a model download is under way
       When another model download is started
-      Then the engine page refuses with "Another download or install is running."
+      Then the request is refused with "Another download or install is running."
 
     Scenario: The engine is not installed while it runs
       Given the engine is ready
       When the engine is installed
-      Then the engine page refuses with "Stop the engine before installing."
+      Then the request is refused with "Stop the engine before installing."
 
     Scenario: The builds are not switched while the engine runs
       Given the engine is ready
       When the builds are switched
-      Then the engine page refuses with "Stop the engine before switching builds."
+      Then the request is refused with "Stop the engine before switching builds."
 
     Scenario: The page cannot start the engine while a job runs
       Given a job is using the engine
       When the engine is started in the background
-      Then the engine page refuses with "The engine cannot be started or switched while a job is running."
+      Then the request is refused with "The engine cannot be started or switched while a job is running."
 
     Scenario: A test translation needs a ready engine
       When a test translation is asked
-      Then the engine page refuses with "Start the engine first."
+      Then the request is refused with "Start the engine first."
 
     Scenario: A cancelled download says that it resumes
       Given a model download is under way

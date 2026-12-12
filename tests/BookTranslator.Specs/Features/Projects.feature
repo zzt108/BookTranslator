@@ -376,7 +376,7 @@ Feature: Projects
 
     Scenario Outline: A change of the project is refused while its job runs
       When <change>
-      Then the change is refused with "A job is running for this project."
+      Then the request is refused with "A job is running for this project."
 
       Examples:
         | change                                                                |
@@ -425,7 +425,7 @@ Feature: Projects
 
       Examples:
         | words | outcome                                                 |
-        | 49    | the change is refused with "A chunk needs at least 50 words." |
+        | 49    | the request is refused with "A chunk needs at least 50 words." |
         | 50    | the change is saved                                     |
 
     Scenario Outline: A PDF chapter has a lower limit
@@ -434,6 +434,6 @@ Feature: Projects
 
       Examples:
         | pages | outcome                                                       |
-        | 0     | the change is refused with "A chapter needs at least 1 page." |
+        | 0     | the request is refused with "A chapter needs at least 1 page." |
         | 1     | the change is saved                                           |
 

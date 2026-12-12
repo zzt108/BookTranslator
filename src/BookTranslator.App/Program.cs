@@ -96,6 +96,8 @@ services.AddSingleton(new EngineOptions(() => paths.Models));
 services.AddSingleton<EngineService>();
 services.AddSingleton(sp => new JobOptions(paths.QueueJson, paths.RejectedAnswers,
     () => settings.Current.Languages, () => settings.Current.FakeModel));
+services.AddSingleton<RunSettings>();
+services.AddSingleton<JobRunner>();
 services.AddSingleton<JobService>();
 services.AddSingleton<IProjectJobs>(sp => sp.GetRequiredService<JobService>());
 services.AddHostedService<JobWorker>();
