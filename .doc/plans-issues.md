@@ -126,10 +126,6 @@ A one-chunk DOCX with two footnotes lost both `[^n]` marks in 2 of 2 real-model 
 notes are plain paragraphs. The run warns (`Footnote marks: missing`), it does not ask again. The same kind of EPUB and
 `.md` book kept its mark. Cause not analysed.
 
-### The Projects page hint names only EPUB, PDF and XML (2026-12-12)
-
-"Drop EPUB, PDF or XML files anywhere on this page": DOCX, `.md` and `.txt` are accepted too.
-
 ### Two refusals in a book run have no scenario (2026-12-12)
 
 `[MED]` coverage rows in older code: saving an empty edited translation is refused (`ChunkedBook.cs`), and "from
@@ -141,15 +137,20 @@ scratch" is refused on a full run (`TranslationRun.cs`). Evidence: `.doc/26-12-1
 Same run: 80 of 120 chunks carry `Paragraph count <source>/<translation>`, so the warning no longer points at anything.
 Cause not analysed.
 
-### Leaving the project page drops unsaved Source changes without asking (2026-12-12)
-
-Only the tab switch asks Stay / Discard changes; another link drops the draft. Evidence:
-`.doc/26-12-11 Small fixes 2/` `review.md` N2.
-
 ### `JsonProfileStore` has no scenarios of its own (2026-12-12)
 
 Built-in and user profiles, save, clone and delete of `profiles\*.json` are not covered (a `Profiles.*` rule).
 Evidence: `.doc/26-12-11 DRY SOLID refactor/` `test-quality.md` coverage table.
+
+### A page end of a PDF breaks paragraphs and sentences (2026-12-12)
+
+**Actual:** `BookReader.ReadPdf` calls `PdfTextToParagraphs` per page, so a page end always ends a paragraph, and a
+chunk can be cut inside a sentence. In the "Holotropic Mind" run 34 of 121 chunk boundaries cut a sentence, at least 8
+visibly wrong in the output (words said twice, broken grammar). **Expected:** a paragraph that runs over a page end
+stays one paragraph. Idea: join the last paragraph of a page with the first of the next when the first does not end a
+sentence. It changes the chunk layout, so existing PDF projects would drift. Probably also the cause of most
+`Paragraph count` warnings above. Needs its own feature folder (Phase 1). Evidence:
+`.doc/26-12-12 Holotropic run analysis/analysis.md` F1.
 
 ## Waiting for a manual check
 
@@ -170,6 +171,27 @@ queue start while the engine loads. What is left needs the tray, Explorer or Vis
   after leaving the page during an upload.
 
 ## Ideas
+
+### Archive and restore projects to Google Drive (2026-12-12)
+
+User's idea: OneDrive is small, Google Drive is big; move selected projects to Google Drive and back. Needs its own
+feature folder (Phase 1).
+
+Current state (2026-12-12, this machine): `projectsRoot` is the default `Documents\BookTranslator`, and `Documents`
+is inside OneDrive. 14 projects, about 148 MB in total (the largest 45 MB). Google Drive for desktop is running and
+mounts its accounts as drive letters (`G:`, `J:`, `K:`).
+
+Likely base: an archive folder set in `settings.json`, pointing at a Google Drive folder. Archive and Restore are then
+folder moves on the file system; no Google API, no sign-in.
+
+Open questions:
+- Move safely: copy, verify, then remove the original. The mounted drive uploads in the background, so a finished copy
+  is not yet a file in the cloud.
+- Which Google account, and what happens when its drive is not mounted?
+- Does the original go to the Recycle Bin, and does it then still take OneDrive space (to be checked)?
+- A queued or running project: refuse to archive it.
+- List of archived projects in the app, and the duplicate book check: should it see archived projects?
+- Restore when a project with the same folder name exists.
 
 ### A log that can be analysed (2026-12-12)
 
@@ -384,8 +406,8 @@ Kept as one-liners; the details live in the feature folders.
   and shows `ETA 1 h 1 min (~14:35)`, the tray tooltip shows `done ~14:35`. Manual check pending (task 9).
 - **Unsaved changes of the other Source tab fields are not seen by a job** (2026-12-07): same folder. The Source tab
   was dropped on every tab switch, so the changes were lost silently; it now marks "Unsaved changes" and asks
-  Stay / Discard changes when it is left. Leaving the project page by another link is not covered. Manual check pending
-  (task 9).
+  Stay / Discard changes when it is left. Leaving the project page asks too (`.doc/26-12-12 Small fixes 3/`).
+  Manual check pending (task 9).
 
 - **String table batches fail with `unnumbered line`** (2026-12-10): the model wrote `[n~` or `[n>` in place of `[n]`,
   and every string of the batch was asked alone. Diagnostics in `.doc/26-12-10 Unnumbered line diagnostics/`; fixed in

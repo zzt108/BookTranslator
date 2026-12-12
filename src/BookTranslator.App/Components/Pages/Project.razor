@@ -10,6 +10,7 @@
 else
 {
     <PageTitle>@_project.Title</PageTitle>
+    <NavigationLock OnBeforeInternalNavigation="OnLeaving" ConfirmExternalNavigation="_sourceDirty" />
     <h2>@_project.Title</h2>
     <ErrorBox Message="@Error" />
     @if (_deleting)
@@ -37,12 +38,12 @@ else
         }
     </div>
 
-    @if (_pendingTab is { } target)
+    @if (_leave is { } leave)
     {
         <div class="card">
             <p class="warning">The Source tab has unsaved changes. Leaving it drops them.</p>
-            <button title="Stays on the Source tab, to press Save" @onclick="() => _pendingTab = null">Stay</button>
-            <button title="Drops the unsaved changes and opens the @target tab" @onclick="() => Switch(target)">Discard changes</button>
+            <button title="Stays on the Source tab, to press Save" @onclick="() => _leave = null">Stay</button>
+            <button title="@leave.Title" @onclick="leave.Go">Discard changes</button>
         </div>
     }
 
@@ -92,6 +93,9 @@ else
             await Try(async () =>
             {
                 await ProjectsService.DeleteAsync(Slug);
+                // the project is gone, so there is nothing left to save the draft into
+                _sourceDirty = false;
+                _leave = null;
                 Navigation.NavigateTo("projects");
             });
         }
@@ -110,7 +114,7 @@ else
             // another project on the same page instance: its Source tab starts clean
             _loadedSlug = Slug;
             _sourceDirty = false;
-            _pendingTab = null;
+            _leave = null;
         }
         Reload();
     }
@@ -127,28 +131,48 @@ else
     };
 
     private bool _sourceDirty;
-    private string? _pendingTab; // the tab the user wants, while the question about the unsaved changes is open
+    private (string Title, Action Go)? _leave; // what the user wants to do, while the question about the unsaved changes is open
 
     private void SetSourceDirty(bool dirty)
     {
         _sourceDirty = dirty;
-        if (!dirty) _pendingTab = null; // saved or set back while the question was open
+        if (!dirty) _leave = null; // saved or set back while the question was open
     }
 
     private void Select(string tab)
     {
         // The Source tab is created anew on every visit, so what is not saved is lost when it is left.
-        if (_tab == "Source" && tab != "Source" && _sourceDirty) _pendingTab = tab;
+        if (_tab == "Source" && tab != "Source" && _sourceDirty) _leave = ($"Drops the unsaved changes and opens the {tab} tab", () => Switch(tab));
         else Switch(tab);
     }
 
     private void Switch(string tab)
     {
-        _pendingTab = null;
+        _leave = null;
         _sourceDirty = false;
         Reload(); // a tab may have changed the settings
         _tab = tab;
     }
 
     private void Reload() => _project = ProjectsService.Get(Slug);
+
+    private void OnLeaving(LocationChangingContext context)
+    {
+        // A link to the project already open keeps the Source tab, so the draft survives it.
+        if (!_sourceDirty || IsThisPage(context.TargetLocation)) return;
+
+        context.PreventNavigation();
+        var target = context.TargetLocation;
+        _leave = ("Drops the unsaved changes and leaves this page", () =>
+        {
+            _sourceDirty = false;
+            _leave = null;
+            Navigation.NavigateTo(target);
+        });
+    }
+
+    private bool IsThisPage(string location) => string.Equals(
+        Navigation.ToAbsoluteUri(location).AbsolutePath,
+        Navigation.ToAbsoluteUri(Navigation.Uri).AbsolutePath,
+        StringComparison.OrdinalIgnoreCase);
 }

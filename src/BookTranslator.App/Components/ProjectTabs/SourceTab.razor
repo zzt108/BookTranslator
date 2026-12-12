@@ -9,7 +9,7 @@
 <p class="hint">Step 1. Set the languages, press Save, and check that the text below was read correctly. A chunk is the piece of text sent to the model in one request.</p>
 <div class="card">
     <div class="row">
-        <label title="@TitleHint">Title <input class="wide" @bind="_title" /></label>
+        <label title="@TitleHint">Title <input class="wide" @bind="_title" @bind:event="oninput" /></label>
     </div>
     @if (!IsStringTable)
     {
@@ -51,7 +51,7 @@
         <button title="Saves these settings and reads the book again" @onclick="SaveAsync">Save</button>
         @if (Dirty)
         {
-            <span class="warning">Unsaved changes: press Save, or a job runs with the saved settings.</span>
+            <span class="warning">Unsaved changes: press Save, or your changes will be discarded.</span>
         }
     </div>
 </div>
