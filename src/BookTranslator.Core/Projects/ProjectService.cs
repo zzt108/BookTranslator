@@ -147,12 +147,12 @@ public sealed class ProjectService(IProjectStore store, IProfileStore profiles, 
     {
         var (paths, source) = LoadSource(project);
         var chunks = new ChunkStore(paths.Chunks);
-        var warnings = RunManifest.Load(paths)?.Warnings ?? [];
+        var warnings = RunManifest.WarningsOf(paths);
         TranslationSources.EnsureSameLayout(source, paths);
         return (IReadOnlyList<ReviewItem>)source.Chunks
             .Select(c => new ReviewItem(c.Id, c.Text,
                 chunks.Exists(c.Id) ? chunks.Read(c.Id) : null,
-                warnings.GetValueOrDefault(c.Id.ToString()),
+                RunManifest.WarningOf(warnings, c.Id),
                 c.IsOversized))
             .ToList();
     });
@@ -164,7 +164,7 @@ public sealed class ProjectService(IProjectStore store, IProfileStore profiles, 
         var source = loaded as ILineRepairer
                      ?? throw new InvalidOperationException("Only a string table can be checked line by line.");
         var store = new ChunkStore(paths.Chunks);
-        var warnings = RunManifest.Load(paths)?.Warnings ?? [];
+        var warnings = RunManifest.WarningsOf(paths);
         return new CheckedLines(source.FindSuspects(store, warnings), source.FindTranslatedVia(store, warnings));
     });
 

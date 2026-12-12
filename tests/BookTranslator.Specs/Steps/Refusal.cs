@@ -12,12 +12,14 @@ public sealed class Refusal
     /// </summary>
     public void Attempt(Action request, params Type[] kinds)
     {
+        Last = null;
         try { request(); }
         catch (Exception ex) when (IsOneOf(ex, kinds)) { Last = ex; }
     }
 
     public async Task AttemptAsync(Func<Task> request, params Type[] kinds)
     {
+        Last = null;
         try { await request(); }
         catch (Exception ex) when (IsOneOf(ex, kinds)) { Last = ex; }
     }

@@ -33,6 +33,15 @@ Feature: Jobs
         | the user pauses the job queue |
         | the app exits                 |
 
+    Scenario: A pause while the engine starts leaves the entry waiting at the head and the queue paused
+      Given a book of 3 chunks
+      And the first engine start waits until it is cancelled
+      When "book" is queued
+      And the engine is starting
+      And the user pauses the job queue
+      Then the job of "book" ends with "Paused."
+      And the job of "book" leaves its entry waiting at the head and the job queue paused
+
     Scenario: A pause while the output is written lets the run succeed and pauses the queue
       Given a book of 3 chunks
       And a second book of 2 chunks

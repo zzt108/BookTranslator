@@ -97,7 +97,7 @@ public static class TranslationSources
         var repairer = source as ILineRepairer
                        ?? throw new InvalidOperationException("Only a string table can be edited line by line.");
         var check = repairer.CheckLine(source.Chunks.Single(c => c.Id == id), new ChunkStore(paths.Chunks).Read(id),
-            RunManifest.Load(paths)?.Warnings.GetValueOrDefault(id.ToString()), line, text);
+            RunManifest.WarningOf(RunManifest.WarningsOf(paths), id), line, text);
         Store(paths, id, check);
         return check;
     }

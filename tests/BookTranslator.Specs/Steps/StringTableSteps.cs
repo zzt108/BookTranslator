@@ -4,6 +4,7 @@ using BookTranslator.Core.Projects;
 using BookTranslator.Core.StringTables;
 using BookTranslator.Core.StringTables.Rdr2;
 using BookTranslator.Core.Translation;
+using Microsoft.Extensions.Logging.Abstractions;
 using Reqnroll;
 using SpecCatalog;
 
@@ -230,6 +231,16 @@ public sealed class StringTableSteps(TempFolder temp, RunContext context)
                 new ChunkId(1, batch), line, text.Value);
         }
         catch (InvalidOperationException ex) { _lineRefusal = ex.Message; }
+    }
+
+    /// <summary>Through <c>ProjectService</c>, which loads the stored project and its source itself.</summary>
+    [When("line {int} of batch {int} is saved on the project page as {}")]
+    public async Task WhenLineSavedOnPage(int line, int batch, LinesArg text)
+    {
+        var store = context.StoreProject();
+        var service = new ProjectService(store, new FakeProfileStore(() => []), new FakeProjectJobs(),
+            NullLogger<ProjectService>.Instance);
+        await service.SaveLineAsync(Path.GetFileName(context.Paths.Root), new ChunkId(1, batch), line, text.Value);
     }
 
     [Then("the line is refused with {}")]

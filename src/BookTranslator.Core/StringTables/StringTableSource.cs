@@ -85,7 +85,7 @@ public sealed class StringTableSource : ITranslationSource, ILineRepairer
     public ChunkCheck CheckEdit(SourceChunk chunk, string text)
     {
         TranslationSources.EnsureSameLayout(this, _paths);
-        var texts = _batches[chunk.Id.Index - 1].Texts;
+        var texts = TextsOf(chunk.Id);
         if (!NumberedLines.TryParse(text, texts.Count, out var lines, out var error))
             throw new InvalidOperationException($"Not saved, the numbered lines are broken: {error}");
 
@@ -103,7 +103,7 @@ public sealed class StringTableSource : ITranslationSource, ILineRepairer
         if (text.AsSpan().IndexOfAny('\r', '\n') >= 0)
             throw new InvalidOperationException("Not saved, a line cannot hold a line break.");
 
-        var texts = _batches[chunk.Id.Index - 1].Texts;
+        var texts = TextsOf(chunk.Id);
         if (!NumberedLines.TryParse(stored, texts.Count, out var parsed, out var error))
             throw new InvalidOperationException($"Not saved: {error}");
         var lines = parsed.ToList();
@@ -118,6 +118,8 @@ public sealed class StringTableSource : ITranslationSource, ILineRepairer
             : [];
         return new ChunkCheck(saved, LineWarnings.Merge(warning, [line], added));
     }
+
+    private IReadOnlyList<string> TextsOf(ChunkId id) => _batches[id.Index - 1].Texts;
 
     private string? TokenFindings(string source, string translation)
     {
@@ -145,7 +147,7 @@ public sealed class StringTableSource : ITranslationSource, ILineRepairer
         TranslationSources.EnsureSameLayout(this, _paths);
         var accepted = AcceptedLines.Load(_paths);
         return StoredBatches(store)
-            .SelectMany(b => Suspects(b.Id, b.Texts, b.Lines, warnings.GetValueOrDefault(b.Id.ToString()), accepted))
+            .SelectMany(b => Suspects(b.Id, b.Texts, b.Lines, RunManifest.WarningOf(warnings, b.Id), accepted))
             .ToList();
     }
 
@@ -155,7 +157,7 @@ public sealed class StringTableSource : ITranslationSource, ILineRepairer
         TranslationSources.EnsureSameLayout(this, _paths);
         var found = new List<TranslatedViaLine>();
         foreach (var (id, texts, lines) in StoredBatches(store))
-            foreach (var entry in LineWarnings.Parse(warnings.GetValueOrDefault(id.ToString()))
+            foreach (var entry in LineWarnings.Parse(RunManifest.WarningOf(warnings, id))
                          .OrderBy(e => e.Line))
             {
                 if (entry.Line < 1 || entry.Line > texts.Count) continue;
@@ -167,7 +169,7 @@ public sealed class StringTableSource : ITranslationSource, ILineRepairer
 
     public Task<ChunkRepair> RepairAsync(ChunkJob job, string stored, string? warning, CancellationToken ct)
     {
-        var texts = _batches[job.Chunk.Id.Index - 1].Texts;
+        var texts = TextsOf(job.Chunk.Id);
         if (!NumberedLines.TryParse(stored, texts.Count, out var lines, out _))
             return Task.FromResult(new ChunkRepair(stored, warning, 0, 0)); // broken since the check: left alone
         var open = Suspects(job.Chunk.Id, texts, lines, warning, AcceptedLines.Load(_paths))

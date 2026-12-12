@@ -195,60 +195,72 @@ The rules at the top apply. Order: step-code fixes (F), new examples (G), produc
 
 ### F. Step-code fixes
 
-- [ ] 23. **TQ3.** `Refusal.Attempt` and `AttemptAsync` set `Last = null` before the request.
+- [x] 23. **TQ3.** `Refusal.Attempt` and `AttemptAsync` set `Last = null` before the request.
   **Verification:** suite green with no scenario edited.
-- [ ] 24. **TQ1 + TQ2.** `JobSteps.WhenEngineStarting` loses `Jobs.Should().NotBeNull();` (the preceding step has already
+  **Done:** `Last = null` in both; suite 964 green, no scenario edited.
+- [x] 24. **TQ1 + TQ2.** `JobSteps.WhenEngineStarting` loses `Jobs.Should().NotBeNull();` (the preceding step has already
   started the service; if `Jobs` turns out to be needed to start it, keep the access without the assertion). The zone
   comment in `JobSteps.Start()` becomes "the exit question's start time and the rejected answers' file names are written
   in this zone".
   **Verification:** `--filter "Description=Jobs"` and `--filter "Description=Diagnostics"` green, count not 0.
+  **Done:** Assertion removed, zone comment updated; Jobs 29 and Diagnostics 8 test cases green.
 
 ### G. New examples
 
-- [ ] 25. **TQ-C2.** `Jobs.Settle` (Jobs.feature): `the first engine start waits until it is cancelled`, `"book" is queued`,
+- [x] 25. **TQ-C2.** `Jobs.Settle` (Jobs.feature): `the first engine start waits until it is cancelled`, `"book" is queued`,
   `the engine is starting`, `the user pauses the job queue` → ends "Paused.", entry waiting at the head, queue paused.
   Existing steps only.
   **Verification:** the scenario green; red once (expect "Stopped.").
-- [ ] 26. **TQ-C3.** `StringTable.LineEdit` (StringTable.feature): the batch is stored with a missing line, a line of it is
+  **Done:** Scenario added under `Jobs.Settle`, existing steps only; red once with "Stopped.".
+- [x] 26. **TQ-C3.** `StringTable.LineEdit` (StringTable.feature): the batch is stored with a missing line, a line of it is
   saved → refused with the `NumberedLines` message, the stored batch unchanged. Existing steps only.
   **Verification:** the scenario green; red once by changing the expected text; the refusal comes from the first
   `TryParse` in `CheckLine` (checked once by breaking that branch).
-- [ ] 27. **TQ-C1.** `StringTable.LineEdit`: a line saved through `ProjectService.SaveLineAsync` on an idle string-table
+  **Done:** Scenario added under `StringTable.LineEdit`; red once with "missing 3", and once with the first `TryParse` branch of `CheckLine` changed.
+- [x] 27. **TQ-C1.** `StringTable.LineEdit`: a line saved through `ProjectService.SaveLineAsync` on an idle string-table
   project changes the batch in the project's folder. One new `When` step over `context.StoreProject()` (reason in the done
   note: no step reaches `ProjectService.LoadSource`).
   **Verification:** the scenario green; red once. If the string-table context cannot be loaded by `ProjectService`
   without new test plumbing beyond that step, stop and report (the fallback is "accept with a reason" in `review.md`).
+  **Done:** New step `line {int} of batch {int} is saved on the project page as {}`: no step reached `ProjectService.LoadSource` with a string table. No extra plumbing beyond the step. Red once; overview regenerated, suite 967.
 
 ### H. Production (no behaviour change; the existing scenarios are the net)
 
-- [ ] 28. **R1 + DS15.** `ExecuteAsync`: `OpenManifest` stays where it is, in a local; `RunState` is built after
+- [x] 28. **R1 + DS15.** `ExecuteAsync`: `OpenManifest` stays where it is, in a local; `RunState` is built after
   `remainingWords`, so `Started` is taken where it was before the split. The tokens-per-second fallback moves from
   `ProgressOf` into `RunState`. One comment on `RunState.Warnings`: the manifest's own dictionary, saved with every
   `Manifest` replacement.
   **Verification:** `--filter "Description=Run"` green, count not 0; suite green.
-- [ ] 29. **R2 + DS10.** The `JobOptions` comment becomes "What the job service and its runner need of the app's settings
+  **Done:** `manifest` is a local, `RunState` is built after `remainingWords`; the fallback is `RunState.Speed`, `Tokens` and `Started` are private fields. Suite 967, Run 40 green.
+- [x] 29. **R2 + DS10.** The `JobOptions` comment becomes "What the job service and its runner need of the app's settings
   and folders."; `EngineService.cs` loses `using BookTranslator.Core.Projects;`.
   **Verification:** build and suite green.
-- [ ] 30. **DS12.** `JobRunner.RunAsync` dispatches by `job.Kind` only; `Retranslate` without a `Chunk` throws
+  **Done:** Both changed; App build 0 warnings, 0 errors, suite 967 green.
+- [x] 30. **DS12.** `JobRunner.RunAsync` dispatches by `job.Kind` only; `Retranslate` without a `Chunk` throws
   `InvalidOperationException("A retranslation names its chunk.")`; `Full` and `Trial` go to `ExecuteAsync`.
   **Verification:** `--filter "Description=Jobs"` green, count not 0; `job.Chunk is` no longer in `JobRunner.cs`.
-- [ ] 31. **DS13.** `RunManifest.WarningOf(IReadOnlyDictionary<string,string>, ChunkId)` and
+  **Done:** Dispatch by `job.Kind` only; a retranslation without a chunk throws. Jobs 30 green.
+- [x] 31. **DS13.** `RunManifest.WarningOf(IReadOnlyDictionary<string,string>, ChunkId)` and
   `WarningsOf(ProjectPaths)` (empty without a run); used by the reads in `ProjectService`, `StringTableSource`,
   `TranslationRun` and `TranslationSource`.
   **Verification:** `--filter "Description=Run"`, `StringTable` and `Projects` green, count not 0; grep finds no
   `Warnings.GetValueOrDefault` / `warnings.GetValueOrDefault` outside `RunManifest.cs`.
-- [ ] 32. **DS14.** `StringTableSource.TextsOf(ChunkId)` for `CheckEdit`, `CheckLine` and `RepairAsync`; the nested
+  **Done:** `WarningOf` and `WarningsOf` in `RunManifest`; no `GetValueOrDefault` on the warnings left in `src` outside it (the test steps keep their own reads). Run 40, StringTable 278, Projects 102 green.
+- [x] 32. **DS14.** `StringTableSource.TextsOf(ChunkId)` for `CheckEdit`, `CheckLine` and `RepairAsync`; the nested
   translator keeps its own list unless sharing the lookup is shorter.
   **Verification:** `--filter "Description=StringTable"` green, count not 0; `_batches[` with `Index - 1` occurs once (grep).
+  **Done:** `TextsOf` used by `CheckEdit`, `CheckLine` and `RepairAsync`; the nested translator is unchanged. StringTable 278 green.
 
 ### I. Finish
 
-- [ ] 33. **Backlog.** One `.doc/plans-issues.md` entry per parked item: DS1, DS6 + S4, D2, D3, S3, S6, S7, and the queue
+- [x] 33. **Backlog.** One `.doc/plans-issues.md` entry per parked item: DS1, DS6 + S4, D2, D3, S3, S6, S7, and the queue
   and engine coverage rows of part 1, each pointing at the feature folder that holds the evidence.
   **Verification:** every ID above occurs in `plans-issues.md`.
-- [ ] 34. Regenerate `.doc/rules-overview.md`; `Meta` green; full build and test green; suite count before and after in the
+  **Done:** Eight entries under "Issues": DS1, DS6 + S4, D2, D3, S3, S6, S7 and one for the queue and engine coverage rows (the rejected folder and the held engine start are closed by this feature).
+- [x] 34. Regenerate `.doc/rules-overview.md`; `Meta` green; full build and test green; suite count before and after in the
   done note.
   **Verification:** `git diff --stat` shows only the files named by tasks 23–33, plus the overview and this file.
+  **Done:** Overview regenerated, `Meta` green; suite 964 → 967 test cases; App build 0 warnings, 0 errors (separate `--artifacts-path`). Changed files are those of tasks 23-33 plus the overview and this file.
 - [ ] 35. **Manual check (user).** Close the running app, build in place, start it once, open a project (the DI
   registrations of `RunSettings` and `JobRunner`).
   **Verification:** the app starts and the Run tab opens.

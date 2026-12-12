@@ -48,7 +48,7 @@ public sealed class JobSteps(RunContext context, TempFolder temp, Refusal refusa
     {
         var store = context.StoreProject();
         if (_second is not null) store.Save(_second);
-        _clock.SetLocalTimeZone(TimeZoneInfo.Utc); // the start time of the exit question is written in this zone
+        _clock.SetLocalTimeZone(TimeZoneInfo.Utc); // the exit question's start time and the rejected answers' file names are written in this zone
         var profiles = new FakeProfileStore(() => [context.Profile]);
         var settings = new RunSettings(store, profiles);
         var options = new JobOptions(temp.File("queue.json"), temp.File("rejected"), () => context.Reader, () => false);
@@ -156,7 +156,6 @@ public sealed class JobSteps(RunContext context, TempFolder temp, Refusal refusa
     [When("the engine is starting")]
     public void WhenEngineStarting()
     {
-        Jobs.Should().NotBeNull();
         WaitFor(() => _host.Starts == 1, "the engine start");
     }
 

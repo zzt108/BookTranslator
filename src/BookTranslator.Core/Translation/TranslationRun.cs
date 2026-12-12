@@ -70,7 +70,7 @@ public sealed class TranslationRun(ILlmClient llm, RetryPolicy retry, TimeProvid
 
     /// <summary>The suspect lines a repair asks for: neither kept before nor accepted.</summary>
     private static List<SuspectLine> OpenSuspects(RunPlan plan, ILineRepairer repairer) => repairer
-        .FindSuspects(new ChunkStore(plan.ChunkFolder), RunManifest.Load(plan.Paths)?.Warnings ?? [])
+        .FindSuspects(new ChunkStore(plan.ChunkFolder), RunManifest.WarningsOf(plan.Paths))
         .Where(s => s.Open)
         .ToList();
 
@@ -85,11 +85,12 @@ public sealed class TranslationRun(ILlmClient llm, RetryPolicy retry, TimeProvid
         var store = PrepareStore(plan);
         var glossary = GlossaryFile.Read(plan.Paths);
         var project = WithSavedTitle(plan);
-        var state = new RunState(time, project, plan.IsTrial ? null : OpenManifest(plan, glossary, source));
+        var manifest = plan.IsTrial ? null : OpenManifest(plan, glossary, source);
 
         var planned = source.Chunks.Take(plan.Limit ?? source.Chunks.Count).ToList();
         // Chunks differ a lot in size (a title page is a few words), so the estimate goes by words, not by chunks.
         int remainingWords = planned.Where(c => !store.Exists(c.Id)).Sum(c => c.Words);
+        var state = new RunState(time, project, manifest);
         progress?.Report(new RunProgress(0, planned.Count, "", null, null, 0));
 
         foreach (var chunk in source.Chunks)
@@ -163,11 +164,8 @@ public sealed class TranslationRun(ILlmClient llm, RetryPolicy retry, TimeProvid
 
     private RunProgress ProgressOf(RunState state, SourceChunk chunk, int total, int remainingWords)
     {
-        var elapsed = time.GetElapsedTime(state.Started);
         var (remaining, finish) = state.Meter.Estimate(remainingWords);
-        return new RunProgress(state.Completed, total, chunk.Id.ToString(),
-            state.AverageSpeed
-                ?? (state.Translated > 0 && elapsed.TotalSeconds > 0 ? state.Tokens / elapsed.TotalSeconds : null),
+        return new RunProgress(state.Completed, total, chunk.Id.ToString(), state.Speed,
             remaining, state.Retries, finish);
     }
 
@@ -269,7 +267,7 @@ public sealed class TranslationRun(ILlmClient llm, RetryPolicy retry, TimeProvid
             ct.ThrowIfCancellationRequested();
             var id = group.Key;
             var chunk = source.Chunks.Single(c => c.Id == id);
-            var warning = RunManifest.Load(plan.Paths)?.Warnings.GetValueOrDefault(id.ToString());
+            var warning = RunManifest.WarningOf(RunManifest.WarningsOf(plan.Paths), id);
             var modelStarted = time.GetTimestamp();
             var result = store.Exists(id)
                 ? await repairer.RepairAsync(
@@ -327,26 +325,38 @@ public sealed class TranslationRun(ILlmClient llm, RetryPolicy retry, TimeProvid
     {
         private double _speedSum;
         private int _speedCount;
+        private long _tokens;
+        private readonly long _started = time.GetTimestamp();
 
         public TranslationProject Project { get; set; } = project;
         public RunManifest? Manifest { get; set; } = manifest;
+        // the manifest's own dictionary: it is saved with every Manifest replacement
         public Dictionary<string, string> Warnings { get; } = manifest?.Warnings ?? [];
         public int RetriesBefore { get; } = manifest?.Retries ?? 0;
-        public long Started { get; } = time.GetTimestamp();
         public ProgressMeter Meter { get; } = new(time);
         public string? TitleNote { get; set; }
         public string? Previous { get; set; }
         public int Completed { get; set; }
         public int Retries { get; set; }
         public int Translated { get; private set; }
-        public long Tokens { get; private set; }
         public double? AverageSpeed => _speedCount > 0 ? _speedSum / _speedCount : null;
+
+        /// <summary>The average the model reported, else the tokens over the time the run has taken so far.</summary>
+        public double? Speed
+        {
+            get
+            {
+                if (AverageSpeed is { } average) return average;
+                var elapsed = time.GetElapsedTime(_started);
+                return Translated > 0 && elapsed.TotalSeconds > 0 ? _tokens / elapsed.TotalSeconds : null;
+            }
+        }
 
         /// <summary>A chunk the model translated in this run.</summary>
         public void Count(ChunkTranslation result)
         {
             Translated++;
-            Tokens += result.CompletionTokens;
+            _tokens += result.CompletionTokens;
             if (result.TokensPerSecond is not double speed) return;
             _speedSum += speed;
             _speedCount++;

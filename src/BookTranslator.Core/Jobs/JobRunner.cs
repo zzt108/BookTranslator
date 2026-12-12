@@ -75,8 +75,9 @@ public sealed class JobRunner(IProjectStore projects, IProfileStore profiles, Ru
                 }
                 phase(JobPhase.Translating);
 
-                if (job.Chunk is { } chunk)
+                if (job.Kind == JobKind.Retranslate)
                 {
+                    var chunk = job.Chunk ?? throw new InvalidOperationException("A retranslation names its chunk.");
                     await run.RetranslateAsync(plan, chunk, ct, LogNote, SaveRejected);
                     return ($"Chunk {chunk} translated again.", null);
                 }

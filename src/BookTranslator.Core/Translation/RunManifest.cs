@@ -28,6 +28,12 @@ public sealed record RunManifest
 
     public void Save(ProjectPaths paths) => Json.Write(paths.RunJson, this);
 
+    public static string? WarningOf(IReadOnlyDictionary<string, string> warnings, ChunkId id) =>
+        warnings.GetValueOrDefault(id.ToString());
+
+    /// <summary>The stored warnings; empty without a run.</summary>
+    public static Dictionary<string, string> WarningsOf(ProjectPaths paths) => Load(paths)?.Warnings ?? [];
+
     /// <summary>Sets the warning of a chunk; null removes it.</summary>
     public static void SetWarning(IDictionary<string, string> warnings, ChunkId id, string? warning)
     {

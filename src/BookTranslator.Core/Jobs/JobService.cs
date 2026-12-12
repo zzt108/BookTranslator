@@ -22,7 +22,7 @@ public sealed record QueueSnapshot(IReadOnlyList<QueueEntry> Entries, bool Pause
 public sealed record JobOutcome(string Slug, string Title, JobKind Kind, bool Succeeded, string Message,
                                 DateTimeOffset Finished, TimeSpan Duration, RunResult? Result, bool Cancelled = false);
 
-/// <summary>What the job service needs of the app's settings and folders.</summary>
+/// <summary>What the job service and its runner need of the app's settings and folders.</summary>
 public sealed record JobOptions(string QueueJson, string RejectedFolder, Func<UserLanguages> Languages, Func<bool> FakeModel);
 
 /// <summary>
