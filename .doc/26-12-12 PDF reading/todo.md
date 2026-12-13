@@ -145,3 +145,60 @@ and keeps the `Meta` scenarios green. Scenarios go under the `Rule:` block they 
   **Verification:** `git grep "A page end of a PDF breaks"` finds only the feature folder; the three items are in the
   leftovers entry.
   Done 2026-12-13: entry removed; `git grep` finds it only in `001 issue.md` and `todo.md` of this folder.
+## Phase 5 follow-ups (`test-quality.md`, accepted 2026-12-13)
+
+Scenarios only; no production change is expected. A scenario that goes red is a bug found: stop and report it.
+
+- [x] **18. Running footer and one-line header page (T1, T2).** Under `Reading.PdfRunningHeaders`: "A footer on two
+  pages is dropped from both" (page 1 `"there were"`, `"THE TWO PARADIGMS 12"` ¦ page 2 `"times that I felt."`,
+  `"THE TWO PARADIGMS 13"` → `"there were times that I felt."`); "A page of only a running header is emptied once"
+  (pages 1 and 2 only `"THE TWO PARADIGMS"`, page 3 `"Text."` → `"Text."`).
+  **Verification:** both green; each goes red when its line is disabled for a moment (`BookReader.cs:178`, and the
+  `!(footer && first[i] == last[i])` guard on `:179`), then restored; overview regenerated, `Meta` green.
+  Status 2026-12-13: both scenarios written and green; coverage shows the footer and one-line-page lines run. Done 2026-12-13: red check passed (footer drop off: 2 red; guard off: 1 red), restored.
+
+- [x] **19. A heading followed by an empty line (T3).** Under `Reading.PdfHeadings`: `"A New Section"`, `""`,
+  `"This line is long and fills the whole page width."` → `"A New Section"`, `"This line is long and fills the whole
+  page width."`.
+  **Verification:** green; red (exception) with the `line.Length > 0` guard of `ContinuesIn` removed for a moment;
+  overview regenerated.
+  Status 2026-12-13: scenario written and green, its guard now covered. Done 2026-12-13: red check passed (guard off: 1 red), restored.
+
+- [x] **20. Sentence-end and paragraph-start characters (T4, T5).** Scenario Outline under `Reading.PdfPageJoin`: page
+  1 `"<end>"` ¦ page 2 `"Next."` → two paragraphs, one row per mark of `TextRules.SpacedLineEnd` (`.`, `?`, `!`, `…`,
+  `:`, `”`, `"`, `’`, `)`, `]`, `»`, `›`) and one Chinese row; Scenario Outline under `Reading.PdfParagraphs` for
+  `SpacedParagraphStart` (a short line ending a sentence, then a line starting with `“`, `‘`, `'`, `"`, `-`, `–`, `—`
+  → two paragraphs). "The watermark is removed from a line" becomes an outline with `"OceanofPDF.com"` and
+  `"oceanofpdf.com"`.
+  **Verification:** all rows green; removing one character from a set turns its row red; overview regenerated.
+  Status 2026-12-13: outlines written and green. The straight quote cannot stand in a list cell, so `ListArg` reads `\u0022` (like `\u00A0`); no new step phrase. Done 2026-12-13: red check passed, every character of the two sets and `。` turns a row red, restored.
+
+- [x] **21. Small scenario edits (T8, T9, T10).** Retitle "A run of another kind of book has no reader version" to "A
+  run of a book that is not a PDF never reports the PDF reader" and use an EPUB source; a Gherkin comment above the
+  soft-hyphen table (`# the first line ends in U+00AD (soft hyphen)`); new scenario under `Run.SettingsDrift`: a PDF run
+  with another source layout and read by the first PDF reader → changed settings `"SourceLayout", "PdfReader"`.
+  **Verification:** whole suite green; overview regenerated, `Meta` green.
+  Done 2026-12-13: 1048 passed, 0 build warnings, overview regenerated.
+
+## Phase 6 follow-ups (`dry-solid.md`, accepted 2026-12-13)
+
+No behaviour change: no scenario is added or changed by these tasks.
+
+- [x] **22. Small refactors (D1, D3, D4).** `RunFingerprint.ReadByOtherPdfReader(int? current)` (`current is { } now
+  && (PdfReader ?? 1) != now`), used by `RunFingerprint.Diff`, `RunRestore.Restore` and
+  `TranslationSources.EnsureSameLayout`, so `?? 1` is written once; `BookReader.Join` calls `ContinuesIn(next)`
+  instead of `char.IsLower(next[0])`; the `Diff` parameter is renamed `other` → `current` and the comments on
+  `RunFingerprint.cs:42` and `RunRestore.cs:24` shortened.
+  **Verification:** `git grep -n "PdfReader ?? 1"` finds one line in `src/`; build 0 warnings; whole suite green, no
+  scenario changed.
+  Done 2026-12-13: `?? 1` in one line of `src/`, 0 warnings, 1048 passed, no scenario changed.
+
+- [x] **23. Move the PDF reader to its own class (D2).** After tasks 18–21. New `src/BookTranslator.Core/Books/PdfBookReader.cs`
+  (static class, like `EpubReader`) with `Read`, `PdfPagesToParagraphs`, the private PDF helpers, `PdfReaderVersion`
+  and `PdfReaderVersionFor`; `PdfParagraph` moves with it. `BookReader.Read` dispatches `.pdf` to `PdfBookReader.Read`;
+  `BookReader` keeps the dispatch and `HtmlToParagraphs`. Callers updated: `RunFingerprint.cs`, `RunRestore.cs`,
+  `ChunkedBook.cs`, `tests/BookTranslator.Specs/Steps/ReadingSteps.cs`.
+  **Verification:** `git grep -n "BookReader.PdfReaderVersion\|BookReader.PdfPagesToParagraphs"` finds nothing;
+  `BookReader.cs` has no PDF code but the dispatch arm; build 0 warnings; whole suite green, no scenario changed.
+  Done 2026-12-13: moved, 0 warnings, 1048 passed, no scenario changed. The `git grep` above also matches the new name
+  `PdfBookReader.…` as a substring; with `-w`-style `\bBookReader\.` it finds nothing.

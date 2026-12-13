@@ -82,8 +82,8 @@ by name and sorted by name or creation date. Then go through the project's tabs 
 1. **Source.** Set the languages, the profile and the chunk size, and `Save`. The translated title is proposed
    by the first trial or run; the title and the authors (several separated by `&`, as in Calibre) are saved as
    soon as you leave the field, and an existing output is rewritten with them. Check the extracted text,
-   especially for a PDF: a PDF has no real paragraphs, so they are guessed. A chunk is the piece of text sent to
-   the model in one request.
+   especially for a PDF: a PDF has no real paragraphs, so they are guessed (see
+   [PDF books](docs/user-guide.md#pdf-books)). A chunk is the piece of text sent to the model in one request.
 2. **Glossary** (optional). One `Source = Target` pair per line, for names and recurring terms.
 3. **Trial.** Translates the first chunks to judge the quality. `Run trial` continues where it stopped;
    `Re-run from scratch` deletes this profile's trial first, use it after changing the glossary.
@@ -220,10 +220,11 @@ to another folder.
 - Images and formatting are not kept. Footnotes and the source's table of contents are, for EPUB, Word and
   Markdown books (PDF: bookmarks only, no footnotes); a plain text book has neither, and the table of contents of
   its output lists the beginning of each chapter.
-- A book run started before footnotes and contents were supported has to be finished or reset: the book is read
-  differently now.
+- A newer app version may read a book differently. A PDF run started with the earlier PDF reader has to be reset
+  before you can continue, review or rebuild it; its output files stay as they are.
 - Scanned PDFs are not supported (no OCR).
-- In a Chinese PDF the paragraphs are often not found and merge into page-sized blocks.
+- PDF paragraphs and headings are guessed. A footnote at the bottom of a page stays in the text and can split the
+  paragraph around it. Chinese PDFs have not been tried on a real book.
 - Only the RDR2 string table format is supported. A book has one source file; a string table can have supporting
   sources.
 

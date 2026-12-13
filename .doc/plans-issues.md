@@ -136,6 +136,12 @@ scratch" is refused on a full run (`TranslationRun.cs`). Evidence: `.doc/26-12-1
 Built-in and user profiles, save, clone and delete of `profiles\*.json` are not covered (a `Profiles.*` rule).
 Evidence: `.doc/26-12-11 DRY SOLID refactor/` `test-quality.md` coverage table.
 
+### One helper to collapse white space (2026-12-13)
+
+`Regex.Replace(x, @"\s+", " ").Trim()` is written six times (`PdfBookReader.cs` twice, `BookReader.cs` once, `MarkdownReader.cs`,
+`SourceTitle.cs`, and without `Trim` in `HeaderKey`). Small, stable knowledge: one `CollapseWhiteSpace` in `Books`
+when the area is touched next. Evidence: `.doc/26-12-12 PDF reading/dry-solid.md` D5.
+
 ### PDF leftovers after the page-end fix (2026-12-12)
 
 Accepted as out of scope in `.doc/26-12-12 PDF reading/` (`roast.md`, `spec.md` §1):
