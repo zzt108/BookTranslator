@@ -51,12 +51,6 @@ the echo (a line that starts with its own source) and keep the translated part, 
 source. Not saved today: rejected answers are saved only for numbering failures (rule `StringTable.RejectedAnswer`).
 Needs its own feature folder (Phase 1).
 
-### Paragraphs of a Chinese PDF merge into page-sized blocks (2026-12-11)
-
-**Actual:** `BookReader.PdfTextToParagraphs` starts a paragraph only before an upper-case letter, a quote or a dash, and
-ends a sentence only at `. ! ? … : ” " ’`, so in Chinese text only empty lines separate paragraphs. **Expected:** the
-paragraphs of the book. The blocks are still cut at Chinese sentence ends. (Left out of Chinese as a source language.)
-
 ### Hungarian output of Chinese text starts with a dialogue dash (2026-12-11)
 
 **Actual:** two of three probe passages of Classical Chinese came back starting with `–` although nothing was speech.
@@ -136,15 +130,34 @@ scratch" is refused on a full run (`TranslationRun.cs`). Evidence: `.doc/26-12-1
 Built-in and user profiles, save, clone and delete of `profiles\*.json` are not covered (a `Profiles.*` rule).
 Evidence: `.doc/26-12-11 DRY SOLID refactor/` `test-quality.md` coverage table.
 
-### A page end of a PDF breaks paragraphs and sentences (2026-12-12)
+### One helper to collapse white space (2026-12-13)
 
-**Actual:** `BookReader.ReadPdf` calls `PdfTextToParagraphs` per page, so a page end always ends a paragraph, and a
-chunk can be cut inside a sentence. In the "Holotropic Mind" run 34 of 121 chunk boundaries cut a sentence, at least 8
-visibly wrong in the output (words said twice, broken grammar). **Expected:** a paragraph that runs over a page end
-stays one paragraph. Idea: join the last paragraph of a page with the first of the next when the first does not end a
-sentence. It changes the chunk layout, so existing PDF projects would drift. Probably also the cause of the
-`Paragraph count` warning on 80 of 120 chunks of that run. Needs its own feature folder (Phase 1). Evidence:
-`.doc/26-12-12 Holotropic run analysis/analysis.md` F1.
+`Regex.Replace(x, @"\s+", " ").Trim()` is written six times (`PdfBookReader.cs` twice, `BookReader.cs` once, `MarkdownReader.cs`,
+`SourceTitle.cs`, and without `Trim` in `HeaderKey`). Small, stable knowledge: one `CollapseWhiteSpace` in `Books`
+when the area is touched next. Evidence: `.doc/26-12-12 PDF reading/dry-solid.md` D5.
+
+### PDF leftovers after the page-end fix (2026-12-12)
+
+Accepted as out of scope in `.doc/26-12-12 PDF reading/` (`roast.md`, `spec.md` §1):
+- A Chinese page that ends inside a quote (on `」`) still ends a paragraph.
+- A page number glued to the end of a text line (`… Discourse on the 58`, "The Turning Point") stays in the text.
+- German closing quotes `“` `‘` `«` `‹` (as in „Ja.“, »Ja.«) are no sentence end, so a German PDF joins two paragraphs
+  at a page end or under a short last line (`review.md` F2). Adding them needs care: `“` and `«` open a quote in
+  English and French.
+- A `)` or `]` at a page end inside a sentence (`… as shown by (Grof 1985)` ¦ `and later by …`) counts as a sentence
+  end and blocks the join, so the sentence is cut (`review.md` F3).
+- A hyphen inside a line merged by the text extractor stays (`ap- plied`, "The Turning Point"); the old reader did
+  the same (`manual-check.md` M3).
+
+### Footnotes of a PDF book break sentences at page ends (2026-12-12)
+
+**Actual:** a footnote at the bottom of a PDF page stays in the running text, between the two halves of a sentence
+that runs over the page end; it ends a sentence, so the page-end join of `.doc/26-12-12 PDF reading/` cannot step over
+it. **Expected:** footnotes leave the running text (like `Reading.Footnotes` for EPUB/DOCX) and the sentence is whole.
+Seen on almost every page of "Antwort auf Hiob" (`10. 1. c., 42, 3-6.`), and `*` footnotes in "The Turning Point"
+(`C:\=Download\eBook\`). Needs its own feature folder (Phase 1): footnote block detection without geometry, matching
+the marks in the text, where the notes go. The manual check of the PDF reading feature counts the page ends still cut
+by a footnote.
 
 ## Waiting for a manual check
 
@@ -161,6 +174,26 @@ What is left needs the tray, Explorer or Visual Studio:
   after leaving the page during an upload.
 
 ## Ideas
+
+### Same source and target language: only convert the book to EPUB (2026-12-12)
+
+User's idea: a "Convert only" choice that does not translate, only converts the book to EPUB (first thought of for a
+project whose source and target language are the same).
+
+Likely base: the existing readers and the EPUB writer, with each chunk's source text taken as its output, so no model
+or engine is needed.
+
+Open questions:
+- Trigger (decided 2026-12-12): an explicit "Convert only" choice. It is offered whatever the language
+  settings are and does not change them by itself (the user may, when asked, see "EPUB language"); equal languages
+  alone do not switch translation off.
+- Title and glossary: keep the source title (no proposed translation), and ignore the glossary?
+- EPUB language (decided 2026-12-13): when the language setting differs from the source's own language, ask; the user
+  sets what they want and the conversion goes on. When the source declares no language (expected for PDF, `.md`),
+  always ask whether the "From" language is correct.
+- Output name: what replaces the `<name>.hu` style when nothing was translated?
+- String tables (`.xml`): refuse, or nothing to do?
+- Quality: conversion shows the reader's flaws unchanged (PDF paragraphs, footnotes); is that acceptable?
 
 ### Archive and restore projects to Google Drive (2026-12-12)
 
@@ -199,7 +232,8 @@ own, so the cause had to be found by replaying the request against the model.
 
 "The Holotropic Mind" has one bookmark ("Start"), so the output's clickable table of contents has one entry, while the
 printed "Contents" page is translated as plain text. Idea: build the entries from the printed contents page or from
-chapter headings. Needs its own feature folder (Phase 1).
+chapter headings. Test book: "The Turning Point" (no bookmarks; `C:\=Download\eBook\`); headings come from `Reading.PdfHeadings`
+(`.doc/26-12-12 PDF reading/`). Needs its own feature folder (Phase 1).
 
 ### Subtitle translation: SRT and other subtitle formats (2026-12-11)
 

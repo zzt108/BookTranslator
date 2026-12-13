@@ -15,8 +15,9 @@ public sealed partial class BookSource : ITranslationSource
     private readonly ProjectPaths _paths;
 
     private BookSource(Book book, ProjectPaths paths, IReadOnlyList<SourceChunk> chunks,
-        Dictionary<ChunkId, IReadOnlyList<int?>> paragraphSources, IReadOnlyList<TocEntry> labelled)
+        Dictionary<ChunkId, IReadOnlyList<int?>> paragraphSources, IReadOnlyList<TocEntry> labelled, int? readerVersion)
     {
+        ReaderVersion = readerVersion;
         _paths = paths;
         Book = book;
         Chunks = chunks;
@@ -31,6 +32,7 @@ public sealed partial class BookSource : ITranslationSource
     public bool ProposesTitle => true;
     public IReadOnlyList<SourceChunk> Chunks { get; }
     public string? LayoutHash { get; }
+    public int? ReaderVersion { get; }
     public IChunkTranslator Translator { get; }
 
     /// <summary>Per chunk: the source paragraph index of each of its paragraphs (see <see cref="Chunk.Sources"/>).</summary>
@@ -44,8 +46,8 @@ public sealed partial class BookSource : ITranslationSource
 
     public static BookSource Load(TranslationProject project, ProjectPaths paths)
     {
-        var book = BookReader.Read(paths.Source(project.SourceFile), project.PdfPagesPerChapter);
         var rules = TextRules.For(project.From);
+        var book = BookReader.Read(paths.Source(project.SourceFile), project.PdfPagesPerChapter, rules);
         var chunks = new List<SourceChunk>();
         var paragraphSources = new Dictionary<ChunkId, IReadOnlyList<int?>>();
 
@@ -63,7 +65,8 @@ public sealed partial class BookSource : ITranslationSource
             chunks.Add(new SourceChunk(id, text, rules.CountWords(text), chunk.IsOversized));
             paragraphSources[id] = chunk.Sources;
         }
-        return new BookSource(book, paths, chunks, paragraphSources, labelled);
+        return new BookSource(book, paths, chunks, paragraphSources, labelled,
+            PdfBookReader.PdfReaderVersionFor(project.SourceFile));
     }
 
     /// <summary>

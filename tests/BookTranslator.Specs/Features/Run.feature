@@ -1,7 +1,7 @@
 Feature: Run
 
   Rule: Run.SettingsDrift
-    A run is not resumed with settings that would change the translation without telling the user; resetting a run moves its chunks to the archive. A book's chunk layout is part of the run's settings; a run file written before books had one counts as unchanged.
+    A run is not resumed with settings that would change the translation without telling the user; resetting a run moves its chunks to the archive. A book's chunk layout is part of the run's settings; a run file written before books had one counts as unchanged. A PDF book's run records the version of the PDF reader; a run from before that was read by the first version. A run read by another version is reported, and its chunks are left alone until the run is reset.
 
     Scenario: A changed glossary is reported
       Given a run was started with these settings
@@ -75,6 +75,51 @@ Feature: Run
       And the run file was written before the source layout was recorded
       When the previous settings are restored
       Then everything could be restored
+
+    Scenario: A PDF run read by the first PDF reader is reported
+      Given a source PDF with the pages:
+        | text   |
+        | "One." |
+      And a run was started with these settings
+      And the run was read by the first PDF reader
+      When the settings are compared
+      Then the changed settings are "PdfReader"
+
+    Scenario: A PDF run of another reader is left alone until it is reset
+      Given a source PDF with the pages:
+        | text   |
+        | "One." |
+      And a run was started with these settings
+      And the run was read by the first PDF reader
+      Then rebuilding the output is refused with "reset the run"
+      And saving an edit of chunk 1 is refused with "reset the run"
+      When the run is reset at "2026-12-13T10:00:00"
+      Then rebuilding the output is not refused
+
+    Scenario: A restore of a run read by the first PDF reader says so once
+      Given a source PDF with the pages:
+        | text   |
+        | "One." |
+      And a run was started with these settings
+      And the run was read by the first PDF reader
+      When the previous settings are restored
+      Then the restore reports "The chunks of the source changed (new app version); reset the run."
+
+    Scenario: A PDF run with another layout and reader reports both
+      Given a source PDF with the pages:
+        | text   |
+        | "One." |
+      And the run was started with another source layout
+      And the run was read by the first PDF reader
+      When the settings are compared
+      Then the changed settings are "SourceLayout", "PdfReader"
+
+    Scenario: A run of a book that is not a PDF never reports the PDF reader
+      Given a source EPUB titled "T" by the authors (none)
+      And a run was started with these settings
+      And the run was read by the first PDF reader
+      When the settings are compared
+      Then the changed settings are (none)
 
     Scenario: A missing book file is no drift
       Given the run was started with another source layout

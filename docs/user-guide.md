@@ -44,9 +44,23 @@ Only a few language pairs have been tried with the model, so judge yours with a 
 - Choose `Chinese` as `From` on the Source tab before the first run.
 - Each Chinese character counts as one word, a Latin word or a number as one, punctuation as none. The chunk size and
   the word count are therefore roughly in characters.
-- Prefer an EPUB. In a Chinese PDF the paragraphs are often not found and merge into page-sized blocks.
+- Prefer an EPUB. In a PDF the paragraphs are guessed, and this has not been tried on a real Chinese book.
 - A very long passage without `。！？…` cannot be cut and goes to the model whole.
 - A glossary helps with names and recurring terms.
+
+## PDF books
+
+A PDF holds text at positions on a page, not paragraphs, so the app guesses them. Check the text on the **Source** tab
+before a run, and prefer an EPUB of the same book if you have one.
+
+- **Page ends:** a paragraph that runs over a page end stays one paragraph.
+- **Removed:** bare page numbers, running headers and footers (a first or last line repeated on nearby pages) and the
+  `OceanofPDF.com` watermark.
+- **Headings:** a short line without a sentence end is usually kept as a paragraph of its own.
+- **Table of contents:** from the PDF's bookmarks. A PDF without bookmarks gets no contents from the source.
+- **What can go wrong:** a footnote at the bottom of a page stays in the text and can split the paragraph around it. An
+  index, a list or a poem without full stops can merge into one very long paragraph.
+- **Scanned PDFs** (pictures of pages) are not supported.
 
 ## Word, Markdown and plain text books
 
@@ -66,8 +80,16 @@ Only a few language pairs have been tried with the model, so judge yours with a 
 - The output EPUB has the table of contents of the source. Entries that differ from the heading they point to are
   translated in an extra last chunk, which is not part of the text.
 
-**Updating the app:** finish or `Reset run` a book run started with an earlier version before you continue it. If the app says the chunks changed, `Restore previous settings` also works when a setting caused it. Books
-are now read differently, and an old run cannot tell that its chunks have moved.
+## After updating the app
+
+A newer version may read a book differently, and then the chunks of an old run no longer match it.
+
+- **PDF:** a run started with the earlier PDF reader shows `PdfReader` among the changed settings. Continuing it,
+  Review and `Rebuild from the chunks` are refused until you press `Reset run`. The old chunks move to the `archive`
+  folder, and the output files already written stay as they are.
+- **Other books:** finish or `Reset run` a run started with an earlier version before you continue it; a very old run
+  cannot tell that its chunks have moved. If the app says the chunks changed and a setting caused it,
+  `Restore previous settings` also works.
 
 ## Get another model
 
@@ -199,6 +221,7 @@ line holds the source text in the output.
 | `Edit` or `Save` is grey | A job runs for this project. Wait, or pause it on the Dashboard. |
 | The output still shows old text | Output tab: `Rebuild from the chunks`. |
 | "These settings changed since the run started" | `Restore previous settings` to continue, or `Reset run` to start over (the old chunks move to the `archive` folder). |
+| "The PDF reader changed since the run started" | `Reset run` on the Run tab, then start the run again. `Restore previous settings` does not help here. |
 | A book is marked failed in the queue | Read the message, fix the cause, then `Retry` in the row's menu on the Dashboard. |
 | "Done: 122/122 chunks, 1 not translated." or a chunk warns "Not translated, the source text is kept" | The model gave no usable answer for that chunk. Add the book to the queue again (Run tab): only such chunks are asked again. To keep the source text, press `Edit` and `Save` on the Review tab. |
 | "3 chunks in a row got no usable answer" | Add the book to the queue again (Run tab). If it stops again, check the profile with a trial; a changed model, prompt, temperature or thinking setting needs `Reset run`, which translates the whole book again. For a trial, try another profile. |

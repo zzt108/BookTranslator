@@ -49,6 +49,7 @@ public sealed class StringTableSource : ITranslationSource, ILineRepairer
     public bool ProposesTitle => false;
     public IReadOnlyList<SourceChunk> Chunks { get; }
     public string? LayoutHash { get; }
+    public int? ReaderVersion => null;
     public IChunkTranslator Translator => _translator;
 
     public string FormatName => _format.Name;

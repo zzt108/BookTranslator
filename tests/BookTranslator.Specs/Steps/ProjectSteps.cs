@@ -66,7 +66,8 @@ public sealed class ProjectSteps(TempFolder temp)
     public void ThenBookReads(TextArg slug, ListArg paragraphs)
     {
         var project = Store.Load(slug.Value!)!;
-        BookReader.Read(Store.PathsFor(slug.Value!).Source(project.SourceFile), project.PdfPagesPerChapter)
+        BookReader.Read(Store.PathsFor(slug.Value!).Source(project.SourceFile), project.PdfPagesPerChapter,
+                TextRules.For(project.From))
             .Chapters.SelectMany(c => c.Paragraphs).Should().Equal(paragraphs.Items);
     }
 

@@ -89,7 +89,7 @@ public sealed class FileProjectStore(Func<string> projectsRoot, IFolderRecycler 
     private static void EnsureBook(string path)
     {
         Book book;
-        try { book = BookReader.Read(path, pdfPagesPerChapter: 1); }
+        try { book = BookReader.Read(path, pdfPagesPerChapter: 1, TextRules.Spaced); }
         // a locked file or a full disk is not a broken book
         catch (Exception ex) when (ex is not (IOException or UnauthorizedAccessException or OutOfMemoryException))
         {
