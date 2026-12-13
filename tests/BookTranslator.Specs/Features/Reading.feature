@@ -89,12 +89,17 @@ Feature: Reading
       When the page is split into paragraphs
       Then the paragraphs are "This line is long and fills the whole page width. The next sentence also fills the page width fully"
 
-    Scenario: The watermark is removed from a line
+    Scenario Outline: The watermark is removed from a line
       Given a PDF page with the lines:
-        | line                       |
-        | "Some text OceanofPDF.com" |
+        | line        |
+        | <watermark> |
       When the page is split into paragraphs
       Then the paragraphs are "Some text"
+
+      Examples:
+        | watermark                  |
+        | "Some text OceanofPDF.com" |
+        | "Some text oceanofpdf.com" |
 
     Scenario: A watermark line does not break a sentence
       Given a PDF page with the lines:
@@ -106,6 +111,7 @@ Feature: Reading
       Then the paragraphs are "First half of the sentence second half of the sentence."
 
     Scenario: A soft hyphen joins a word
+      # the first line ends in U+00AD (soft hyphen)
       Given a PDF page with the lines:
         | line    |
         | "blei­" |
@@ -122,6 +128,25 @@ Feature: Reading
         | "然后下一个段落开始了并且又是很长的一行文字" |
       When the page is split into paragraphs
       Then the paragraphs are "这是一本关于心灵和意识的很长的书里的第一行它在这里结束。", "然后下一个段落开始了并且又是很长的一行文字"
+
+    Scenario Outline: A quote mark or a dash starts a paragraph
+      Given a PDF page with the lines:
+        | line                                               |
+        | "This line is long and fills the whole page width" |
+        | "Short end."                                       |
+        | <next>                                             |
+      When the page is split into paragraphs
+      Then the paragraphs are "This line is long and fills the whole page width Short end.", <read>
+
+      Examples:
+        | next                                                 | read |
+        | "“The next paragraph fills the page width once more" | "“The next paragraph fills the page width once more" |
+        | "‘The next paragraph fills the page width once more" | "‘The next paragraph fills the page width once more" |
+        | "'The next paragraph fills the page width once more" | "'The next paragraph fills the page width once more" |
+        | ""The next paragraph fills the page width once more" | "\u0022The next paragraph fills the page width once more" |
+        | "- the next paragraph fills the page width once more" | "- the next paragraph fills the page width once more" |
+        | "– the next paragraph fills the page width once more" | "– the next paragraph fills the page width once more" |
+        | "— the next paragraph fills the page width once more" | "— the next paragraph fills the page width once more" |
 
   Rule: Reading.PdfRunningHeaders
     The first or last line of a page is a running header or footer when the same line, digits ignored, is the first or last line of a page up to two pages before or after it; it is dropped from both pages.
@@ -170,6 +195,25 @@ Feature: Reading
         | 3    | "Third text."                                        |
       When the page is split into paragraphs
       Then the paragraphs are "First text.", "Second page.", "Third text."
+
+    Scenario: A footer on two pages is dropped from both
+      Given a PDF page with the lines:
+        | page | line |
+        | 1    | "there were"                                         |
+        | 1    | "THE TWO PARADIGMS 12"                               |
+        | 2    | "times that I felt."                                 |
+        | 2    | "THE TWO PARADIGMS 13"                               |
+      When the page is split into paragraphs
+      Then the paragraphs are "there were times that I felt."
+
+    Scenario: A page of only a running header is emptied once
+      Given a PDF page with the lines:
+        | page | line |
+        | 1    | "THE TWO PARADIGMS"                                  |
+        | 2    | "THE TWO PARADIGMS"                                  |
+        | 3    | "Text."                                              |
+      When the page is split into paragraphs
+      Then the paragraphs are "Text."
 
   Rule: Reading.PdfHeadings
     A single short line without a sentence end that starts a paragraph, does not itself start in lower case and is not followed by a line starting in lower case is a heading: it is a paragraph of its own and is never joined with the text after it or across a page.
@@ -255,6 +299,15 @@ Feature: Reading
       When the page is split into paragraphs
       Then the paragraphs are "A New Section"
 
+    Scenario: A heading followed by an empty line
+      Given a PDF page with the lines:
+        | line                                               |
+        | "A New Section"                                    |
+        | ""                                                 |
+        | "This line is long and fills the whole page width." |
+      When the page is split into paragraphs
+      Then the paragraphs are "A New Section", "This line is long and fills the whole page width."
+
   Rule: Reading.PdfPageJoin
     A paragraph that runs over a page end stays one paragraph: the last paragraph of a page is joined with the first of the next page with text when it does not end a sentence and neither is a heading. A joined paragraph belongs to the page and chapter where it starts.
 
@@ -273,6 +326,31 @@ Feature: Reading
         | 2    | "Next one."                                          |
       When the page is split into paragraphs
       Then the paragraphs are "This line is long and fills the whole page width.", "Next one."
+
+    Scenario Outline: Every sentence end mark ends the paragraph at a page end
+      Given the project translates from <language> to "Hungarian"
+      And a PDF page with the lines:
+        | page | line    |
+        | 1    | <end>   |
+        | 2    | "Next." |
+      When the page is split into paragraphs
+      Then the paragraphs are <read>, "Next."
+
+      Examples:
+        | language  | end             | read |
+        | "English" | "It ended."     | "It ended." |
+        | "English" | "Did it end?"   | "Did it end?" |
+        | "English" | "It ended!"     | "It ended!" |
+        | "English" | "And then…"     | "And then…" |
+        | "English" | "As follows:"   | "As follows:" |
+        | "English" | "He said “yes”" | "He said “yes”" |
+        | "English" | "He said "yes"" | "He said \u0022yes\u0022" |
+        | "English" | "He said ‘yes’" | "He said ‘yes’" |
+        | "English" | "(see above)"   | "(see above)" |
+        | "English" | "[see above]"   | "[see above]" |
+        | "English" | "«Ja»"          | "«Ja»" |
+        | "English" | "‹Ja›"          | "‹Ja›" |
+        | "Chinese" | "他说。"           | "他说。" |
 
     Scenario: A capital letter can continue a sentence
       Given a PDF page with the lines:

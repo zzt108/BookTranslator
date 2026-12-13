@@ -105,8 +105,17 @@ Feature: Run
       When the previous settings are restored
       Then the restore reports "The chunks of the source changed (new app version); reset the run."
 
-    Scenario: A run of another kind of book has no reader version
-      Given a book of 2 chunks
+    Scenario: A PDF run with another layout and reader reports both
+      Given a source PDF with the pages:
+        | text   |
+        | "One." |
+      And the run was started with another source layout
+      And the run was read by the first PDF reader
+      When the settings are compared
+      Then the changed settings are "SourceLayout", "PdfReader"
+
+    Scenario: A run of a book that is not a PDF never reports the PDF reader
+      Given a source EPUB titled "T" by the authors (none)
       And a run was started with these settings
       And the run was read by the first PDF reader
       When the settings are compared
