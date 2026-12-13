@@ -51,12 +51,6 @@ the echo (a line that starts with its own source) and keep the translated part, 
 source. Not saved today: rejected answers are saved only for numbering failures (rule `StringTable.RejectedAnswer`).
 Needs its own feature folder (Phase 1).
 
-### Paragraphs of a Chinese PDF merge into page-sized blocks (2026-12-11)
-
-**Actual:** `BookReader.PdfTextToParagraphs` starts a paragraph only before an upper-case letter, a quote or a dash, and
-ends a sentence only at `. ! ? … : ” " ’`, so in Chinese text only empty lines separate paragraphs. **Expected:** the
-paragraphs of the book. The blocks are still cut at Chinese sentence ends. (Left out of Chinese as a source language.)
-
 ### Hungarian output of Chinese text starts with a dialogue dash (2026-12-11)
 
 **Actual:** two of three probe passages of Classical Chinese came back starting with `–` although nothing was speech.
