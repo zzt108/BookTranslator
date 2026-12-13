@@ -85,7 +85,7 @@ public static class TranslationSources
         if (source.ReaderVersion is null && source.LayoutHash is null) return;
         var run = RunManifest.Load(paths);
         // checked first: a run that recorded no layout would pass the layout check although the reader cuts differently
-        if (source.ReaderVersion is { } now && run is not null && (run.Fingerprint.PdfReader ?? 1) != now)
+        if (run?.Fingerprint.ReadByOtherPdfReader(source.ReaderVersion) == true)
             throw new InvalidOperationException(
                 "The PDF reader changed since the run started (new app version); reset the run.");
         if (source.LayoutHash is { } hash && run?.Fingerprint.SourceLayout is { } was && was != hash)

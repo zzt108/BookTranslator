@@ -46,7 +46,7 @@ public sealed class ReadingSteps(TempFolder temp, RunContext context)
         var pages = Enumerable.Range(1, _pageLines.Max(l => l.Page))
             .Select(page => string.Join('\n', _pageLines.Where(l => l.Page == page).Select(l => l.Line)))
             .ToList();
-        _paragraphs = BookReader.PdfPagesToParagraphs(pages, TextRules.For(context.Project.From))
+        _paragraphs = PdfBookReader.PdfPagesToParagraphs(pages, TextRules.For(context.Project.From))
             .Select(p => p.Text).ToList();
     }
 

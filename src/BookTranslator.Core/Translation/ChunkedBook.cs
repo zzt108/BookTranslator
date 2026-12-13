@@ -66,7 +66,7 @@ public sealed partial class BookSource : ITranslationSource
             paragraphSources[id] = chunk.Sources;
         }
         return new BookSource(book, paths, chunks, paragraphSources, labelled,
-            BookReader.PdfReaderVersionFor(project.SourceFile));
+            PdfBookReader.PdfReaderVersionFor(project.SourceFile));
     }
 
     /// <summary>
