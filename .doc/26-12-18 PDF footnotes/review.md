@@ -118,3 +118,77 @@ endif
 stop
 @enduml
 ```
+
+## Re-review after the follow-ups T20–T28 (2026-12-18)
+
+Scope: `git diff d9415cc..HEAD -- src tests` (commit `8f2d1c3` and the Phase 5/6 docs) against `spec.md`,
+`test-quality.md` and `dry-solid.md`. The production diff was read in full.
+
+### Summary & verdict
+
+**Ready for merge; nothing new blocks it.** The follow-ups changed no behaviour: the refactorings (D1–D4) are pure
+moves, the ligature fix (T21) and the testable baseline split (T20) are covered by new unit checks, the dead code is gone.
+Only the old bookkeeping points F2 and F3 are still open.
+
+- Build: `dotnet build BookTranslator.slnx` — 0 warnings, 0 errors.
+- Tests: `dotnet test BookTranslator.slnx` — 1187 passed, 0 failed, 0 skipped (was 1182).
+- Guided manual check: not re-run. The refactorings touch the code the check covered (`PdfBookReader`, zones, footnotes),
+  but the scenarios and `PdfScaleInvarianceTests` pass unchanged; a second run on the two real books is optional.
+
+### Task verification (todo.md)
+
+| Task | Verification claimed | Result |
+|---|---|---|
+| T20 | `PdfLayoutReader.SplitRows` is a pure function over `PdfWord` lists; unit checks | ✅ `PdfLayoutReaderTests` (+38 lines); same grouping and "small word joins nearest row" rule as before |
+| T21 | mark inside a ligature word | ✅ `PdfLetterInfo.Chars`, `Text`; `AppendWithRaisedDigits` compares summed character counts; a ligature letter is never a digit (`IsRaisedDigit`: `Text.Length == 1`); unit `ARaisedDigitAfterALigatureLetterBecomesASlot` |
+| T22 | `IsBodySize` removed | ✅ no use left. `Bin` and `_binWidth` stay: `PdfBookMetrics.cs:102` still uses them (the task said "if nothing else uses them") |
+| T23 | Chinese geometry scenario | ✅ `A Chinese sentence runs over a page end past its footnote` (`Reading.feature:822`) |
+| T24 | scenario renamed | ✅ |
+| T25 | one `SizeTolerance` | ✅ `PdfBookMetrics.cs` references no other `Pdf*` class; `ClusterWidth` and the duplicate constants are gone |
+| T26 | `PdfStrings` | ✅ only `BookReader`, `ChunkedBook`, `RunFingerprint`, `RunRestore` still name `PdfBookReader` (entry point and version) |
+| T27 | `PdfPageStack` | ✅ `Block` is equivalent: `LinePitch <= 0` already returned `[]` before; last gap = `Gaps[^1]` |
+| T28 | one small-letters predicate | ✅ `PdfLetterInfo.IsSmall(textSize)`; same inequality (`Size > 0 && Size < 0.75 × size`) at all three call sites |
+
+### Findings
+
+**F7 — Low — Spec §2 and the diagrams lag further behind.** Besides the F2 list, the follow-ups added `PdfPageStack.cs`,
+`PdfStrings.cs`, `PdfLayoutReader.SplitRows` and `PdfLetterInfo.Chars/IsSmall`, and moved `GapPitches`,
+`MarkSizeRatio`, `HeadingSizeRatio`. Same proposal as F2: this review is the as-built record, or add the files to §2.
+
+**F8 — Info — The F3 checks are still open.** The Source tab label and the M4 count were never confirmed (see F3).
+Unchanged by the follow-ups.
+
+**F9 — Info — Public surface grew slightly.** `PdfBookMetrics.ToleranceFor`, `PdfLayoutReader.SplitRows` and
+`PdfLetterInfo.Chars` are public (the model and reader classes are public, the helpers `internal`). `ToleranceFor` has
+one caller before metrics exist; no action.
+
+No logic error, leak or spec deviation in behaviour. The known leftovers D5–D9 are in `plans-issues.md` by design.
+
+### As-built delta
+
+```plantuml
+@startuml
+component PdfBookReader
+component PdfPageZones
+component PdfFootnotes
+component PdfFootnoteMarks
+component PdfLayoutReader
+component PdfBookMetrics
+component PdfHeadings
+component PdfBodyHeadings
+component PdfStrings <<new>>
+component PdfPageStack <<new>>
+
+PdfPageZones --> PdfPageStack
+PdfFootnotes --> PdfPageStack
+PdfPageZones --> PdfStrings
+PdfFootnotes --> PdfStrings
+PdfFootnoteMarks --> PdfStrings
+PdfBookReader --> PdfStrings
+PdfPageZones --> PdfBookMetrics : SizeTolerance
+PdfHeadings --> PdfBookMetrics : SizeTolerance
+PdfBodyHeadings --> PdfBookMetrics : SizeTolerance
+PdfLayoutReader ..> PdfLayoutReader : SplitRows (pure)
+note bottom of PdfBookMetrics : references no other Pdf* class
+@enduml
+```
