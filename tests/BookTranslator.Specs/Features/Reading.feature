@@ -1148,6 +1148,18 @@ Feature: Reading
       When the source book is read
       Then the paragraphs are "The old house stood on the hill.", "Fig. 3 The old house."
 
+    Scenario: A page of small print with no body text above it is not taken as page footnotes
+      Given a source PDF with the lines:
+        | page | line                     | size | gap |
+        | 1    | "The old house stood"    | 12   | 0   |
+        | 1    | "on the hill above the town"  | 12   | 0   |
+        | 1    | "and nobody went near it"     | 12   | 0   |
+        | 1    | "after the long winter."      | 12   | 0   |
+        | 2    | "1. The first note."     | 8    | 0   |
+        | 2    | "2. The second note."    | 8    | 20  |
+      When the source book is read
+      Then the paragraphs are "The old house stood on the hill above the town and nobody went near it after the long winter.", "1. The first note. 2. The second note."
+
     Scenario: An unlabelled block continues the unfinished note of the page before
       Given a source PDF with the lines:
         | page | line                     | size | gap |

@@ -21,7 +21,11 @@ internal static class PdfFootnotes
     /// <summary>A footnote line is smaller than this share of the body size.</summary>
     public const double FootnoteSizeRatio = 0.85;
 
-    private static readonly Regex Label = new(
+    /// <summary>
+    /// A note label line: <c>*</c>, <c>**</c>, <c>†</c>, <c>‡</c> or a number of up to 3 digits, then the text. Shared with
+    /// the endnote step, which uses only the digit labels.
+    /// </summary>
+    internal static readonly Regex Label = new(
         @"^(?:(?<label>\*\*|\*|†|‡)\s*(?=\S)|(?<label>\d{1,3})(?:\.\s*|\s+))(?<text>\S.*)$",
         RegexOptions.CultureInvariant | RegexOptions.Singleline);
 
@@ -84,7 +88,7 @@ internal static class PdfFootnotes
             var lines = pages[p];
             if (!lines.Any(l => l.Text.Length > 0)) continue;
             var block = Block(lines, metrics);
-            if (block.Count == 0 || (!Label.IsMatch(lines[block[0]].Text) && open is null))
+            if (block.Count == 0 || (open is null && (!Label.IsMatch(lines[block[0]].Text) || !HasBodyAbove(lines, block, metrics))))
             {
                 open = null;
                 continue;
@@ -111,6 +115,14 @@ internal static class PdfFootnotes
         }
         return notes;
     }
+
+    /// <summary>
+    /// A page footnote stands below text of the page: some line outside the block is not small print (a heading counts).
+    /// A block that continues an open note of the page before needs no such line.
+    /// </summary>
+    private static bool HasBodyAbove(List<PdfLine> lines, List<int> block, PdfBookMetrics metrics) =>
+        lines.Where((l, i) => !block.Contains(i) && l.HasGeometry && l.Text.Length > 0)
+            .Any(l => l.Size >= FootnoteSizeRatio * metrics.BodySize);
 
     /// <summary>
     /// The candidate footnote block of a page, as indices into <paramref name="lines"/> from the top down: the lines

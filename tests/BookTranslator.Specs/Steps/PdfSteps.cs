@@ -28,7 +28,7 @@ public sealed class PdfSteps(RunContext context)
 
     /// <summary>
     /// Lines placed by geometry. Columns: page, line, optional size (default 12), gap (extra points above the line)
-    /// and x (default 25). <c>{1}</c> (any digits) in a line is a mark: digits of 6 pt raised by 6 pt.
+    /// x (default 25) and bold (<c>true</c> = bold type, otherwise regular). <c>{1}</c> (any digits) in a line is a mark: digits of 6 pt raised by 6 pt.
     /// </summary>
     [Given("a source PDF with the lines:")]
     public void GivenLines(DataTable table)
@@ -37,7 +37,7 @@ public sealed class PdfSteps(RunContext context)
         foreach (var row in table.Rows)
             _lines.Add(new PlacedLine(Number(row["page"]), Cell(row, "line"),
                 Has("size") ? Double(row["size"]) : 12, Has("gap") ? Double(row["gap"]) : 0,
-                Has("x") ? Double(row["x"]) : 25));
+                Has("x") ? Double(row["x"]) : 25, Has("bold") && row["bold"] == "true"));
         Write();
     }
 
@@ -54,6 +54,7 @@ public sealed class PdfSteps(RunContext context)
             context.Project = context.Project with { SourceFile = "book.pdf" };
         var builder = new PdfDocumentBuilder();
         var font = NeedsCjk() ? CjkFont(builder) : builder.AddStandard14Font(Standard14Font.Helvetica);
+        var boldFont = NeedsCjk() ? font : builder.AddStandard14Font(Standard14Font.HelveticaBold);
         foreach (var text in _pages)
         {
             var page = builder.AddPage(PageSize.A4);
@@ -66,7 +67,7 @@ public sealed class PdfSteps(RunContext context)
             foreach (var line in _lines.Where(l => l.Page == number))
             {
                 y -= line.Size * 1.2 + line.Gap;
-                Place(page, font, line, y);
+                Place(page, line.Bold ? boldFont : font, line, y);
             }
         }
         if (_bookmarks.Count > 0)
@@ -144,7 +145,7 @@ public sealed class PdfSteps(RunContext context)
                               double x, double y) =>
         page.AddText(text, size, new PdfPoint(x, y), font)[^1].EndBaseLine.X;
 
-    private sealed record PlacedLine(int Page, string Text, double Size, double Gap, double X);
+    private sealed record PlacedLine(int Page, string Text, double Size, double Gap, double X, bool Bold);
 
     private static double Double(string cell) => double.Parse(cell, CultureInfo.InvariantCulture);
 

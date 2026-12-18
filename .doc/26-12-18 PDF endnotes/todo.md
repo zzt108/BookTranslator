@@ -15,11 +15,13 @@ Each scenario states the exact paragraph list.
 - [x] **T1 (admin).** Commit this folder, push `feature/pdf-endnotes`, open the draft PR (`gh pr create --draft`), create
   the empty marker `.version/pr-<N>` (goes in with the next commit).
   *Verification:* the PR exists and is a draft; the marker is in the working tree.
-- [ ] **T2. `bold` column in `PdfSteps`.** Optional column `bold` (`true`/empty) chooses `Standard14Font.HelveticaBold`
+- [x] **T2. `bold` column in `PdfSteps`.** Optional column `bold` (`true`/empty) chooses `Standard14Font.HelveticaBold`
   per line; `PdfLetterInfo.Bold` follows from the font name. No other step change.
   *Verification:* a scenario row with `bold` gives a bold line (checked through a heading scenario); all existing
   scenarios green unchanged.
-- [ ] **T3. Page-footnote guard and shared label.** `PdfFootnotes`: a footnote block also needs body-size lines
+  *Done:* no existing step shows boldness in the paragraphs, so the check is a unit test
+  (`Units/PdfStepsBoldTests.cs`: the step writes the PDF, `PdfLayoutReader` reads `Bold`); full suite 1221 green.
+- [x] **T3. Page-footnote guard and shared label.** `PdfFootnotes`: a footnote block also needs body-size lines
   (headings count) above it on its page, unless it continues an open note; `Label` becomes internal, digits-only
   through a group, shared. Rule `Reading.PdfFootnotes`: the small-print page example.
   *Verification:* the new scenario red, then green; the scenarios at `Reading.feature:812-910` unchanged and green.
