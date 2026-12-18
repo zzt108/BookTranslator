@@ -97,7 +97,8 @@ Process, install, download and test translation in one class. Evidence: `.doc/26
 `[MED]` coverage rows: `UnfinishedRuns` (`Jobs.Resume`, needs Phase 1), a queue that starts at its start time
 (`JobService.ScheduleQueue`, `ResumeQueue`), queue file save errors, `JobService.Forget`, the successful
 `EngineService` actions (background start, install, rollback, download, test translation) and its activity progress
-throttle (`Engine.Activity`). Evidence: `.doc/26-12-11 DRY SOLID refactor/`
+throttle. The rule `Engine.Activity` (`Engine.feature`) exists for one install or download at a time; no scenario
+mentions the throttle (2026-12-18). Evidence: `.doc/26-12-11 DRY SOLID refactor/`
 `test-quality.md` §5.
 
 ### An unexpected error at engine start leaves it in `Starting` (2026-12-12)
@@ -110,8 +111,8 @@ start is refused with "The engine is already starting." until the engine is stop
 ### Queue start and load: two small robustness gaps (2026-12-12)
 
 Both Low. A hand-edited `queue.json` with two `Running` entries: `QueueFile.Load` interrupts only the first, and the
-queue stays idle. `JobService.SleepAsync` naps 15 s when the start time has just been reached, so a start can be up to
-15 s late. Evidence: `.doc/26-12-07 Translation queue/` `review.md` F3 and F4.
+queue stays idle. `JobService.SleepAsync` naps 15 s at most; it already shortens the nap to the time left when under
+15 s (`JobService.cs:331-332`), so check whether a start can still be late (2026-12-18, not verified). Evidence: `.doc/26-12-07 Translation queue/` `review.md` F3 and F4.
 
 ### Footnote marks of a DOCX book are dropped by the model (2026-12-12)
 
@@ -149,6 +150,13 @@ Accepted as out of scope in `.doc/26-12-12 PDF reading/` (`roast.md`, `spec.md` 
 - A hyphen inside a line merged by the text extractor stays (`ap- plied`, "The Turning Point"); the old reader did
   the same (`manual-check.md` M3).
 
+### The clone panel reads every `project.json` on each render (2026-12-18)
+
+Low. `IsTitleTaken` in the clone panel of `Project.razor` calls `store.List()` on every render, and the page re-renders
+on every job notification, so an open panel during a run reads the projects folder at progress-tick rate. Harmless with
+tens of projects. Fix: compute the flag when the title or profile changes. Evidence: `.doc/26-12-18 Clone project/`
+`review.md` F3.
+
 ### Footnotes of a PDF book break sentences at page ends (2026-12-12)
 
 **Actual:** a footnote at the bottom of a PDF page stays in the running text, between the two halves of a sentence
@@ -172,6 +180,15 @@ What is left needs the tray, Explorer or Visual Studio:
 - **Drag and drop a book**, `.doc/26-12-06 Drag and drop book/` task 12: a multi-file drop with a duplicate, then a
   single duplicate drop (the old row still shows "Don't create"); task 18: "Deleting…" without buttons, no navigation
   after leaving the page during an upload.
+- **Atomic write**, `.doc/26-12-09 Atomic write access denied bug/` task 6: a full translation with the Run tab open
+  until at least 50 chunks are saved, in a OneDrive-synced projects root; no "Access to the path is denied" in the log.
+- **Output name and title**, `.doc/26-12-06 Output name and title/` task 10: edit the title and rebuild in the user's
+  own app (old files gone). Also `.doc/26-12-06 Output path length bug/` `review.md`: open the output in Calibre with the
+  OneDrive projects root.
+- **XML translation**, `.doc/26-12-09 XML translation/` task 21, what the verdict did not cover: the review warnings,
+  the output name, and the byte compare of an untranslated rebuild, in the app.
+- **Clone project**, `.doc/26-12-18 Clone project/manual-check.md` step 11 (skipped, engine not started): press
+  **Clone…** while a trial runs; the panel shows "A job is running for this project." and no project is created.
 
 ## Ideas
 
