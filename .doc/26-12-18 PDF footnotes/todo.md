@@ -56,13 +56,13 @@ chapters and indent follow.
   Done: marks in `PdfFootnoteMarks`; `PdfText.Linked` is the linked count (notes found = `Notes.Count`). The step
   `Given a source PDF with the lines:` takes any digits as a mark (`{2}`), needed for M4. `Read` strips the slots
   and writes no notes until T13.
-- [ ] **T11. Mid-way manual check, with the user (the footnote fix only).** Copies of "Antwort auf Hiob" and "The
+- [x] **T11. Mid-way manual check, with the user (the footnote fix only).** Copies of "Antwort auf Hiob" and "The
   Turning Point" as test books; check M1, M2 and M4 of spec §5 (sentence over the page end whole, notes at the chapter
   end, `holistic,[^n] and`, header and `38` gone). Thresholds (`FootnoteSizeRatio`, `GapPitches`, …) are tuned here.
   (manual, with the user) **Verification:** the notes and marks in the output and the log line `PDF footnotes: …` match
   `manual-check.md`; a mismatch is a finding and this task stays open.
   Since T13a the notes and marks flow through `Read` (page-group chapters, notes at the chapter end); the log line
-  `PDF footnotes: …` comes with T15, so it can only be checked after T15.
+  `PDF footnotes: …` comes with T15, so it can only be checked after T15 (moved to T18). Run 2 (build `646e40f`, 2026-12-18): M1 and M2 pass, see `manual-check.md`.
   Tuned after the first run (2026-12-18): `PdfFootnoteMarks.MarkRise` 1.0 → 0.5 pt (OCR marks raised by 0.95–1.0 pt);
   new `PdfLayoutReader.LineSplitRatio` 0.5 (a line whose words stand on baselines > 0.5 × its size apart is split;
   small mark words join the nearest part). Open: OCR marks on the baseline (rise 0) need a spec decision.

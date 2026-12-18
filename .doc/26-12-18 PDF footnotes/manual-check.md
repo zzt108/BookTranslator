@@ -54,3 +54,17 @@ Run 2026-12-18, build `6df85f7`. `source.md` written 10:16:15 (Hiob) and 10:17:0
 Findings:
 1. Docstrum merges a text block and a side/table block into one line on TP p40, so the footnote line is not recognised.
 2. Hiob links 33 of 143 notes; OCR marks are probably not raised digits at the thresholds (`MarkRise`, `MarkSizeRatio`).
+
+## Run 2 — 2026-12-18, build `646e40f`
+
+`source.md` written 10:40:29 (Hiob) and 10:40:49 (Turning Point), both after the Save.
+
+| Id | Result | Evidence |
+|---|---|---|
+| M1 | **PASS** | Hiob: 143 notes, 57 linked (was 33). `novit[^1]` (p10), `wieder[^2].»` and `Zweifelsgedanken[^10],` (p22, the flat OCR mark) are linked; the p20 and p22 sentences over the page end are whole. The numbers run through the book, so printed note 3 is `[^10]`. |
+| M2 | **PASS** | Turning Point p40: `synthesizing, holistic,[^1] and nonlinear`; 41 notes, 40 linked (was 31 of 32). `CRISIS AND TRANSFORMATION` header and `38` gone. |
+| M3 | not in this check | headings and chapters: T12-T13 |
+| M4 | not countable | no `PDF footnotes` log line until T15; to be counted in T18 |
+| M5 | cheap | reading adds about 0.3 s per book (diagnostic: Hiob 2.2 to 2.5 s, TP 5.4 to 5.6 s); full measure in T18 |
+
+Open observation for T12: a chapter title printed over 3 lines (`CRISIS` / `AND` / `TRANSFORMATION`) is now 3 one-word paragraphs.
