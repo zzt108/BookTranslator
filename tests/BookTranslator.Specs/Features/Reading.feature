@@ -603,6 +603,19 @@ Feature: Reading
       When the source book is read
       Then the paragraphs are "The prophet saw it in a vision.", "The old house stood on the hill.", "Fig. 3", "[^1] Sach. 4, 10."
 
+    # The Turning Point p40: the wide spaces and the tight pitch make the layout analysis read the two note lines as
+    # one line, word by word interleaved.
+    Scenario: Two tight note lines read as one line are told apart by their baselines
+      Given a source PDF with the lines:
+        | page | line                                              | size | gap  | x  |
+        | 1    | "Intuitive knowledge is based on a direct"        | 12   | 0    | 25 |
+        | 1    | "experience. It tends to be synthesizing,"        | 12   | 0    | 25 |
+        | 1    | "holistic,* and nonlinear."                       | 12   | 0    | 25 |
+        | 1    | "*    The    term    from    the    Greek"       | 9    | 20   | 35 |
+        | 1    | "of    reality    in    terms    of    wholes"   | 9    | -5.6 | 25 |
+      When the source book is read
+      Then the paragraphs are "Intuitive knowledge is based on a direct experience. It tends to be synthesizing, holistic,[^1] and nonlinear.", "[^1] The term from the Greek of reality in terms of wholes"
+
   Rule: Reading.PdfFootnoteMarks
     A footnote reference in the body of a PDF page — a clearly smaller raised digit, or a `*` or `†` right after a word — becomes the mark `[^n]` when the same page has a note with that label; the k-th mark of a label goes with the k-th note of that label on the page. The numbers run through the book. A mark without a note stays as printed.
 

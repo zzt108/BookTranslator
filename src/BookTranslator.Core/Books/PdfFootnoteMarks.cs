@@ -13,7 +13,7 @@ namespace BookTranslator.Core.Books;
 internal static class PdfFootnoteMarks
 {
     /// <summary>A digit whose baseline is more than this many points above the line's baseline is raised.</summary>
-    public const double MarkRise = 1.0;
+    public const double MarkRise = 0.5;
 
     private static readonly Regex GluedSymbol = new(@"(?<=[^*†‡])(\*\*|\*|†|‡)$", RegexOptions.CultureInvariant);
 

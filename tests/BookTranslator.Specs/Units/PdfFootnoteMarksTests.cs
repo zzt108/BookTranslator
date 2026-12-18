@@ -11,8 +11,11 @@ public sealed class PdfFootnoteMarksTests
 
     private static PdfLetterInfo Letter(char c, double size, double baseline) => new(c, size, "F", false, false, 25, baseline);
 
-    /// <summary>A line <paramref name="row"/> pitches below the top; <c>^</c> before a digit makes it raised and small.</summary>
-    private static PdfLine Line(string text, double row, double size = 12)
+    /// <summary>
+    /// A line <paramref name="row"/> pitches below the top; <c>^</c> before a digit makes it small and raised by
+    /// <paramref name="rise"/> points.
+    /// </summary>
+    private static PdfLine Line(string text, double row, double size = 12, double rise = 5)
     {
         double baseline = 760 - row * Pitch;
         var words = new List<PdfWord>();
@@ -25,7 +28,7 @@ public sealed class PdfFootnoteMarksTests
             {
                 bool raised = part[i] == '^';
                 if (raised) i++;
-                letters.Add(Letter(part[i], raised ? 6 : size, raised ? baseline + 5 : baseline));
+                letters.Add(Letter(part[i], raised ? 6 : size, raised ? baseline + rise : baseline));
                 plain.Append(part[i]);
             }
             words.Add(new PdfWord(plain.ToString(), letters, left, left + 6 * plain.Length, baseline));
@@ -50,6 +53,32 @@ public sealed class PdfFootnoteMarksTests
         lines[0].Text.Should().Be($"Jung wrote{SourceBlock.ReferenceSlot} that");
         lines[0].References.Should().Equal("p1:12:1");
         linked.Should().Equal("p1:12:1");
+    }
+
+    [Test]
+    public void AnOcrMarkRaisedByLessThanAPointIsAMark()
+    {
+        // Antwort auf Hiob p10: the OCR layer raises the 4.8 pt mark of "novit 1" by about 1 pt only
+        var lines = new List<PdfLine> { Line("si eum novit ^1 so", 0, rise: 0.95), Line("it was.", 1) };
+        var metrics = new PdfBookMetrics(Layout(lines.ToArray()));
+        var linked = new HashSet<string>();
+
+        PdfFootnoteMarks.Link(lines, [new PdfNote(1, "1", 1, "Cap. V.")], metrics, linked);
+
+        lines[0].Text.Should().Be($"si eum novit {SourceBlock.ReferenceSlot} so");
+        linked.Should().Equal("p1:1:1");
+    }
+
+    [Test]
+    public void ASmallDigitOnTheBaselineIsNoMark()
+    {
+        // spec 3.6: a mark's baseline is above the line's; the OCR layer of Antwort auf Hiob puts some marks on it
+        var lines = new List<PdfLine> { Line("Zweifelsgedanken ^3, beeinflussen", 0, rise: 0), Line("it was.", 1) };
+        var metrics = new PdfBookMetrics(Layout(lines.ToArray()));
+
+        PdfFootnoteMarks.Link(lines, [new PdfNote(1, "3", 1, "Satan.")], metrics, new HashSet<string>());
+
+        lines[0].Text.Should().Be("Zweifelsgedanken 3, beeinflussen");
     }
 
     [Test]

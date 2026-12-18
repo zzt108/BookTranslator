@@ -13,6 +13,12 @@ namespace BookTranslator.Core.Books;
 /// <summary>Reads a PDF into the line model: words, blocks and reading order from the PdfPig layout analysis.</summary>
 public static class PdfLayoutReader
 {
+    /// <summary>
+    /// Words of one analysed line whose baselines lie more than this share of the line's size apart belong to two
+    /// lines that the layout analysis merged (tight OCR lines, interleaved word by word); the line is split.
+    /// </summary>
+    public const double LineSplitRatio = 0.5;
+
     public static PdfBookLayout Read(PdfDocument doc, ILogger? logger = null)
     {
         logger ??= NullLogger.Instance;
@@ -52,7 +58,7 @@ public static class PdfLayoutReader
         var words = NearestNeighbourWordExtractor.Instance.GetWords(page.Letters).ToList();
         var blocks = DocstrumBoundingBoxes.Instance.GetBlocks(words);
         var ordered = UnsupervisedReadingOrderDetector.Instance.Get(blocks);
-        var lines = ordered.SelectMany(b => b.TextLines).Select(ToLine).ToList();
+        var lines = ordered.SelectMany(b => b.TextLines).SelectMany(ToLines).ToList();
         return new PdfPageLayout(page.Number, page.Width, page.Height, lines);
     }
 
@@ -63,25 +69,66 @@ public static class PdfLayoutReader
         return new PdfPageLayout(page.Number, page.Width, page.Height, lines);
     }
 
-    private static PdfLine ToLine(TextLine line)
+    /// <summary>
+    /// The analysed line as one <see cref="PdfLine"/>, or as several when its words stand on clearly different
+    /// baselines (<see cref="LineSplitRatio"/>), top line first. A small word (a raised mark) never starts a line of its
+    /// own: it joins the line with the nearest baseline.
+    /// </summary>
+    private static IEnumerable<PdfLine> ToLines(TextLine line)
     {
-        var words = line.Words.Select(ToWord).ToList();
-        var letters = words.SelectMany(w => w.Letters).ToList();
-        // size-0 letters (invisible text, spacing) must not decide the dominant size
+        var words = line.Words.Select(w => (Source: w, Word: ToWord(w))).ToList();
+        double size = DominantSize(words.SelectMany(w => w.Word.Letters).ToList());
+        var rows = new List<List<(Word Source, PdfWord Word)>>();
+        if (size > 0)
+            foreach (var word in words.Where(w => !IsSmall(w.Word, size)).OrderByDescending(w => w.Word.Baseline))
+            {
+                if (rows.Count == 0 || rows[^1][^1].Word.Baseline - word.Word.Baseline > LineSplitRatio * size) rows.Add([]);
+                rows[^1].Add(word);
+            }
+        if (rows.Count <= 1)
+        {
+            var box = line.BoundingBox;
+            return [ToLine(words.Select(w => w.Word).ToList(), line.Text.Trim(), box.Left, box.Right, box.Top, box.Bottom)];
+        }
+
+        foreach (var small in words.Where(w => IsSmall(w.Word, size)))
+            rows.MinBy(r => Math.Abs(r[0].Word.Baseline - small.Word.Baseline))!.Add(small);
+        return rows.Select(row =>
+        {
+            var ordered = row.OrderBy(w => w.Word.Left).ToList();
+            return ToLine(ordered.Select(w => w.Word).ToList(), string.Join(' ', ordered.Select(w => w.Word.Text)).Trim(),
+                ordered.Min(w => w.Source.BoundingBox.Left), ordered.Max(w => w.Source.BoundingBox.Right),
+                ordered.Max(w => w.Source.BoundingBox.Top), ordered.Min(w => w.Source.BoundingBox.Bottom));
+        }).ToList();
+    }
+
+    private static bool IsSmall(PdfWord word, double lineSize)
+    {
+        var letters = word.Letters.Where(l => !char.IsWhiteSpace(l.Value)).ToList();
+        return letters.Count > 0 && letters.All(l => l.Size > 0 && l.Size < PdfFootnotes.MarkSizeRatio * lineSize);
+    }
+
+    /// <summary>The most common letter size; size-0 letters (invisible text, spacing) do not decide it.</summary>
+    private static double DominantSize(IReadOnlyList<PdfLetterInfo> letters)
+    {
         var sized = letters.Where(l => l.Size > 0).ToList();
         var basis = sized.Count > 0 ? sized : letters;
-        double size = basis.Count == 0
-            ? 0
-            : basis.GroupBy(l => Math.Round(l.Size, 1)).OrderByDescending(g => g.Count()).First().Key;
+        return basis.Count == 0 ? 0 : basis.GroupBy(l => Math.Round(l.Size, 1)).OrderByDescending(g => g.Count()).First().Key;
+    }
+
+    private static PdfLine ToLine(List<PdfWord> words, string text, double left, double right, double top, double bottom)
+    {
+        var letters = words.SelectMany(w => w.Letters).ToList();
+        var sized = letters.Where(l => l.Size > 0).ToList();
+        var basis = sized.Count > 0 ? sized : letters;
+        double size = DominantSize(letters);
         string font = basis.Count == 0
             ? ""
             : basis.GroupBy(l => l.Font).OrderByDescending(g => g.Count()).First().Key;
         bool bold = basis.Count > 0 && basis.Count(l => l.Bold) * 2 > basis.Count;
         bool italic = basis.Count > 0 && basis.Count(l => l.Italic) * 2 > basis.Count;
-        var box = line.BoundingBox;
-        double baseline = letters.Count > 0 ? letters[0].Baseline : box.Bottom;
-        return new PdfLine(line.Text.Trim(), words, size, font, bold, italic, box.Left, box.Right, box.Top, box.Bottom,
-            baseline);
+        double baseline = letters.Count > 0 ? letters[0].Baseline : bottom;
+        return new PdfLine(text, words, size, font, bold, italic, left, right, top, bottom, baseline);
     }
 
     private static PdfWord ToWord(Word word)

@@ -63,6 +63,9 @@ chapters and indent follow.
   `manual-check.md`; a mismatch is a finding and this task stays open.
   Since T13a the notes and marks flow through `Read` (page-group chapters, notes at the chapter end); the log line
   `PDF footnotes: …` comes with T15, so it can only be checked after T15.
+  Tuned after the first run (2026-12-18): `PdfFootnoteMarks.MarkRise` 1.0 → 0.5 pt (OCR marks raised by 0.95–1.0 pt);
+  new `PdfLayoutReader.LineSplitRatio` 0.5 (a line whose words stand on baselines > 0.5 × its size apart is split;
+  small mark words join the nearest part). Open: OCR marks on the baseline (rise 0) need a spec decision.
 
 ## (b), (c), (e): headings, chapters, indent
 
