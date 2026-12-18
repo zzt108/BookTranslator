@@ -89,6 +89,14 @@ Feature: Reading
       When the page is split into paragraphs
       Then the paragraphs are "This line is long and fills the whole page width. The next sentence also fills the page width fully"
 
+    Scenario: Plain text on two geometry pages reads as paragraphs
+      Given a source PDF with the lines:
+        | page | line                |
+        | 1    | "First page text."  |
+        | 2    | "Second page text." |
+      When the source book is read
+      Then the chapters are "First page text.\nSecond page text."
+
     Scenario Outline: The watermark is removed from a line
       Given a PDF page with the lines:
         | line        |

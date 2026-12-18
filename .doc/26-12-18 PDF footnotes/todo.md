@@ -9,22 +9,22 @@ chapters and indent follow.
 
 ## Setup
 
-- [ ] **T1. PR marker.** Create `.version/pr-<N>` (empty) with the draft PR's number; it goes in with the first Phase 3
+- [x] **T1. PR marker.** Create `.version/pr-<N>` (empty) with the draft PR's number; it goes in with the first Phase 3
   commit. **Verification:** the file exists, the version display shows `v<major>.<N>` after a build.
 
 ## Test scaffolding and the line model
 
-- [ ] **T2. Step `Given a source PDF with the lines:`** in `Steps/PdfSteps.cs` (columns `page`, `line`, optional `size`
+- [x] **T2. Step `Given a source PDF with the lines:`** in `Steps/PdfSteps.cs` (columns `page`, `line`, optional `size`
   (default 12), `gap`, `x`; `{1}` = raised 6 pt `1`), writes a real PDF with `PdfDocumentBuilder`, then `When the
   source book is read` as with the existing PDF steps. **Verification:** one new scenario under
   `Reading.PdfParagraphs` (rule P0, plain two-page text, same paragraphs as today through the old reader) is green.
-- [ ] **T3. Line model `PdfLayout.cs`:** `PdfLetterInfo`, `PdfWord`, `PdfLine`, `PdfPageLayout`, `PdfBookLayout` (spec
+- [x] **T3. Line model `PdfLayout.cs`:** `PdfLetterInfo`, `PdfWord`, `PdfLine`, `PdfPageLayout`, `PdfBookLayout` (spec
   3.1), no PdfPig types. **Verification:** builds; used by T4.
-- [ ] **T4. `PdfLayoutReader`:** `PdfDocument` → `PdfBookLayout` (Docstrum words/blocks, reading order, bold/italic
+- [x] **T4. `PdfLayoutReader`:** `PdfDocument` → `PdfBookLayout` (Docstrum words/blocks, reading order, bold/italic
   from font name or flags, size-0 letters and null font name safe) with the per-page fallback to content-order text and
   a log line (spec 3.2). **Verification:** the T2 scenario reads through it; a unit check with a page whose analysis
   throws still reads the book (spec §5 "Fallback").
-- [ ] **T5. `PdfBookMetrics`:** `BodySize`, `LinePitch`, per page `SteadyLeft` (spec 3.3). **Verification:** unit
+- [x] **T5. `PdfBookMetrics`:** `BodySize`, `LinePitch`, per page `SteadyLeft` (spec 3.3). **Verification:** unit
   checks on a hand-made `PdfBookLayout` (jittered sizes 10–11 pt → body 11 pt bin; ragged page → no `SteadyLeft`).
 
 ## Reader core
@@ -32,7 +32,7 @@ chapters and indent follow.
 - [ ] **T6. Reader on the line model.** Internal `Paragraphs(PdfBookLayout, TextRules) : List<SourceBlock>`; the public
   `PdfPagesToParagraphs(string…)` becomes the adapter over synthetic geometry-less lines; `Visible(text)` helper, `Join`
   slot-aware; `SourceBlock.Page`; `Read` uses the layout; `PdfReaderVersion` 2 → 3 (spec 3.7, F6, F7). Geometry-less
-  input switches the new rules off. **Verification:** every existing PDF scenario (`Reading.PdfParagraphs`,
+  input switches the new rules off. Note from T4: fallback lines have size 0 (no geometry); treat size 0 as body size. **Verification:** every existing PDF scenario (`Reading.PdfParagraphs`,
   `PdfHeadings`, `PdfPageJoin`, `PdfRunningHeaders`, `Toc`, drift scenarios) is still green, unchanged.
 - [ ] **T7. Loose notes in `NoteCollector`:** `SourceBlock.LooseNotes`; `Collect` writes them after the block's own
   notes with the next number and no mark (spec F1). **Verification:** all existing `Reading.Footnotes` scenarios are

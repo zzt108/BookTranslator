@@ -25,7 +25,8 @@ public static class PdfBookReader
         string title = SourceTitle.Resolve(doc.Information.Title, path);
 
         // one text per page of the document, empty pages included: the paragraphs carry their page numbers
-        var pageTexts = doc.GetPages().Select(p => ContentOrderTextExtractor.GetText(p)).ToList();
+        var layout = PdfLayoutReader.Read(doc);
+        var pageTexts = layout.Pages.Select(p => string.Join('\n', p.Lines.Select(l => l.Text))).ToList();
         var paragraphs = PdfPagesToParagraphs(pageTexts, rules);
         var chapters = paragraphs
             .GroupBy(p => (p.Page - 1) / pagesPerChapter)
