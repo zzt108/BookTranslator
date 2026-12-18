@@ -106,3 +106,30 @@ chapters and indent follow.
 - [x] **T19. Docs.** `.doc/plans-issues.md`: close "Footnotes of a PDF book break sentences…", update "PDF
   leftovers"; add the backlog entries for bold/italic and tables/multi-column; user guide section on PDF sources if it
   describes chapters per N pages. **Verification:** the entries read right; no stale "pages per chapter" text.
+
+## Follow-ups from the Phase 4 and 5 reviews (`review.md`, `test-quality.md`)
+
+Same rules as above: each task ends with a green `dotnet build BookTranslator.slnx` and `dotnet test
+BookTranslator.slnx`. Tasks T20-T24 come from `test-quality.md`; the Phase 6 findings (`dry-solid.md`) may add more.
+
+- [ ] **T20. Testable baseline split (Q1, C1).** Move the splitting of an analysed line whose words stand on two
+  baselines out of `PdfLayoutReader.ToLines` into a pure function over `PdfWord` lists (no PdfPig `TextLine`), keep the
+  behaviour (`LineSplitRatio`, small mark words join the nearest row). Add unit checks with hand-made words: two
+  baselines, a raised mark between them, one baseline (no split). Fix the comment of the scenario `Two tight note lines
+  read as one line are told apart by their baselines` so it says what it guards. **Rule:** `Reading.PdfFootnotes`.
+  **Verification:** the new unit checks are green; with the split code removed they go red (break check, show the
+  non-empty `git diff` first); coverage of `PdfLayoutReader.cs` lines 93-103 is no longer 0.
+- [ ] **T21. A mark inside a ligature word (C2).** Test first: a word whose letter list is shorter than its text (`fi`
+  as one letter) with a raised `1` after it. Then decide with the user: align letters and characters (ligature table)
+  or accept and count the loss. **Rule:** `Reading.PdfFootnoteMarks`. **Verification:** the scenario or unit check is
+  green after the decision; `PdfFootnoteMarks.cs` lines 92-94 are covered or the acceptance is written in `spec.md`
+  section 4.
+- [ ] **T22. Delete dead code (C3).** Remove `PdfBookMetrics.IsBodySize` and, if nothing else uses them, `Bin` and
+  `_binWidth`. **Verification:** build and all tests green; `Grep` finds no use of the removed names.
+- [ ] **T23. Chinese geometry scenario (Q2).** One scenario with Chinese lines on a generated PDF under
+  `Reading.PdfFootnotes`: a note below a gap and a sentence over a page end; or, if the user decides to accept the gap,
+  write the reason in `spec.md` section 4 and skip the scenario. **Verification:** scenario green, or the reason is
+  written.
+- [ ] **T24. Rename a scenario (Q3).** `A note without a mark leaves the text` -> `A note without a mark is written at
+  the chapter end, unlinked`; regenerate `.doc/rules-overview.md` if it lists scenario titles. **Verification:** build and
+  tests green, `Meta` scenarios green.
