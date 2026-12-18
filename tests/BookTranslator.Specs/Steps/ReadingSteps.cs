@@ -96,6 +96,12 @@ public sealed class ReadingSteps(TempFolder temp, RunContext context)
     [Then("the book title is {}")]
     public void ThenBookTitleIs(TextArg expected) => _book!.Title.Should().Be(expected.Value);
 
+    [Then("the read note is {}")]
+    public void ThenReadNoteIs(TextArg expected) => _book!.ReadNote.Should().Be(expected.Value);
+
+    [Then("the book has no read note")]
+    public void ThenBookHasNoReadNote() => _book!.ReadNote.Should().BeNull();
+
     [Then("the chapters are {}")]
     public void ThenChaptersAre(ListArg expected) =>
         _book!.Chapters.Select(c => string.Join("\n", c.Paragraphs)).Should().Equal(expected.Items);

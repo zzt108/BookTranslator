@@ -89,12 +89,12 @@ chapters and indent follow.
 
 ## Plumbing, UI hint, docs
 
-- [ ] **T15. `ReadNote`:** `Book.ReadNote`, `BookSource`, `TranslationRun` result (default null, every constructor
+- [x] **T15. `ReadNote`:** `Book.ReadNote`, `BookSource`, `TranslationRun` result (default null, every constructor
   call checked), `JobRunner` logs it as information (spec §2; log only). **Verification:** a scenario reads a PDF with
   two notes, one mark lost → `PDF footnotes: 2 notes, 1 linked`; a non-PDF gives null.
-- [ ] **T16. `SourceTab.razor`:** the "PDF pages per chapter" label/hint says it applies only to a PDF without
+- [x] **T16. `SourceTab.razor`:** the "PDF pages per chapter" label/hint says it applies only to a PDF without
   headings. **Verification:** builds; the text shows in the app (checked in T18).
-- [ ] **T17. Rules overview.** Regenerate `.doc/rules-overview.md` (command in `CLAUDE.md`), `Meta` scenarios green.
+- [x] **T17. Rules overview.** Regenerate `.doc/rules-overview.md` (command in `CLAUDE.md`), `Meta` scenarios green.
   **Verification:** overview lists the new and changed rules; `dotnet test BookTranslator.slnx` all green.
 - [ ] **T18. Guided manual check, full (with the user).** M1–M5 of spec §5 on the two real books: chapters and TOC,
   0 page ends still cut by a footnote, reading time before/after (judge the cost of the layout analysis; if the

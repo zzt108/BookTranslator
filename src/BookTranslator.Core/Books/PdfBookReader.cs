@@ -51,7 +51,8 @@ public static class PdfBookReader
         if (doc.TryGetBookmarks(out var bookmarks))
             AddBookmarks(bookmarks.Roots, level: 1, layout.Pages.Count, placed, toc);
         // bookmarks win; when none of them leads anywhere, the headings are the table of contents
-        return new Book(title, chapters, authors, toc.Count > 0 ? toc : headingToc);
+        return new Book(title, chapters, authors, toc.Count > 0 ? toc : headingToc,
+            $"PDF footnotes: {text.Notes.Count} notes, {text.Linked} linked");
     }
 
     /// <summary>

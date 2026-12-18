@@ -29,6 +29,7 @@ public sealed partial class BookSource : ITranslationSource
 
     public Book Book { get; }
     public string Title => Book.Title;
+    public string? ReadNote => Book.ReadNote;
     public bool ProposesTitle => true;
     public IReadOnlyList<SourceChunk> Chunks { get; }
     public string? LayoutHash { get; }

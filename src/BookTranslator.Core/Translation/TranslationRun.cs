@@ -25,7 +25,8 @@ public sealed record RunProgress(int Completed, int Total, string Chunk, double?
 
 public sealed record RunResult(bool IsTrial, int Completed, int Total, int Translated, int Retries,
                                double? AverageTokensPerSecond, IReadOnlyDictionary<string, string> Warnings,
-                               OutputFiles? Output, string? TitleNote = null, int NotTranslated = 0)
+                               OutputFiles? Output, string? TitleNote = null, int NotTranslated = 0,
+                               string? ReadNote = null)
 {
     public string Summary => (IsTrial ? $"trial {Completed}/{Total}" : $"{Completed}/{Total} chunks")
                              + (NotTranslated == 0 ? "" : $", {NotTranslated} not translated");
@@ -221,7 +222,8 @@ public sealed class TranslationRun(ILlmClient llm, RetryPolicy retry, TimeProvid
             state.Manifest.Save(plan.Paths);
         }
         return new RunResult(plan.IsTrial, state.Completed, source.Chunks.Count, state.Translated, state.Retries,
-            state.AverageSpeed, state.Warnings, output, state.TitleNote, state.Kept);
+            state.AverageSpeed, state.Warnings, output, state.TitleNote, state.Kept,
+            source.ReadNote);
     }
 
     /// <summary>

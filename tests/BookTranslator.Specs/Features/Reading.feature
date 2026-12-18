@@ -927,6 +927,21 @@ Feature: Reading
       When the source book is read
       Then the paragraphs are "The trans[^1]lation is done.", "[^1] From German."
 
+    Scenario: The read note counts the notes and the linked ones
+      Given a source PDF with the lines:
+        | page | line                | size | gap |
+        | 1    | "Jung wrote{1} that" | 12   | 0   |
+        | 1    | "it was late."      | 12   | 0   |
+        | 1    | "1. Letter."        | 8    | 20  |
+        | 1    | "2. Other."         | 8    | 0   |
+      When the source book is read
+      Then the read note is "PDF footnotes: 2 notes, 1 linked"
+
+    Scenario: A book that is not a PDF has no read note
+      Given a source EPUB titled "The Hobbit" by the authors (none)
+      When the source book is read
+      Then the book has no read note
+
   Rule: Reading.SourceTitle
     The book's title is the title in the source metadata (EPUB `dc:title`, PDF document title, DOCX `dc:title`, Markdown front matter `title`). A plain text source, and a Markdown source without a front matter title, has the file name as its title. An empty or placeholder title (Untitled with or without a number, Unknown, No title, Title, Document) gives the source file name instead, and a catalogue string joined by ` -- ` keeps only its first part; a placeholder left after the cut also gives the file name.
 
