@@ -16,6 +16,15 @@ public sealed class PdfBookMetrics
     /// </summary>
     public const double EdgeToleranceRatio = 1.0 / 6;
 
+    /// <summary>A line is a heading line when its size is larger than this multiple of the body size.</summary>
+    public const double HeadingSizeRatio = 1.2;
+
+    /// <summary>
+    /// The smallest size tolerance, as a share of the body size: sizes this close are one size even in a PDF without
+    /// size jitter (spec 3.5). A book whose <see cref="SizeJitter"/> is larger uses that.
+    /// </summary>
+    public const double MinClusterWidthRatio = 0.1;
+
     /// <summary>The share of the body lines of a page that must stand at the steady edge.</summary>
     private const double SteadyShare = 0.8;
 
@@ -38,6 +47,16 @@ public sealed class PdfBookMetrics
     /// </summary>
     public double SizeJitter { get; }
 
+    /// <summary>
+    /// How far apart two letter sizes may be and still be one printed size, in points of this book: the size jitter, but
+    /// at least <see cref="MinClusterWidthRatio"/> × body size.
+    /// </summary>
+    public double SizeTolerance => ToleranceFor(BodySize, SizeJitter);
+
+    /// <summary><see cref="SizeTolerance"/> for a body size and jitter that are not (yet) a metrics object.</summary>
+    public static double ToleranceFor(double bodySize, double sizeJitter) =>
+        Math.Max(sizeJitter, MinClusterWidthRatio * bodySize);
+
     /// <summary>Median distance between the baselines of consecutive body-size lines; 0 when there is none.</summary>
     public double LinePitch { get; }
 
@@ -57,9 +76,6 @@ public sealed class PdfBookMetrics
     /// <summary>The steady left edge of the body lines of a page, or null for a ragged page.</summary>
     public double? SteadyLeft(int pageNumber) => _steadyLeft.TryGetValue(pageNumber, out var left) ? left : null;
 
-    /// <summary>A size of 0 (a line without geometry, page fallback) counts as body size.</summary>
-    public bool IsBodySize(double size) => size <= 0 || (BodySize > 0 && Bin(size) == Bin(BodySize));
-
     private double Bin(double size) => Math.Round(size / _binWidth);
 
     private static double Median(List<double> sorted) => sorted[sorted.Count / 2];
@@ -73,8 +89,8 @@ public sealed class PdfBookMetrics
 
     private static double Jitter(List<double> sorted, double bodySize)
     {
-        var near = sorted.Where(s => s >= bodySize / PdfHeadings.HeadingSizeRatio
-                                     && s <= bodySize * PdfHeadings.HeadingSizeRatio).ToList();
+        var near = sorted.Where(s => s >= bodySize / HeadingSizeRatio
+                                     && s <= bodySize * HeadingSizeRatio).ToList();
         if (near.Count == 0) return 0;
         double tail = (1 - JitterShare) / 2;
         double low = near[(int)(tail * near.Count)];

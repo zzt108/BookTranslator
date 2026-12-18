@@ -7,15 +7,6 @@ namespace BookTranslator.Core.Books;
 /// </summary>
 internal sealed class PdfHeadings
 {
-    /// <summary>A line is a heading line when its size is larger than this multiple of the body size.</summary>
-    public const double HeadingSizeRatio = 1.2;
-
-    /// <summary>
-    /// The smallest cluster width, as a share of the body size: heading sizes this close are one level even in a PDF
-    /// without size jitter (spec 3.5). A book whose <see cref="PdfBookMetrics.SizeJitter"/> is larger uses that.
-    /// </summary>
-    public const double MinClusterWidthRatio = 0.1;
-
     /// <summary>A drop cap is at least this multiple of the body size.</summary>
     public const double DropCapSizeRatio = 2.0;
 
@@ -42,11 +33,11 @@ internal sealed class PdfHeadings
 
     /// <summary>
     /// Clusters the sizes of the heading lines of all pages into levels (largest size = level 1). Sizes at most
-    /// <see cref="ClusterWidth"/> apart are one cluster.
+    /// <see cref="PdfBookMetrics.SizeTolerance"/> apart are one cluster.
     /// </summary>
     public static PdfHeadings Find(IReadOnlyList<List<PdfLine>> pages, double bodySize, double sizeJitter)
     {
-        double width = ClusterWidth(bodySize, sizeJitter);
+        double width = PdfBookMetrics.ToleranceFor(bodySize, sizeJitter);
         var found = new List<(double Size, int Page)>();
         if (bodySize > 0)
             for (int i = 0; i < pages.Count; i++)
@@ -76,13 +67,6 @@ internal sealed class PdfHeadings
         }
         return new PdfHeadings(bodySize, levels);
     }
-
-    /// <summary>
-    /// The width of a size cluster, in points of this book: the book's size jitter (how much one printed size wobbles in
-    /// the extraction), but at least <see cref="MinClusterWidthRatio"/> × body size.
-    /// </summary>
-    public static double ClusterWidth(double bodySize, double sizeJitter) =>
-        Math.Max(sizeJitter, MinClusterWidthRatio * bodySize);
 
     /// <summary>The heading level of a line by its size; 0 for a line that is not a heading by size.</summary>
     public int LevelOf(PdfLine line)
@@ -127,7 +111,7 @@ internal sealed class PdfHeadings
     }
 
     private static bool IsHeadingSize(PdfLine line, double bodySize) =>
-        line.HasGeometry && bodySize > 0 && line.Size > HeadingSizeRatio * bodySize;
+        line.HasGeometry && bodySize > 0 && line.Size > PdfBookMetrics.HeadingSizeRatio * bodySize;
 
     private static bool IsDropCap(PdfLine line, double bodySize)
     {

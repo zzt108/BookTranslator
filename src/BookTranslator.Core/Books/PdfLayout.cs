@@ -3,9 +3,25 @@ namespace BookTranslator.Core.Books;
 // The line model of a PDF page. Plain immutable records, no PdfPig types: the classifier code and its tests do not
 // need a PDF. Coordinates are PDF points, y grows upwards (Top > Bottom).
 
-/// <summary>One letter: its size, font, style, left edge and baseline.</summary>
+/// <summary>
+/// One letter: its size, font, style, left edge and baseline. <see cref="Value"/> is its first character;
+/// <paramref name="Chars"/> is all of its characters when it is a ligature ("fi" as one letter), else null.
+/// </summary>
 public sealed record PdfLetterInfo(char Value, double Size, string Font, bool Bold, bool Italic, double Left,
-                                   double Baseline);
+                                   double Baseline, string? Chars = null)
+{
+    /// <summary>All characters of the letter: one, or several for a ligature.</summary>
+    public string Text => Chars ?? Value.ToString();
+
+    /// <summary>A raised mark's letters are smaller than this share of the text size around them.</summary>
+    public const double MarkSizeRatio = 0.75;
+
+    /// <summary>
+    /// The letter is clearly smaller than <paramref name="textSize"/> (a body or line size): a raised mark or a note
+    /// letter. A size of 0 (invisible text, spacing) is never small.
+    /// </summary>
+    public bool IsSmall(double textSize) => Size > 0 && Size < MarkSizeRatio * textSize;
+}
 
 /// <summary>A word of a line, with its letters.</summary>
 public sealed record PdfWord(string Text, IReadOnlyList<PdfLetterInfo> Letters, double Left, double Right,

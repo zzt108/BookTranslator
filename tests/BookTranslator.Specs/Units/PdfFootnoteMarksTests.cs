@@ -42,6 +42,28 @@ public sealed class PdfFootnoteMarksTests
         new(pages.Select((lines, i) => new PdfPageLayout(i + 1, 595, 842, lines)).ToList());
 
     [Test]
+    public void ARaisedDigitAfterALigatureLetterBecomesASlot()
+    {
+        // "fi" is one letter in the PDF, so the word has 3 characters but 2 letters: "fi" + a raised 1
+        double baseline = 760;
+        var letters = new List<PdfLetterInfo>
+        {
+            new('f', 12, "F", false, false, 25, baseline, "fi"),
+            Letter('1', 6, baseline + 5),
+        };
+        var word = new PdfWord("fi1", letters, 25, 40, baseline);
+        var line = new PdfLine("fi1", [word], 12, "F", false, false, 25, 40, baseline + 8, baseline, baseline);
+        var lines = new List<PdfLine> { line, Line("it was late.", 1) };
+        var metrics = new PdfBookMetrics(Layout(lines.ToArray()));
+        var linked = new HashSet<string>();
+
+        PdfFootnoteMarks.Link(lines, [new PdfNote(1, "1", 1, "Note.")], metrics, linked);
+
+        lines[0].Text.Should().Be($"fi{SourceBlock.ReferenceSlot}");
+        lines[0].References.Should().Equal("p1:1:1");
+    }
+
+    [Test]
     public void ARaisedDigitRunInAWordBecomesASlot()
     {
         var lines = new List<PdfLine> { Line("Jung wrote^1^2 that", 0), Line("it was late.", 1) };

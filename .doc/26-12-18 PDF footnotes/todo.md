@@ -112,25 +112,25 @@ chapters and indent follow.
 Same rules as above: each task ends with a green `dotnet build BookTranslator.slnx` and `dotnet test
 BookTranslator.slnx`. Tasks T20-T24 come from `test-quality.md`; the Phase 6 findings (`dry-solid.md`) may add more.
 
-- [ ] **T20. Testable baseline split (Q1, C1).** Move the splitting of an analysed line whose words stand on two
+- [x] **T20. Testable baseline split (Q1, C1).** Move the splitting of an analysed line whose words stand on two
   baselines out of `PdfLayoutReader.ToLines` into a pure function over `PdfWord` lists (no PdfPig `TextLine`), keep the
   behaviour (`LineSplitRatio`, small mark words join the nearest row). Add unit checks with hand-made words: two
   baselines, a raised mark between them, one baseline (no split). Fix the comment of the scenario `Two tight note lines
   read as one line are told apart by their baselines` so it says what it guards. **Rule:** `Reading.PdfFootnotes`.
   **Verification:** the new unit checks are green; with the split code removed they go red (break check, show the
   non-empty `git diff` first); coverage of `PdfLayoutReader.cs` lines 93-103 is no longer 0.
-- [ ] **T21. A mark inside a ligature word (C2).** Test first: a word whose letter list is shorter than its text (`fi`
+- [x] **T21. A mark inside a ligature word (C2).** Test first: a word whose letter list is shorter than its text (`fi`
   as one letter) with a raised `1` after it. Then decide with the user: align letters and characters (ligature table)
   or accept and count the loss. **Rule:** `Reading.PdfFootnoteMarks`. **Verification:** the scenario or unit check is
   green after the decision; `PdfFootnoteMarks.cs` lines 92-94 are covered or the acceptance is written in `spec.md`
   section 4.
-- [ ] **T22. Delete dead code (C3).** Remove `PdfBookMetrics.IsBodySize` and, if nothing else uses them, `Bin` and
+- [x] **T22. Delete dead code (C3).** Remove `PdfBookMetrics.IsBodySize` and, if nothing else uses them, `Bin` and
   `_binWidth`. **Verification:** build and all tests green; `Grep` finds no use of the removed names.
-- [ ] **T23. Chinese geometry scenario (Q2).** One scenario with Chinese lines on a generated PDF under
+- [x] **T23. Chinese geometry scenario (Q2).** One scenario with Chinese lines on a generated PDF under
   `Reading.PdfFootnotes`: a note below a gap and a sentence over a page end; or, if the user decides to accept the gap,
   write the reason in `spec.md` section 4 and skip the scenario. **Verification:** scenario green, or the reason is
   written.
-- [ ] **T24. Rename a scenario (Q3).** `A note without a mark leaves the text` -> `A note without a mark is written at
+- [x] **T24. Rename a scenario (Q3).** `A note without a mark leaves the text` -> `A note without a mark is written at
   the chapter end, unlinked`; regenerate `.doc/rules-overview.md` if it lists scenario titles. **Verification:** build and
   tests green, `Meta` scenarios green.
 
@@ -140,22 +140,22 @@ Behaviour does not change; the existing tests (`Reading.feature`, `PdfScaleInvar
 protection. Each task ends with a green `dotnet build BookTranslator.slnx` and `dotnet test BookTranslator.slnx`. Order:
 T25 together with T22 first, then T26, T27, and T28 after T20 (its seam).
 
-- [ ] **T25. One size tolerance in `PdfBookMetrics` (D4).** Add `PdfBookMetrics.SizeTolerance`
+- [x] **T25. One size tolerance in `PdfBookMetrics` (D4).** Add `PdfBookMetrics.SizeTolerance`
   (`max(SizeJitter, MinClusterWidthRatio * BodySize)`) and move `HeadingSizeRatio` and `MinClusterWidthRatio` next to
   it; the callers (`PdfPageZones`, `PdfBodyHeadings`, `PdfHeadings`) stop passing the `(BodySize, SizeJitter)` pair;
   `PdfBookMetrics` no longer reads `PdfHeadings`. Do T22 (delete `IsBodySize`) in the same change. **Verification:**
   `PdfBookMetricsTests`, `PdfHeadingsTests`, `PdfScaleInvarianceTests` and the `Reading.PdfHeadings` scenarios green,
   unchanged; `PdfBookMetrics.cs` references no other `Pdf*` class.
-- [ ] **T26. Move the text helpers out of `PdfBookReader` (D2).** New internal `PdfStrings` with `Visible`, `Join`,
+- [x] **T26. Move the text helpers out of `PdfBookReader` (D2).** New internal `PdfStrings` with `Visible`, `Join`,
   `Collapsed`, `EndsHyphenated`, `WithoutWatermark`; `NoteCollector.Clean` uses its slot removal, `HeaderKey` and
   `AddBookmarks` use `Collapsed`; the `Pdf*` classes depend on `PdfStrings`, not on the reader. Rename the direct calls
   in the unit tests. **Verification:** all tests green; no `Pdf*` class other than `PdfBookReader` references
   `PdfBookReader`.
-- [ ] **T27. One page stack and gap test (D1).** New `PdfPageStack` built from `(lines, linePitch)` with `Order` and
+- [x] **T27. One page stack and gap test (D1).** New `PdfPageStack` built from `(lines, linePitch)` with `Order` and
   `Gaps`; `PdfPageZones.Zones` and `PdfFootnotes.Block` use it; `GapPitches` moves into it. **Verification:**
   `PdfPageZonesTests`, `PdfFootnotesTests`, `Reading.PdfFootnotes` and `Reading.PdfRunningHeaders` scenarios green,
   unchanged.
-- [ ] **T28. One "small letters" predicate (D3), after T20.** One predicate on the line model (letters smaller than
+- [x] **T28. One "small letters" predicate (D3), after T20.** One predicate on the line model (letters smaller than
   `MarkSizeRatio` x size); `PdfFootnotes.IsMarkLine`, `PdfLayoutReader.IsSmall` and `PdfFootnoteMarks.IsRaisedDigit` call
   it, and the layout reader stops reading a constant from the footnote class. **Verification:** `PdfFootnotesTests`,
   `PdfFootnoteMarksTests`, `PdfLayoutReaderTests` (with the T20 unit checks) and `Reading.PdfFootnoteMarks` green.

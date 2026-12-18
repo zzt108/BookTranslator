@@ -25,11 +25,11 @@ internal static class PdfBodyHeadings
     }
 
     /// <summary>
-    /// Smaller than the body text by more than the book's own size wobble (<see cref="PdfHeadings.ClusterWidth"/>):
+    /// Smaller than the body text by more than the book's own size wobble (<see cref="PdfBookMetrics.SizeTolerance"/>):
     /// a heading is never set smaller than the text it heads.
     /// </summary>
     private static bool IsClearlySmaller(PdfLine line, PdfBookMetrics metrics) =>
-        line.Size < metrics.BodySize - PdfHeadings.ClusterWidth(metrics.BodySize, metrics.SizeJitter);
+        line.Size < metrics.BodySize - metrics.SizeTolerance;
 
     /// <summary>The nearest non-empty line before (<paramref name="step"/> -1) or after (+1); null at the page edge.</summary>
     private static PdfLine? Neighbour(IReadOnlyList<PdfLine> lines, int index, int step)

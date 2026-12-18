@@ -18,9 +18,6 @@ internal sealed class PdfNote(int page, string label, int index, string text)
 /// </summary>
 internal static class PdfFootnotes
 {
-    /// <summary>A raised mark's letters are smaller than this share of the body size.</summary>
-    public const double MarkSizeRatio = 0.75;
-
     /// <summary>A footnote line is smaller than this share of the body size.</summary>
     public const double FootnoteSizeRatio = 0.85;
 
@@ -29,7 +26,7 @@ internal static class PdfFootnotes
         RegexOptions.CultureInvariant | RegexOptions.Singleline);
 
     /// <summary>
-    /// Removes the raised-mark lines of a page — letters all smaller than <see cref="MarkSizeRatio"/> of the body
+    /// Removes the raised-mark lines of a page — letters all smaller than <see cref="PdfLetterInfo.MarkSizeRatio"/> of the body
     /// size, digits or <c>*†‡</c> only — and attaches each to the line it overlaps vertically, at its left edge. A mark
     /// follows text: a raised line at or left of the start of a line (a note's own label) is no mark and stays.
     /// </summary>
@@ -65,7 +62,7 @@ internal static class PdfFootnotes
     {
         var letters = line.Words.SelectMany(w => w.Letters).Where(l => !char.IsWhiteSpace(l.Value)).ToList();
         return line.HasGeometry && letters.Count > 0
-            && letters.All(l => l.Size > 0 && l.Size < MarkSizeRatio * bodySize && IsMarkChar(l.Value));
+            && letters.All(l => l.IsSmall(bodySize) && IsMarkChar(l.Value));
     }
 
     private static bool IsMarkChar(char c) => char.IsAsciiDigit(c) || c is '*' or '†' or '‡';
@@ -97,7 +94,7 @@ internal static class PdfFootnotes
             PdfNote? current = open;
             foreach (int i in block)
             {
-                var text = PdfBookReader.Collapsed(lines[i].Text);
+                var text = PdfStrings.Collapsed(lines[i].Text);
                 if (Label.Match(text) is { Success: true } m)
                 {
                     var label = m.Groups["label"].Value;
@@ -105,10 +102,10 @@ internal static class PdfFootnotes
                     current = new PdfNote(pageNumbers[p], label, counts[label], m.Groups["text"].Value.Trim());
                     notes.Add(current);
                 }
-                else current!.Text = current.Text.Length == 0 ? text : PdfBookReader.Join(current.Text, text, rules);
+                else current!.Text = current.Text.Length == 0 ? text : PdfStrings.Join(current.Text, text, rules);
             }
             foreach (int i in block.OrderDescending()) lines.RemoveAt(i);
-            open = current is not null && (!rules.EndsSentence(current.Text) || PdfBookReader.EndsHyphenated(current.Text))
+            open = current is not null && (!rules.EndsSentence(current.Text) || PdfStrings.EndsHyphenated(current.Text))
                 ? current
                 : null;
         }
@@ -122,15 +119,9 @@ internal static class PdfFootnotes
     private static List<int> Block(List<PdfLine> lines, PdfBookMetrics metrics)
     {
         if (metrics.BodySize <= 0 || metrics.LinePitch <= 0 || !lines.Any(l => l.HasGeometry)) return [];
-        var stack = Enumerable.Range(0, lines.Count)
-            .Where(i => lines[i].Text.Length > 0)
-            .OrderByDescending(i => lines[i].Top).ThenBy(i => i)
-            .ToList();
-        int gap = Enumerable.Range(1, Math.Max(0, stack.Count - 1))
-            .LastOrDefault(k => lines[stack[k - 1]].Baseline - lines[stack[k]].Baseline
-                                > PdfPageZones.GapPitches * metrics.LinePitch);
-        if (gap == 0) return [];
-        var block = stack.Skip(gap).ToList();
+        var page = new PdfPageStack(lines, metrics.LinePitch);
+        if (page.Gaps.Count == 0) return [];
+        var block = page.Order.Skip(page.Gaps[^1]).ToList();
         return block.All(i => lines[i].HasGeometry && lines[i].Size > 0
                               && lines[i].Size < FootnoteSizeRatio * metrics.BodySize)
             ? block

@@ -1,4 +1,5 @@
 using System.Globalization;
+using NUnit.Framework;
 using Reqnroll;
 using SpecCatalog;
 using UglyToad.PdfPig.Content;
@@ -52,7 +53,7 @@ public sealed class PdfSteps(RunContext context)
         if (context.Project.SourceFile == RunContext.DefaultSourceFile)
             context.Project = context.Project with { SourceFile = "book.pdf" };
         var builder = new PdfDocumentBuilder();
-        var font = builder.AddStandard14Font(Standard14Font.Helvetica);
+        var font = NeedsCjk() ? CjkFont(builder) : builder.AddStandard14Font(Standard14Font.Helvetica);
         foreach (var text in _pages)
         {
             var page = builder.AddPage(PageSize.A4);
@@ -75,6 +76,52 @@ public sealed class PdfSteps(RunContext context)
         }
         Directory.CreateDirectory(context.Paths.SourceFolder);
         File.WriteAllBytes(context.Paths.Source(context.Project.SourceFile), builder.Build());
+    }
+
+    private bool NeedsCjk() => _pages.Concat(_lines.Select(l => l.Text)).Any(t => t.Any(c => c >= '\u2E80'));
+
+    /// <summary>
+    /// A font with Chinese letters: the PDF writer has none of its own, so the first CJK font of Windows is embedded.
+    /// The scenario is skipped (not failed) on a machine without one.
+    /// </summary>
+    private static PdfDocumentBuilder.AddedFont CjkFont(PdfDocumentBuilder builder)
+    {
+        string folder = Environment.GetFolderPath(Environment.SpecialFolder.Fonts);
+        var file = new[] { "msyh.ttc", "simsun.ttc", "mingliub.ttc" }.Select(n => Path.Combine(folder, n))
+            .FirstOrDefault(File.Exists);
+        if (file is null) Assert.Ignore("No CJK font on this machine; the Chinese PDF cannot be generated.");
+        return builder.AddTrueTypeFont(FirstFontOf(File.ReadAllBytes(file!)));
+    }
+
+    /// <summary>A TrueType collection (.ttc) as the single font file the PDF writer takes: its first font.</summary>
+    private static byte[] FirstFontOf(byte[] file)
+    {
+        if (file.Length < 12 || System.Text.Encoding.ASCII.GetString(file, 0, 4) != "ttcf") return file;
+        int U16(int at) => file[at] << 8 | file[at + 1];
+        int U32(int at) => U16(at) << 16 | U16(at + 2);
+        int start = U32(12);
+        int tables = U16(start + 4);
+        using var output = new MemoryStream();
+        int directory = 12 + 16 * tables;
+        output.Write(file, start, 12);
+        var bodies = new List<(int From, int Length)>();
+        int next = directory;
+        for (int i = 0; i < tables; i++)
+        {
+            int record = start + 12 + 16 * i;
+            int length = U32(record + 12);
+            output.Write(file, record, 8);
+            output.Write([(byte)(next >> 24), (byte)(next >> 16), (byte)(next >> 8), (byte)next]);
+            output.Write(file, record + 12, 4);
+            bodies.Add((U32(record + 8), length));
+            next += (length + 3) & ~3;
+        }
+        foreach (var (from, length) in bodies)
+        {
+            output.Write(file, from, length);
+            for (int pad = length; (pad & 3) != 0; pad++) output.WriteByte(0);
+        }
+        return output.ToArray();
     }
 
     private const double MarkSize = 6, MarkRise = 6;

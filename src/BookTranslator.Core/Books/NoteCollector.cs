@@ -50,7 +50,7 @@ internal static class NoteCollector
     }
 
     /// <summary>The text without its reference slots, for a label or a note.</summary>
-    public static string Clean(string text) => text.Replace(SourceBlock.ReferenceSlot.ToString(), "").Trim();
+    public static string Clean(string text) => PdfStrings.Visible(text).Trim();
 
     /// <summary>Replaces each reference slot by its mark, with no space before it.</summary>
     private static string Resolve(SourceBlock block, Func<string, string?> markOf)

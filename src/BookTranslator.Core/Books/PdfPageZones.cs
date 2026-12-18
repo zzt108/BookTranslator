@@ -11,9 +11,6 @@ namespace BookTranslator.Core.Books;
 /// </summary>
 internal static class PdfPageZones
 {
-    /// <summary>A gap between two baselines larger than this many line pitches sets a zone apart.</summary>
-    public const double GapPitches = 1.5;
-
     /// <summary>A zone holds at most this many lines; more lines above the first gap are no zone.</summary>
     public const int MaxZoneLines = 2;
 
@@ -22,7 +19,7 @@ internal static class PdfPageZones
 
     private static readonly Regex PageNumber = new(@"^\d{1,4}$", RegexOptions.CultureInvariant);
 
-    public static bool IsPageNumber(string text) => PageNumber.IsMatch(PdfBookReader.Visible(text).Trim());
+    public static bool IsPageNumber(string text) => PageNumber.IsMatch(PdfStrings.Visible(text).Trim());
 
     /// <summary>Drops the page numbers and running headers and footers of every page, in place.</summary>
     public static void Clean(List<List<PdfLine>> pages, PdfBookMetrics metrics)
@@ -52,7 +49,7 @@ internal static class PdfPageZones
 
         // the keys are taken before any line goes; a header repeats in about the same size (within the book's size
         // wobble), so a chapter title above a smaller running header of the same words stays
-        double width = PdfHeadings.ClusterWidth(metrics.BodySize, metrics.SizeJitter);
+        double width = metrics.SizeTolerance;
         var tops = zones.Select((z, p) => z.Top.Select(i => Key(pages[p][i])).ToList()).ToList();
         var bottoms = zones.Select((z, p) => z.Bottom.Select(i => Key(pages[p][i])).ToList()).ToList();
         for (int p = 0; p < pages.Count; p++)
@@ -70,14 +67,10 @@ internal static class PdfPageZones
     /// </summary>
     private static (List<int> Top, List<int> Bottom) Zones(List<PdfLine> lines, double linePitch)
     {
-        var stack = Enumerable.Range(0, lines.Count)
-            .Where(i => lines[i].Text.Length > 0)
-            .OrderByDescending(i => lines[i].Top).ThenBy(i => i)
-            .ToList();
+        var page = new PdfPageStack(lines, linePitch);
+        var stack = page.Order;
+        var gaps = page.Gaps;
         if (stack.Count == 0) return ([], []);
-        var gaps = Enumerable.Range(1, stack.Count - 1)
-            .Where(k => linePitch > 0 && lines[stack[k - 1]].Baseline - lines[stack[k]].Baseline > GapPitches * linePitch)
-            .ToList();
 
         var top = gaps.Count > 0 && gaps[0] <= MaxZoneLines
             ? stack.Take(gaps[0]).ToList()
@@ -104,7 +97,7 @@ internal static class PdfPageZones
     }
 
     private static string HeaderKey(string line) =>
-        Regex.Replace(Regex.Replace(PdfBookReader.Visible(line), @"\d+", "#"), @"\s+", " ").Trim();
+        Regex.Replace(Regex.Replace(PdfStrings.Visible(line), @"\d+", "#"), @"\s+", " ").Trim();
 
     private static (string Text, double Size) Key(PdfLine line) => (HeaderKey(line.Text), line.Size);
 

@@ -819,6 +819,17 @@ Feature: Reading
       When the source book is read
       Then the paragraphs are "In his old age Jung wrote[^1] that it was late.", "[^1] Letter."
 
+    Scenario: A Chinese sentence runs over a page end past its footnote
+      Given the project translates from "Chinese" to "Hungarian"
+      And a source PDF with the lines:
+        | page | line               | size | gap |
+        | 1    | "他在晚年给朋友"          | 12   | 0   |
+        | 1    | "写了一封信{1}说"        | 12   | 0   |
+        | 1    | "1. 这封信。"           | 8    | 20  |
+        | 2    | "天色已晚。"             | 12   | 0   |
+      When the source book is read
+      Then the paragraphs are "他在晚年给朋友写了一封信[^1]说天色已晚。", "[^1] 这封信。"
+
     Scenario: The lines of a note are joined
       Given a source PDF with the lines:
         | page | line                    | size | gap |
@@ -872,7 +883,7 @@ Feature: Reading
       When the source book is read
       Then the paragraphs are "He opened the book and read: 1. Know yourself.", "Then he closed the book again."
 
-    Scenario: A note without a mark leaves the text
+    Scenario: A note without a mark is written at the chapter end, unlinked
       Given a source PDF with the lines:
         | page | line                     | size | gap |
         | 1    | "The whole is made"      | 12   | 0   |
@@ -894,7 +905,8 @@ Feature: Reading
       Then the paragraphs are "The prophet saw it in a vision.", "The old house stood on the hill.", "Fig. 3", "[^1] Sach. 4, 10."
 
     # The Turning Point p40: the wide spaces and the tight pitch make the layout analysis read the two note lines as
-    # one line, word by word interleaved.
+    # one line, word by word interleaved. This guards the whole read through a real PDF; the baseline split itself is
+    # checked with hand-made words in PdfLayoutReaderTests.
     Scenario: Two tight note lines read as one line are told apart by their baselines
       Given a source PDF with the lines:
         | page | line                                              | size | gap  | x  |

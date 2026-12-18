@@ -64,7 +64,7 @@ public static class PdfBookReader
     {
         foreach (var node in nodes)
         {
-            var label = Regex.Replace(node.Title ?? "", @"\s+", " ").Trim();
+            var label = PdfStrings.Collapsed(node.Title ?? "");
             int start = node is DocumentBookmarkNode { PageNumber: var number } && number >= 1 && number <= pageCount
                 ? placed.FindIndex(b => b.Page >= number)
                 : -1;
@@ -132,8 +132,8 @@ public static class PdfBookReader
 
             // the page end only ends a paragraph when a sentence or a heading ends there
             bool joins = paragraphs.Count > 0 && !lastIsSizeHeading
-                         && !(lastIsHeading && !ContinuesIn(Visible(page[0].Block.Text)))
-                         && !page[0].IsHeading && !rules.EndsSentence(Visible(paragraphs[^1].Text));
+                         && !(lastIsHeading && !PdfStrings.ContinuesIn(PdfStrings.Visible(page[0].Block.Text)))
+                         && !page[0].IsHeading && !rules.EndsSentence(PdfStrings.Visible(paragraphs[^1].Text));
             var first = joins ? paragraphs[^1] : page[0].Block;   // holds the first body text of the page
             if (joins)
             {
@@ -160,28 +160,9 @@ public static class PdfBookReader
     /// <summary>Joins <paramref name="next"/> onto <paramref name="block"/>: text and references.</summary>
     private static void Append(SourceBlock block, SourceBlock next, TextRules rules)
     {
-        block.Text = Join(block.Text, next.Text, rules);
+        block.Text = PdfStrings.Join(block.Text, next.Text, rules);
         block.References.AddRange(next.References);
         block.LooseNotes.AddRange(next.LooseNotes);
-    }
-
-    /// <summary>The text without reference slots: what the reader of the page sees.</summary>
-    internal static string Visible(string text) => text.Replace(SourceBlock.ReferenceSlot.ToString(), "");
-
-    /// <summary>A line that starts in lower case goes on with the sentence of the line before it.</summary>
-    private static bool ContinuesIn(string line) => line.Length > 0 && char.IsLower(line[0]);
-
-    /// <summary>
-    /// Glues two pieces of text. A hyphen at the end goes when the next piece goes on in lower case, also when
-    /// reference slots follow the hyphen: the slots stay where they are.
-    /// </summary>
-    internal static string Join(string text, string next, TextRules rules)
-    {
-        int end = text.Length;
-        while (end > 0 && text[end - 1] == SourceBlock.ReferenceSlot) end--;
-        return EndsHyphenated(text[..end]) && ContinuesIn(Visible(next))
-            ? text[..(end - 1)] + text[end..] + next     // de-hyphenate: "trans-" + "lation"
-            : text + rules.SentenceGlue + next;
     }
 
     /// <summary>
@@ -191,22 +172,10 @@ public static class PdfBookReader
     private static List<PdfLine> CleanPage(PdfPageLayout page) =>
         page.Lines
             .Select(l => (Line: l, Text: l.Text.Replace("\r", "").Trim()))
-            .Select(l => (l.Line, Clean: Watermark.Replace(l.Text, "").Trim(), WasEmpty: l.Text.Length == 0))
+            .Select(l => (l.Line, Clean: PdfStrings.WithoutWatermark(l.Text), WasEmpty: l.Text.Length == 0))
             .Where(l => l.WasEmpty || l.Clean.Length > 0)
             .Select(l => l.Line with { Text = l.Clean })
             .ToList();
-
-    /// <summary>The text without the watermark of a download site.</summary>
-    internal static string WithoutWatermark(string text) => Watermark.Replace(text, "").Trim();
-
-    private static readonly Regex Watermark = new(@"OceanofPDF\.com", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
-
-    private const char SoftHyphen = '\u00AD';
-
-    internal static bool EndsHyphenated(string text) => text.Length > 0 && text[^1] is '-' or SoftHyphen;
-
-    /// <summary>Runs of white space become one space.</summary>
-    internal static string Collapsed(string text) => Regex.Replace(text, @"\s+", " ").Trim();
 
     private const int LinesOfAFullPage = 5;
 
@@ -227,7 +196,7 @@ public static class PdfBookReader
     /// <summary>"Full line" width: the 80th percentile of the line lengths.</summary>
     private static int FullWidth(List<PdfLine> lines)
     {
-        var sorted = lines.Select(l => Visible(l.Text).Length).Where(n => n > 0).Order().ToList();
+        var sorted = lines.Select(l => PdfStrings.Visible(l.Text).Length).Where(n => n > 0).Order().ToList();
         return sorted.Count > 0 ? sorted[Math.Min(sorted.Count - 1, (int)(sorted.Count * 0.8))] : 0;
     }
 
@@ -260,9 +229,9 @@ public static class PdfBookReader
         // a clearly shorter line without a sentence end, a hyphen or a lower-case start: the short-line guess
         bool IsShortLine(PdfLine l)
         {
-            var v = Visible(l.Text);
-            return v.Length < fullWidth * 0.5 && !rules.EndsSentence(v) && !EndsHyphenated(v)
-                   && !ContinuesIn(v);
+            var v = PdfStrings.Visible(l.Text);
+            return v.Length < fullWidth * 0.5 && !rules.EndsSentence(v) && !PdfStrings.EndsHyphenated(v)
+                   && !PdfStrings.ContinuesIn(v);
         }
 
         void Add(string text, bool isHeading, IEnumerable<string> keys, int level = 0, bool bySize = false)
@@ -274,7 +243,7 @@ public static class PdfBookReader
 
         void Flush()
         {
-            var t = Collapsed(sb.ToString());
+            var t = PdfStrings.Collapsed(sb.ToString());
             if (t.Length > 0) Add(t, isHeading: false, references);
             sb.Clear();
             references.Clear();
@@ -283,7 +252,7 @@ public static class PdfBookReader
         for (int i = 0; i < lines.Count; i++)
         {
             var line = lines[i].Text;
-            var visible = Visible(line);
+            var visible = PdfStrings.Visible(line);
             if (line.Length == 0) { Flush(); prev = ""; continue; }
 
             int level = headings.LevelOf(lines[i]);
@@ -296,8 +265,8 @@ public static class PdfBookReader
                 // a title over several rows can come out of the layout analysis misordered: rows top-down again
                 run = PdfLineRows.InReadingOrder(run, l => l, metrics.LinePitch);
                 var heading = run[0].Text;
-                for (int k = 1; k < run.Count; k++) heading = Join(heading, run[k].Text, rules);
-                Add(Collapsed(heading), isHeading: true, run.SelectMany(l => l.References), level, bySize: true);
+                for (int k = 1; k < run.Count; k++) heading = PdfStrings.Join(heading, run[k].Text, rules);
+                Add(PdfStrings.Collapsed(heading), isHeading: true, run.SelectMany(l => l.References), level, bySize: true);
                 prev = "";
                 continue;
             }
@@ -310,18 +279,18 @@ public static class PdfBookReader
             if (sb.Length > 0 && rules.EndsSentence(prev) && prevIsShort && rules.StartsParagraph(visible)) Flush();
 
             if (sb.Length == 0 && IsShortLine(lines[i])
-                && !(i + 1 < lines.Count && ContinuesIn(Visible(lines[i + 1].Text))))
+                && !(i + 1 < lines.Count && PdfStrings.ContinuesIn(PdfStrings.Visible(lines[i + 1].Text))))
             {
                 int bodyLevel = headings.BodyHeadingLevel > 0
                                 && PdfBodyHeadings.HasLevel(lines, i, IsShortLine, metrics)
                     ? headings.BodyHeadingLevel
                     : 0;
-                Add(Collapsed(line), isHeading: true, lines[i].References, bodyLevel);
+                Add(PdfStrings.Collapsed(line), isHeading: true, lines[i].References, bodyLevel);
                 prev = "";
                 continue;
             }
 
-            var joined = sb.Length == 0 ? line : Join(sb.ToString(), line, rules);
+            var joined = sb.Length == 0 ? line : PdfStrings.Join(sb.ToString(), line, rules);
             sb.Clear().Append(joined);
             references.AddRange(lines[i].References);
             prev = visible;

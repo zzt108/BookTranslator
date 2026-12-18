@@ -78,17 +78,17 @@ internal static class PdfFootnoteMarks
             tokens.Add(text.ToString());
         }
         if (!any) return null;
-        return line with { Text = PdfBookReader.WithoutWatermark(string.Join(' ', tokens)), References = references };
+        return line with { Text = PdfStrings.WithoutWatermark(PdfStrings.JoinWords(tokens)), References = references };
     }
 
     /// <summary>
-    /// Appends the word's text; a run of raised small digits in it is a mark. A word whose text does not match its
-    /// letters one by one is taken as it is.
+    /// Appends the word's text; a run of raised small digits in it is a mark. A letter may stand for several
+    /// characters (a ligature) but never is a digit then. A word whose text does not match its letters is taken as it is.
     /// </summary>
     private static void AppendWithRaisedDigits(PdfWord word, double baseline, double bodySize, StringBuilder text,
                                                Action<StringBuilder, string> put)
     {
-        if (word.Letters.Count != word.Text.Length)
+        if (word.Letters.Sum(l => l.Text.Length) != word.Text.Length)
         {
             text.Append(word.Text);
             return;
@@ -99,7 +99,7 @@ internal static class PdfFootnoteMarks
             bool raised = i < word.Letters.Count && IsRaisedDigit(word.Letters[i], baseline, bodySize);
             if (raised)
             {
-                run.Append(word.Text[i]);
+                run.Append(word.Letters[i].Value);
                 continue;
             }
             if (run.Length > 0)
@@ -107,12 +107,12 @@ internal static class PdfFootnoteMarks
                 put(text, run.ToString());
                 run.Clear();
             }
-            if (i < word.Letters.Count) text.Append(word.Text[i]);
+            if (i < word.Letters.Count) text.Append(word.Letters[i].Text);
         }
     }
 
     private static bool IsRaisedDigit(PdfLetterInfo letter, double baseline, double bodySize) =>
-        char.IsAsciiDigit(letter.Value) && letter.Size > 0 && letter.Size < PdfFootnotes.MarkSizeRatio * bodySize
+        letter.Text.Length == 1 && char.IsAsciiDigit(letter.Value) && letter.IsSmall(bodySize)
         && letter.Baseline > baseline - MarkDropRatio * bodySize;
 
     private static int OwnerOf(IReadOnlyList<PdfWord> words, PdfMark mark)
