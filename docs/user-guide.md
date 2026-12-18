@@ -104,7 +104,8 @@ file, the format `llama-server` reads.
 5. Press `Download model` in the new profile's row. It can take hours. `Cancel` keeps the downloaded part, and the
    next download continues from there.
 6. **Setup**: choose the profile, `Start the engine`, wait for `Ready`, and translate the test sentence.
-7. Choose the profile on a project's **Source** tab, and judge it with a trial before a full run.
+7. Choose the profile on a project's **Source** tab, and judge it with a trial before a full run. A project that
+   already ran keeps its profile: [clone the project](#clone-a-project) instead.
 
 Good to know:
 
@@ -213,6 +214,23 @@ line holds the source text in the output.
   the run notes. A code dropped altogether is not restored; the line is asked again as before.
 - You can check and accept while the run is still going. `Edit` waits until no job runs for that project.
 
+## Clone a project
+
+To translate the same book with another model, clone the project instead of uploading the book again. Changing the
+profile of a project that already ran would mix two translations in one book.
+
+1. On the project page press `Clone…` (next to `Delete project…`). It is grey while the **Source** tab has unsaved
+   changes: save or discard them first, because the clone copies the saved settings.
+2. Pick the `Profile`. The `Title` follows it, for example `The Hobbit (Qwen)`; while another project has that title,
+   a number is added (`The Hobbit (Qwen) 2`). You can type your own title; a warning shows if another project
+   already has it.
+3. Press `Clone`. The new project opens.
+
+The clone gets the source (with the supporting sources), the settings, the glossary and the trials. It does not get
+the run, the output or the archive: it starts with a fresh run and is not added to the queue. Because the source and
+the chunk settings are the same, the **Trial** tab of the clone shows the original's trials next to the new
+profile's trial. Cloning is refused while a job runs for the original.
+
 ## What now?
 
 | You see | Do this |
@@ -230,4 +248,5 @@ line holds the source text in the output.
 ## Where your work is
 
 `Documents\BookTranslator\<project>\` holds the source, the glossary, the translated chunks and the output.
-`Delete project…` moves the folder to the Recycle Bin.
+`Delete project…` moves the folder to the Recycle Bin. `Clone…` makes a new folder from it (see
+[Clone a project](#clone-a-project)).

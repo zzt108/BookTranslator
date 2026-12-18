@@ -83,6 +83,34 @@ public sealed class ProjectService(IProjectStore store, IProfileStore profiles, 
         jobs.Forget(slug);
     }
 
+    /// <summary>
+    /// Makes a new project from this one with another profile (source, settings, glossary and trials, no run state).
+    /// A blank title becomes "&lt;Title&gt; (&lt;profile name&gt;)". Refused while a job runs or for an unknown profile.
+    /// </summary>
+    public async Task<TranslationProject> CloneAsync(string slug, string profileId, string? title)
+    {
+        jobs.EnsureIdle(slug);
+        var profile = profiles.Existing(profileId ?? "");
+        var name = string.IsNullOrWhiteSpace(title) ? DefaultCloneTitle(slug, profile.Id) : title.Trim();
+        return await Task.Run(() => store.CloneWithProfile(slug, profile.Id, name));
+    }
+
+    /// <summary>
+    /// "&lt;Title&gt; (&lt;profile name&gt;)", with " 2", " 3"... added while a project already has that title, so a
+    /// clone is never a twin of another project in the list. A title the user types is never changed.
+    /// </summary>
+    public string DefaultCloneTitle(string slug, string profileId)
+    {
+        var baseTitle = $"{store.Existing(slug).Title} ({profiles.Existing(profileId ?? "").Name})";
+        var title = baseTitle;
+        for (var n = 2; IsTitleTaken(title); n++) title = $"{baseTitle} {n}";
+        return title;
+    }
+
+    /// <summary>Whether a project already has this title (edge whitespace and case do not count).</summary>
+    public bool IsTitleTaken(string? title) =>
+        store.List().Any(p => string.Equals(p.Title.Trim(), title?.Trim(), StringComparison.CurrentCultureIgnoreCase));
+
     public void Save(TranslationProject project)
     {
         jobs.EnsureIdle(project.Slug);

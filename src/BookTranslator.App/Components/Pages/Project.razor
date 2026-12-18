@@ -2,6 +2,7 @@
 @inherits LiveComponent
 @inject ProjectService ProjectsService
 @inject NavigationManager Navigation
+@inject IProfileStore Profiles
 
 @if (_project is null)
 {
@@ -25,9 +26,37 @@ else
             <button title="Keeps the project" @onclick="() => _confirmDelete = false">Cancel</button>
         </div>
     }
+    else if (_cloning)
+    {
+        <p>Cloning…</p>
+    }
+    else if (_cloneOpen)
+    {
+        <div class="card">
+            <p>Clone <b>@_project.Title</b> with another profile. The clone gets the source, the settings, the glossary and the trials, and starts with a fresh run.</p>
+            <label title="The model profile the clone translates with">Profile
+                <select value="@_cloneProfileId" @onchange="CloneProfileChanged">
+                    @foreach (var profile in Profiles.All())
+                    {
+                        <option value="@profile.Id">@profile.Name</option>
+                    }
+                </select>
+            </label>
+            <label title="The title of the clone; its folder name is made from it">Title <input class="wide" @bind="_cloneTitle" /></label>
+            @if (ProjectsService.IsTitleTaken(_cloneTitle))
+            {
+                <p class="warning">Another project already has this title. The clone is made anyway, but the two look the same in the list.</p>
+            }
+            <button title="Makes the clone and opens it" @onclick="CloneAsync">Clone</button>
+            <button title="Makes no clone" @onclick="() => _cloneOpen = false">Cancel</button>
+        </div>
+    }
     else
     {
-        <p><button title="Moves the project folder to the Recycle Bin, where it can be restored" @onclick="() => _confirmDelete = true">Delete project…</button></p>
+        <p>
+            <button title="Moves the project folder to the Recycle Bin, where it can be restored" @onclick="() => _confirmDelete = true">Delete project…</button>
+            <button disabled="@_sourceDirty" title="@(_sourceDirty ? "Save or discard the changes of the Source tab first: the clone copies the saved settings" : "Makes a new project from this one with another profile")" @onclick="OpenClone">Clone…</button>
+        </p>
     }
     <JobPanel />
 
@@ -105,6 +134,51 @@ else
         }
     }
 
+    private bool _cloneOpen;
+    private bool _cloning;
+    private string _cloneProfileId = "";
+    private string _cloneTitle = "";
+
+    /// <summary>The profile the clone starts with: the first one that is not the project's own, else the own one.</summary>
+    private void OpenClone()
+    {
+        var all = Profiles.All();
+        _cloneProfileId = (all.FirstOrDefault(p => p.Id != _project!.ProfileId) ?? all.FirstOrDefault())?.Id ?? "";
+        _cloneTitle = DefaultCloneTitle(_cloneProfileId);
+        Error = null;
+        _cloneOpen = true;
+    }
+
+    private string DefaultCloneTitle(string profileId) =>
+        string.IsNullOrEmpty(profileId) ? _project!.Title : ProjectsService.DefaultCloneTitle(Slug, profileId);
+
+    /// <summary>The title follows the profile as long as the user has not typed one of their own.</summary>
+    private void CloneProfileChanged(ChangeEventArgs e)
+    {
+        var followed = _cloneTitle == DefaultCloneTitle(_cloneProfileId);
+        _cloneProfileId = e.Value?.ToString() ?? "";
+        if (followed) _cloneTitle = DefaultCloneTitle(_cloneProfileId);
+    }
+
+    private async Task CloneAsync()
+    {
+        if (_cloning) return; // a second click that was already on its way
+        _cloning = true;
+        try
+        {
+            await Try(async () =>
+            {
+                var clone = await ProjectsService.CloneAsync(Slug, _cloneProfileId, _cloneTitle);
+                _cloneOpen = false;
+                Navigation.NavigateTo($"projects/{clone.Slug}");
+            });
+        }
+        finally
+        {
+            _cloning = false;
+        }
+    }
+
     private string? _loadedSlug;
 
     protected override void OnParametersSet()
@@ -115,6 +189,7 @@ else
             _loadedSlug = Slug;
             _sourceDirty = false;
             _leave = null;
+            _cloneOpen = false;
         }
         Reload();
     }

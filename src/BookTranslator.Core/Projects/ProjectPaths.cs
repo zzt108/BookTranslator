@@ -20,7 +20,10 @@ public sealed class ProjectPaths(string root)
     public string Supporting(SupportingSource source) =>
         Path.Combine(SourceFolder, "supporting", source.Sha256[..12], source.File);
 
-    public string Trial(string profileId) => Path.Combine(Root, "trials", profileId);
+    /// <summary>The folder that holds one sub-folder per profile's trial.</summary>
+    public string Trials => Path.Combine(Root, "trials");
+
+    public string Trial(string profileId) => Path.Combine(Trials, profileId);
 
     /// <summary>An output file; <paramref name="stem"/> comes from <c>OutputName.Stem</c>.</summary>
     public string OutputFile(string stem, string extension) => Path.Combine(Output, $"{stem}.{extension}");

@@ -309,6 +309,9 @@ public sealed class ProjectSteps(TempFolder temp)
     [When("a project name is made for the file {}")]
     public void WhenSlugMade(TextArg fileName) => _slug = ProjectSlug.Create(fileName.Value!, _existing.Contains);
 
+    [When("a project name is made for the title {}")]
+    public void WhenSlugMadeForTitle(TextArg title) => _slug = ProjectSlug.FromText(title.Value!, _existing.Contains);
+
     [Then("the project name is {}")]
     public void ThenSlugIs(TextArg expected) => _slug.Should().Be(expected.Value);
 
