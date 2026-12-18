@@ -1,0 +1,52 @@
+# Todo — Clone a project
+
+Spec: `spec.md` (rules `Projects.Clone`, `Projects.CloneContents`, `Projects.CloneRefused`, approved). Tasks run in order; each is green (build + tests) before the next.
+Feature file for all test tasks: `tests/BookTranslator.Specs/Features/Projects.feature`.
+
+## Planning
+
+- [ ] **0. Draft PR and version marker.** Branch `feature/clone-project`; commit the feature folder and the backlog entry; push; `gh pr create --draft`; create the empty `.version/pr-<N>`.
+  - **Verification:** `gh pr view` shows the draft PR; `.version/pr-<N>` exists and goes in with the next commit (task 1).
+
+## Core
+
+- [ ] **1. `ProjectSlug.FromText(text, exists)`**; `Create(fileName, exists)` removes the folder part and extension, then calls it. (`src/BookTranslator.Core/Projects/ProjectSlug.cs`)
+  - **Verification:** `dotnet build BookTranslator.slnx` is green; the existing `Projects.Slug` scenarios still pass (`dotnet test tests/BookTranslator.Specs --filter "Description=Projects"`).
+- [ ] **2. Scenario for `FromText` under `Projects.Slug`** (rule description stays as is; add a scenario or Examples rows): `"Dune (Qwen3.6 35B)"` → `dune-qwen3-6-35b` (dots are separators, not an extension); taken slug → `-2`.
+  - **Verification:** the new scenario fails without task 1's dot handling and passes with it; feature file `Projects.feature`, rule `Projects.Slug`.
+- [ ] **3. `ProjectPaths.Trials`** (the folder holding all `trials/<profileId>`); `Trial(profileId)` uses it. (`ProjectPaths.cs`)
+  - **Verification:** build green; trial scenarios still pass (`--filter "Description=Trial"` or the full suite).
+- [ ] **4. Verify trial chunk writes are atomic** (spec §4). Read where a trial chunk is written: it must go through `ChunkStore` → `AtomicFile.WriteAllText`.
+  - **Verification:** a note under this task: "atomic via `AtomicFile`, no `*.tmp` filter needed", or, if not, a task to ignore `*.tmp` while copying.
+- [ ] **5. `IProjectStore.CloneWithProfile(slug, profileId, title)` + `FileProjectStore`:** `Existing(slug)`, new slug via `FromText(title, exists)`, copy `source/`, `glossary.txt`, `trials/` byte for byte, save `project.json` last (`with { Slug, Title, ProfileId, CreatedAt = now }`), on failure `DeleteFolder` best effort and rethrow. (`ProjectStore.cs`)
+  - **Verification:** build green; covered by the scenarios of tasks 9–11.
+- [ ] **6. `ProjectService.CloneAsync(slug, profileId, title)`:** `jobs.EnsureIdle(slug)`, `profiles.Existing(profileId)`, blank title → `"<Title> (<profile name>)"` else trimmed, copy in `Task.Run`, returns the new project, queues nothing. (`ProjectService.cs`)
+  - **Verification:** build green; covered by the scenarios of tasks 9–11.
+
+## Test plumbing (`tests/BookTranslator.Specs/Steps`)
+
+- [ ] **7. Profiles for the service's `FakeProfileStore`** in `ProjectServiceSteps.cs` (today `() => []`): a `Given` step that registers profiles (id, name), e.g. `"p2"` named `"P2 name"`.
+  - **Verification:** a step using it runs; existing scenarios unchanged (full suite green).
+- [ ] **8. Steps for contents** (`ProjectSteps.cs` / `ProjectServiceSteps.cs`): write a trial chunk through `ChunkStore` into `trials/<profileId>`; write run state files (`chunks/`, `run.json`, `accepted.json`, `output/`, `archive/`); lock a file in `trials/` with `FileShare.None` (the existing "a file is open" step shares-read and does not stop a copy); `Then` steps comparing the bytes of every file under `source/` and `trials/` of both projects, and "has no `<path>`". Reuse the existing vocabulary where it fits; a new phrase needs a reason.
+  - **Verification:** each step is used by at least one scenario in tasks 9–11 and fails when the behaviour is wrong (temporarily break `CloneWithProfile`, see red, restore).
+
+## Rules and scenarios (`Projects.feature`)
+
+- [ ] **9. `Rule: Projects.Clone`** (description as approved in `spec.md` §5): scenarios for source file, supporting source, `SourceSha256`, glossary, languages, chunk settings, `PdfPagesPerChapter`, translated title, authors carried over; `ProfileId`, `Title`, new `CreatedAt`; original unchanged; blank title → `"The Hobbit (P2 name)"`; `"  Hobbit Qwen  "` → `"Hobbit Qwen"`; taken slug → `the-hobbit-p2-2`; `"Dune (Qwen3.6 35B)"` → `dune-qwen3-6-35b`; project without supporting sources, glossary, authors → none, no error.
+  - **Verification:** `dotnet test tests/BookTranslator.Specs --filter "Description=Projects"` green; every example of the Example Mapping row has a scenario.
+- [ ] **10. `Rule: Projects.CloneContents`:** original with a run → no `chunks/`, `run.json`, `accepted.json`, `output/`, `archive/` in the clone; `trials/p1` with 2 chunks → same 2 chunks, all files byte for byte equal (also under `source/`); no trials → none, no error; original's files unchanged.
+  - **Verification:** same filter green; scenarios fail if `CloneWithProfile` copies a run file.
+- [ ] **11. `Rule: Projects.CloneRefused`:** job running → refused with `"A job is running"`, no new folder; unknown profile `"nope"` (also null, blank) → `"There is no profile nope"`, no new folder; unknown project `"dune"` → `"Project not found"`; locked file in `trials/` → refused, no new folder left, original unchanged.
+  - **Verification:** same filter green; no leftover folder asserted in every refusal scenario.
+- [ ] **12. Regenerate the rules overview:** `$env:UPDATE_RULES_OVERVIEW=1; try { dotnet test tests/BookTranslator.Specs } finally { Remove-Item Env:UPDATE_RULES_OVERVIEW }`, then run the full suite.
+  - **Verification:** `.doc/rules-overview.md` lists the three new rules; `dotnet test BookTranslator.slnx` fully green, `Meta` scenarios included.
+
+## UI (`src/BookTranslator.App/Components/Pages/Project.razor`)
+
+- [ ] **13. Clone… button and panel:** `@inject IProfileStore`; button next to "Delete project…", disabled while the Source tab has unsaved changes; panel with profile `<select>` (default: first profile that is not the current one), title box prefilled `"<Title> (<profile name>)"`, **Clone** and **Cancel**; `_cloning` flag and "Cloning…" text; success navigates to `projects/<new slug>`; a refusal shows its message in the panel; panel and fields reset when `Slug` changes.
+  - **Verification:** `dotnet build BookTranslator.slnx` green with no new warnings (the App has no test project; behaviour is proved in task 14).
+
+## Manual check
+
+- [ ] **14. (manual, with the user) Guided manual check** per `spec.md` §5: a copy of a book folder with one trial of profile A; clone to profile B in the real app.
+  - **Verification:** `manual-check.md` records: new project opens with profile B and the next free slug on a second clone; Run tab empty, no output; glossary present; Trial tab shows A's trial column; cloning while a run is active shows the "A job is running" message; log `%LOCALAPPDATA%\BookTranslator\logs\app-YYYYMMDD.log` has no error for these steps.
