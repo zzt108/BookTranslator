@@ -27,7 +27,7 @@ public sealed class PdfSteps(RunContext context)
 
     /// <summary>
     /// Lines placed by geometry. Columns: page, line, optional size (default 12), gap (extra points above the line)
-    /// and x (default 25). <c>{1}</c> in a line is a mark: a digit of 6 pt raised by 6 pt.
+    /// and x (default 25). <c>{1}</c> (any digits) in a line is a mark: digits of 6 pt raised by 6 pt.
     /// </summary>
     [Given("a source PDF with the lines:")]
     public void GivenLines(DataTable table)
@@ -82,11 +82,14 @@ public sealed class PdfSteps(RunContext context)
     private static void Place(PdfPageBuilder page, PdfDocumentBuilder.AddedFont font, PlacedLine line, double y)
     {
         double x = line.X;
-        var parts = line.Text.Split("{1}");
+        // the split keeps the captured mark digits at the odd indices
+        var parts = System.Text.RegularExpressions.Regex.Split(line.Text, @"\{(\d+)\}");
         for (int i = 0; i < parts.Length; i++)
         {
-            if (i > 0) x = Put(page, font, "1", MarkSize, x, y + MarkRise);
-            if (parts[i].Length > 0) x = Put(page, font, parts[i], line.Size, x, y);
+            if (parts[i].Length == 0) continue;
+            x = i % 2 == 1
+                ? Put(page, font, parts[i], MarkSize, x, y + MarkRise)
+                : Put(page, font, parts[i], line.Size, x, y);
         }
     }
 

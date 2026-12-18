@@ -23,7 +23,22 @@ public sealed record PdfLine(string Text, IReadOnlyList<PdfWord> Words, double S
 
     /// <summary>True when the line carries real geometry (it came from the layout analysis).</summary>
     public bool HasGeometry => Words.Count > 0;
+
+    /// <summary>
+    /// Raised marks that the layout analysis put on lines of their own and the mark step attached to this line, in
+    /// order of their left edge.
+    /// </summary>
+    public IReadOnlyList<PdfMark> Marks { get; init; } = [];
+
+    /// <summary>
+    /// The note keys of the reference slots (<see cref="SourceBlock.ReferenceSlot"/>) in <see cref="Text"/>, in slot
+    /// order; set by the mark step.
+    /// </summary>
+    public IReadOnlyList<string> References { get; init; } = [];
 }
+
+/// <summary>A raised footnote mark detached from its own line: its printed text and left edge.</summary>
+public sealed record PdfMark(string Text, double Left);
 
 /// <summary>A page: its 1-based number, size and lines in reading order.</summary>
 public sealed record PdfPageLayout(int Number, double Width, double Height, IReadOnlyList<PdfLine> Lines);

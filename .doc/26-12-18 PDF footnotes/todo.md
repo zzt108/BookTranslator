@@ -40,16 +40,22 @@ chapters and indent follow.
 
 ## (a) and (d): zones, footnotes, marks
 
-- [ ] **T8. `PdfPageZones` (page numbers, running headers).** Zones above/below gaps with the first/last line fallback;
+- [x] **T8. `PdfPageZones` (page numbers, running headers).** Zones above/below gaps with the first/last line fallback;
   digits-only page numbers; repeated header/footer by position (spec 3.4 steps 1–2). **Rule:** `Reading.PdfRunningHeaders`
   (R1–R7). **Verification:** scenarios R1–R7 green, the old running-header scenarios unchanged.
-- [ ] **T9. `PdfFootnotes`, part 1: mark detaching and notes.** Detach raised marks before the zones; footnote block
+- [x] **T9. `PdfFootnotes`, part 1: mark detaching and notes.** Detach raised marks before the zones; footnote block
   (gap, size, label), notes joined per label, continuation after an unfinished note (spec 3.4 step 3, 3.6 notes).
   **Rule:** `Reading.PdfFootnotes` (F1–F8), `Reading.PdfPageJoin` (J1). **Verification:** scenarios F1–F8 and J1 green;
   the same page with `Jung wrote{1} that` / `it was late.` joins into one sentence.
-- [ ] **T10. `PdfFootnotes`, part 2: marks, pairing, loose notes, `ReadNote` counts.** Body marks (raised digit, `*`
+  Done: new step `When the source PDF is read with its notes` — `Read` does not pass the notes to `NoteCollector`
+  before T13, so the step collects the reader's blocks and notes as one chapter itself (T13 can switch the scenarios
+  to `When the source book is read`). Note texts are checked in `Units/PdfFootnotesTests` until T10 writes them.
+- [x] **T10. `PdfFootnotes`, part 2: marks, pairing, loose notes, `ReadNote` counts.** Body marks (raised digit, `*`
   `†`), k-th mark ↔ k-th note per page, `[^n]` through `NoteCollector`, loose notes (spec 3.6). **Rule:**
   `Reading.PdfFootnoteMarks` (M1–M7), F7. **Verification:** scenarios M1–M7 and F7 green.
+  Done: marks in `PdfFootnoteMarks`; `PdfText.Linked` is the linked count (notes found = `Notes.Count`). The step
+  `Given a source PDF with the lines:` takes any digits as a mark (`{2}`), needed for M4. `Read` strips the slots
+  and writes no notes until T13.
 - [ ] **T11. Mid-way manual check, with the user (the footnote fix only).** Copies of "Antwort auf Hiob" and "The
   Turning Point" as test books; check M1, M2 and M4 of spec §5 (sentence over the page end whole, notes at the chapter
   end, `holistic,[^n] and`, header and `38` gone). Thresholds (`FootnoteSizeRatio`, `GapPitches`, …) are tuned here.

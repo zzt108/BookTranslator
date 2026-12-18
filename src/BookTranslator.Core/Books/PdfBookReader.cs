@@ -26,10 +26,11 @@ public static class PdfBookReader
 
         // every page of the document, empty pages included: the paragraphs carry their page numbers
         var layout = PdfLayoutReader.Read(doc);
-        var paragraphs = Paragraphs(layout, rules);
+        var paragraphs = Paragraphs(layout, rules).Blocks;
         var chapters = paragraphs
             .GroupBy(p => (p.Page - 1) / pagesPerChapter)
-            .Select(g => new Chapter(g.Select(p => p.Text).ToList()))
+            // the notes and their marks are not written here yet: the slots go
+            .Select(g => new Chapter(g.Select(p => Visible(p.Text)).ToList()))
             .ToList();
         var pageStarts = new List<int>();   // per page: the index of its first paragraph in the whole book
         for (int page = 1, next = 0; page <= layout.Pages.Count; page++)
@@ -79,25 +80,50 @@ public static class PdfBookReader
             .Select((text, i) => new PdfPageLayout(i + 1, 0, 0,
                 text.Replace("\r", "").Split('\n').Select(PdfLine.Plain).ToList()))
             .ToList());
-        return Paragraphs(layout, rules).Select(b => new PdfParagraph(b.Text, b.Page)).ToList();
+        return Paragraphs(layout, rules).Blocks.Select(b => new PdfParagraph(b.Text, b.Page)).ToList();
     }
 
-    /// <summary>The paragraphs of a book, each with the page where it starts; a sentence over a page end is joined.</summary>
-    internal static List<SourceBlock> Paragraphs(PdfBookLayout layout, TextRules rules)
+    /// <summary>
+    /// The body paragraphs of a book and the notes taken off its pages; <see cref="Linked"/> counts the notes a mark
+    /// in the text refers to.
+    /// </summary>
+    internal sealed record PdfText(List<SourceBlock> Blocks, IReadOnlyList<PdfNote> Notes, int Linked);
+
+    /// <summary>
+    /// The paragraphs of a book, each with the page where it starts; a sentence over a page end is joined. The
+    /// footnotes leave the body: the join steps over them. A note without a mark is a loose note of the last body
+    /// block of its page, or of the first body block after it when its page has none.
+    /// </summary>
+    internal static PdfText Paragraphs(PdfBookLayout layout, TextRules rules)
     {
         var paragraphs = new List<SourceBlock>();
         bool lastIsHeading = false;
-        var pages = layout.Pages.Select(CleanPage).ToList();
-        DropRunningHeaders(pages);
+        var metrics = new PdfBookMetrics(layout);
+        var pages = layout.Pages.Select(page => PdfFootnotes.DetachMarks(CleanPage(page), metrics)).ToList();
+        PdfPageZones.Clean(pages, metrics);
+        var numbers = layout.Pages.Select(p => p.Number).ToList();
+        var notes = PdfFootnotes.SplitNotes(pages, numbers, metrics, rules);
+        var linked = new HashSet<string>(StringComparer.Ordinal);
+        for (int i = 0; i < pages.Count; i++)
+            PdfFootnoteMarks.Link(pages[i], notes.Where(n => n.Page == numbers[i]).ToList(), metrics, linked);
+
         var widths = FullWidths(pages);
+        var pending = new List<string>();   // loose notes of pages without body text
         for (int i = 0; i < pages.Count; i++)
         {
-            var page = SplitPage(pages[i], widths[i], rules, layout.Pages[i].Number);
-            if (page.Count == 0) continue;
+            var loose = notes.Where(n => n.Page == numbers[i] && !linked.Contains(n.Key)).Select(n => n.Key).ToList();
+            var page = SplitPage(pages[i], widths[i], rules, numbers[i]);
+            if (page.Count == 0)
+            {
+                pending.AddRange(loose);
+                continue;
+            }
 
             // the page end only ends a paragraph when a sentence or a heading ends there
-            if (paragraphs.Count > 0 && !(lastIsHeading && !ContinuesIn(Visible(page[0].Block.Text)))
-                && !page[0].IsHeading && !rules.EndsSentence(Visible(paragraphs[^1].Text)))
+            bool joins = paragraphs.Count > 0 && !(lastIsHeading && !ContinuesIn(Visible(page[0].Block.Text)))
+                         && !page[0].IsHeading && !rules.EndsSentence(Visible(paragraphs[^1].Text));
+            var first = joins ? paragraphs[^1] : page[0].Block;   // holds the first body text of the page
+            if (joins)
             {
                 Append(paragraphs[^1], page[0].Block, rules);
                 lastIsHeading = false;
@@ -105,8 +131,13 @@ public static class PdfBookReader
             }
             paragraphs.AddRange(page.Select(p => p.Block));
             if (page.Count > 0) lastIsHeading = page[^1].IsHeading;
+
+            first.LooseNotes.AddRange(pending);
+            pending.Clear();
+            paragraphs[^1].LooseNotes.AddRange(loose);
         }
-        return paragraphs;
+        if (paragraphs.Count > 0) paragraphs[^1].LooseNotes.AddRange(pending);
+        return new PdfText(paragraphs, notes, linked.Count);
     }
 
     /// <summary>Joins <paramref name="next"/> onto <paramref name="block"/>: text and references.</summary>
@@ -114,6 +145,7 @@ public static class PdfBookReader
     {
         block.Text = Join(block.Text, next.Text, rules);
         block.References.AddRange(next.References);
+        block.LooseNotes.AddRange(next.LooseNotes);
     }
 
     /// <summary>The text without reference slots: what the reader of the page sees.</summary>
@@ -126,7 +158,7 @@ public static class PdfBookReader
     /// Glues two pieces of text. A hyphen at the end goes when the next piece goes on in lower case, also when
     /// reference slots follow the hyphen: the slots stay where they are.
     /// </summary>
-    private static string Join(string text, string next, TextRules rules)
+    internal static string Join(string text, string next, TextRules rules)
     {
         int end = text.Length;
         while (end > 0 && text[end - 1] == SourceBlock.ReferenceSlot) end--;
@@ -136,8 +168,8 @@ public static class PdfBookReader
     }
 
     /// <summary>
-    /// The lines of a page without bare page numbers and the watermark of a download site. A line that held only the
-    /// watermark goes entirely, so it leaves no paragraph break.
+    /// The lines of a page without the watermark of a download site. A line that held only the watermark goes
+    /// entirely, so it leaves no paragraph break.
     /// </summary>
     private static List<PdfLine> CleanPage(PdfPageLayout page) =>
         page.Lines
@@ -145,45 +177,19 @@ public static class PdfBookReader
             .Select(l => (l.Line, Clean: Watermark.Replace(l.Text, "").Trim(), WasEmpty: l.Text.Length == 0))
             .Where(l => l.WasEmpty || l.Clean.Length > 0)
             .Select(l => l.Line with { Text = l.Clean })
-            .Where(l => !Regex.IsMatch(Visible(l.Text), @"^\d{1,4}$"))
             .ToList();
+
+    /// <summary>The text without the watermark of a download site.</summary>
+    internal static string WithoutWatermark(string text) => Watermark.Replace(text, "").Trim();
 
     private static readonly Regex Watermark = new(@"OceanofPDF\.com", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
     private const char SoftHyphen = '\u00AD';
 
-    private static bool EndsHyphenated(string text) => text.Length > 0 && text[^1] is '-' or SoftHyphen;
+    internal static bool EndsHyphenated(string text) => text.Length > 0 && text[^1] is '-' or SoftHyphen;
 
-    /// <summary>Two pages away covers headers that alternate between odd and even pages.</summary>
-    private const int HeaderReach = 2;
-
-    /// <summary>
-    /// Drops the first or last line of a page when a page nearby has the same first or last line, page numbers in it
-    /// aside: a running header or footer.
-    /// </summary>
-    private static void DropRunningHeaders(List<List<PdfLine>> pages)
-    {
-        var first = pages.Select(lines => lines.FindIndex(l => l.Text.Length > 0)).ToList();
-        var last = pages.Select(lines => lines.FindLastIndex(l => l.Text.Length > 0)).ToList();
-        // the keys are taken before any line goes
-        var headers = pages.Select((lines, i) => first[i] < 0 ? null : HeaderKey(lines[first[i]].Text)).ToList();
-        var footers = pages.Select((lines, i) => last[i] < 0 ? null : HeaderKey(lines[last[i]].Text)).ToList();
-
-        for (int i = 0; i < pages.Count; i++)
-        {
-            bool header = IsRepeated(headers, i), footer = IsRepeated(footers, i);
-            if (footer) pages[i].RemoveAt(last[i]);
-            if (header && !(footer && first[i] == last[i])) pages[i].RemoveAt(first[i]);
-        }
-    }
-
-    private static string HeaderKey(string line) =>
-        Regex.Replace(Regex.Replace(Visible(line), @"\d+", "#"), @"\s+", " ");
-
-    private static bool IsRepeated(List<string?> keys, int page) =>
-        keys[page] is { } key
-        && Enumerable.Range(page - HeaderReach, 2 * HeaderReach + 1)
-            .Any(other => other != page && other >= 0 && other < keys.Count && keys[other] == key);
+    /// <summary>Runs of white space become one space.</summary>
+    internal static string Collapsed(string text) => Regex.Replace(text, @"\s+", " ").Trim();
 
     private const int LinesOfAFullPage = 5;
 
@@ -224,18 +230,22 @@ public static class PdfBookReader
     {
         var paragraphs = new List<PageParagraph>();
         var sb = new System.Text.StringBuilder();
+        var references = new List<string>();   // the note keys of the slots in sb, in order
         string prev = "";
 
-        static string Collapsed(string text) => Regex.Replace(text, @"\s+", " ").Trim();
-
-        void Add(string text, bool isHeading) =>
-            paragraphs.Add(new PageParagraph(new SourceBlock(text) { Page = page }, isHeading));
+        void Add(string text, bool isHeading, IEnumerable<string> keys)
+        {
+            var block = new SourceBlock(text) { Page = page };
+            block.References.AddRange(keys);
+            paragraphs.Add(new PageParagraph(block, isHeading));
+        }
 
         void Flush()
         {
             var t = Collapsed(sb.ToString());
-            if (t.Length > 0) Add(t, isHeading: false);
+            if (t.Length > 0) Add(t, isHeading: false, references);
             sb.Clear();
+            references.Clear();
         }
 
         for (int i = 0; i < lines.Count; i++)
@@ -251,13 +261,14 @@ public static class PdfBookReader
                 && !EndsHyphenated(visible) && !ContinuesIn(visible)
                 && !(i + 1 < lines.Count && ContinuesIn(Visible(lines[i + 1].Text))))
             {
-                Add(Collapsed(line), isHeading: true);
+                Add(Collapsed(line), isHeading: true, lines[i].References);
                 prev = "";
                 continue;
             }
 
             var joined = sb.Length == 0 ? line : Join(sb.ToString(), line, rules);
             sb.Clear().Append(joined);
+            references.AddRange(lines[i].References);
             prev = visible;
         }
         Flush();

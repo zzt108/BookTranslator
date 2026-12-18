@@ -157,7 +157,7 @@ Feature: Reading
         | "— the next paragraph fills the page width once more" | "— the next paragraph fills the page width once more" |
 
   Rule: Reading.PdfRunningHeaders
-    The first or last line of a page is a running header or footer when the same line, digits ignored, is the first or last line of a page up to two pages before or after it; it is dropped from both pages.
+    The zones above and below a page's body are set apart by a clear gap. A zone line whose text, digits ignored, stands in the same zone on a page up to two pages before or after it is a running header or footer and is dropped from both pages. A zone line of digits only is a page number and is dropped. Position decides, not the line's place in the extracted text. Where the page has no such gap, its first and last line count as the zones.
 
     Scenario: A header on two pages is dropped from both
       Given a PDF page with the lines:
@@ -222,6 +222,74 @@ Feature: Reading
         | 3    | "Text."                                              |
       When the page is split into paragraphs
       Then the paragraphs are "Text."
+
+    Scenario: A small header above a gap on two pages is dropped from both
+      Given a source PDF with the lines:
+        | page | line                         | size | gap |
+        | 1    | "CRISIS AND TRANSFORMATION"  | 10   | 0   |
+        | 1    | "The first page holds text"  | 12   | 20  |
+        | 1    | "that ends here."            | 12   | 0   |
+        | 2    | "CRISIS AND TRANSFORMATION"  | 10   | 0   |
+        | 2    | "The second page holds text" | 12   | 20  |
+        | 2    | "that ends there."           | 12   | 0   |
+      When the source book is read
+      Then the chapters are "The first page holds text that ends here.\nThe second page holds text that ends there."
+
+    Scenario: A page number below the last body line is dropped and the sentence joins the next page
+      Given a source PDF with the lines:
+        | page | line                          | gap |
+        | 1    | "He wrote a long and careful" | 0   |
+        | 1    | "Discourse on the"            | 0   |
+        | 1    | "58"                          | 20  |
+        | 2    | "Method of the mind."         | 0   |
+      When the source book is read
+      Then the chapters are "He wrote a long and careful Discourse on the Method of the mind."
+
+    Scenario: A year at the end of the last body line stays
+      Given a source PDF with the lines:
+        | page | line                                 |
+        | 1    | "The two men met for the first time" |
+        | 1    | "in 1912."                           |
+      When the source book is read
+      Then the chapters are "The two men met for the first time in 1912."
+
+    Scenario: A chapter heading on top of a page that is not repeated stays
+      Given a source PDF with the lines:
+        | page | line                         | gap |
+        | 1    | "Chapter One"                | 0   |
+        | 1    | "The first page holds text"  | 20  |
+        | 1    | "that ends here."            | 0   |
+        | 2    | "The second page holds text" | 0   |
+        | 2    | "that ends there."           | 0   |
+      When the source book is read
+      Then the chapters are "Chapter One\nThe first page holds text that ends here.\nThe second page holds text that ends there."
+
+    Scenario: A roman numeral on top of a page is no page number
+      Given a source PDF with the lines:
+        | page | line                        | gap |
+        | 1    | "XX"                        | 0   |
+        | 1    | "The first page holds text" | 20  |
+        | 1    | "that ends here."           | 0   |
+      When the source book is read
+      Then the chapters are "XX\nThe first page holds text that ends here."
+
+    Scenario: A page number at normal pitch without a gap is dropped
+      Given a source PDF with the lines:
+        | page | line                 |
+        | 1    | "there were"         |
+        | 1    | "58"                 |
+        | 2    | "times that I felt." |
+      When the source book is read
+      Then the chapters are "there were times that I felt."
+
+    Scenario: A line of digits in the middle of a page stays
+      Given a source PDF with the lines:
+        | page | line             |
+        | 1    | "Count up to"    |
+        | 1    | "1984"           |
+        | 1    | "and then stop." |
+      When the source book is read
+      Then the chapters are "Count up to 1984 and then stop."
 
   Rule: Reading.PdfHeadings
     A single short line without a sentence end that starts a paragraph, does not itself start in lower case and is not followed by a line starting in lower case is a heading: it is a paragraph of its own and is never joined with the text after it or across a page.
@@ -317,7 +385,7 @@ Feature: Reading
       Then the paragraphs are "A New Section", "This line is long and fills the whole page width."
 
   Rule: Reading.PdfPageJoin
-    A paragraph that runs over a page end stays one paragraph: the last paragraph of a page is joined with the first of the next page with text when it does not end a sentence and neither is a heading. A joined paragraph belongs to the page and chapter where it starts.
+    A paragraph that runs over a page end stays one paragraph: the last paragraph of a page is joined with the first of the next page with text when it does not end a sentence and neither is a heading. A joined paragraph belongs to the page and chapter where it starts. Footnotes do not count: the join steps over them.
 
     Scenario: A sentence that runs over a page end is one paragraph
       Given a PDF page with the lines:
@@ -437,6 +505,173 @@ Feature: Reading
         | "Next." |
       When the source book is read with 1 page per chapter
       Then the chapters are "Runs on.", "Next."
+
+    Scenario: The page join steps over a footnote
+      Given a source PDF with the lines:
+        | page | line                 | size | gap |
+        | 1    | "And so it was that" | 12   | 0   |
+        | 1    | "there were"         | 12   | 0   |
+        | 1    | "1. A note."         | 8    | 20  |
+        | 2    | "times."             | 12   | 0   |
+      When the source PDF is read with its notes
+      Then the paragraphs are "And so it was that there were times.", "[^1] A note."
+
+  Rule: Reading.PdfFootnotes
+    A footnote of a PDF page leaves the running text: the lines at the bottom of the page that are clearly smaller than the book's body text, stand below a clear gap and start with a note label (`*`, `†`, a number with or without a point). Each label line starts a note; a note of several lines is joined. The note becomes one paragraph `[^n] text` at the end of the chapter, as in `Reading.Footnotes`. A small block below the gap without a label continues the last note of the page before, when that page ended with a note that is not yet a complete sentence. A block that fails any of these tests stays in the running text. A note that no mark refers to is still written, at the end of the chapter, without a link.
+
+    Scenario: A sentence runs over a page end past its footnote
+      Given a source PDF with the lines:
+        | page | line                 | size | gap |
+        | 1    | "In his old age"     | 12   | 0   |
+        | 1    | "Jung wrote{1} that" | 12   | 0   |
+        | 1    | "1. Letter."         | 8    | 20  |
+        | 2    | "it was late."       | 12   | 0   |
+      When the source PDF is read with its notes
+      Then the paragraphs are "In his old age Jung wrote[^1] that it was late.", "[^1] Letter."
+
+    Scenario: The lines of a note are joined
+      Given a source PDF with the lines:
+        | page | line                    | size | gap |
+        | 1    | "The prophet saw it"    | 12   | 0   |
+        | 1    | "in a vision."          | 12   | 0   |
+        | 1    | "1. Sach. 4,"           | 8    | 20  |
+        | 1    | "10."                   | 8    | 0   |
+      When the source PDF is read with its notes
+      Then the paragraphs are "The prophet saw it in a vision.", "[^1] Sach. 4, 10."
+
+    Scenario: A small table above the gap stays text, the note below it leaves
+      Given a source PDF with the lines:
+        | page | line                    | size | gap |
+        | 1    | "The figures were these:" | 12 | 0   |
+        | 1    | "the second line of text" | 12 | 0   |
+        | 1    | "Year 1912 and 1913"    | 9    | 0   |
+        | 1    | "Cases 4 and 5"         | 9    | 0   |
+        | 1    | "* The term"            | 9    | 20  |
+      When the source PDF is read with its notes
+      Then the paragraphs are "The figures were these: the second line of text Year 1912 and 1913 Cases 4 and 5", "[^1] The term"
+
+    Scenario: A small block below the gap without a label stays text
+      Given a source PDF with the lines:
+        | page | line                     | size | gap |
+        | 1    | "The old house stood"    | 12   | 0   |
+        | 1    | "on the hill."           | 12   | 0   |
+        | 1    | "Fig. 3 The old house."  | 8    | 20  |
+      When the source PDF is read with its notes
+      Then the paragraphs are "The old house stood on the hill.", "Fig. 3 The old house."
+
+    Scenario: An unlabelled block continues the unfinished note of the page before
+      Given a source PDF with the lines:
+        | page | line                     | size | gap |
+        | 1    | "The whole is made"      | 12   | 0   |
+        | 1    | "of its parts."          | 12   | 0   |
+        | 1    | "* The term"             | 8    | 20  |
+        | 2    | "The parts make"         | 12   | 0   |
+        | 2    | "the whole."             | 12   | 0   |
+        | 2    | "of smaller units."      | 8    | 20  |
+      When the source PDF is read with its notes
+      Then the paragraphs are "The whole is made of its parts.", "The parts make the whole.", "[^1] The term of smaller units."
+
+    Scenario: A small quote in the middle of a page stays text
+      Given a source PDF with the lines:
+        | page | line                       | size | gap |
+        | 1    | "He opened the book"       | 12   | 0   |
+        | 1    | "and read:"                | 12   | 0   |
+        | 1    | "1. Know yourself."        | 9    | 20  |
+        | 1    | "Then he closed the book"  | 12   | 20  |
+        | 1    | "again."                   | 12   | 0   |
+      When the source PDF is read with its notes
+      Then the paragraphs are "He opened the book and read: 1. Know yourself.", "Then he closed the book again."
+
+    Scenario: A note without a mark leaves the text
+      Given a source PDF with the lines:
+        | page | line                     | size | gap |
+        | 1    | "The whole is made"      | 12   | 0   |
+        | 1    | "of its parts."          | 12   | 0   |
+        | 1    | "1. A note."             | 8    | 20  |
+      When the source PDF is read with its notes
+      Then the paragraphs are "The whole is made of its parts.", "[^1] A note."
+
+    Scenario: A small block after a complete note stays text
+      Given a source PDF with the lines:
+        | page | line                     | size | gap |
+        | 1    | "The prophet saw it"     | 12   | 0   |
+        | 1    | "in a vision."           | 12   | 0   |
+        | 1    | "1. Sach. 4, 10."        | 8    | 20  |
+        | 2    | "The old house stood"    | 12   | 0   |
+        | 2    | "on the hill."           | 12   | 0   |
+        | 2    | "Fig. 3"                 | 8    | 20  |
+      When the source PDF is read with its notes
+      Then the paragraphs are "The prophet saw it in a vision.", "The old house stood on the hill.", "Fig. 3", "[^1] Sach. 4, 10."
+
+  Rule: Reading.PdfFootnoteMarks
+    A footnote reference in the body of a PDF page — a clearly smaller raised digit, or a `*` or `†` right after a word — becomes the mark `[^n]` when the same page has a note with that label; the k-th mark of a label goes with the k-th note of that label on the page. The numbers run through the book. A mark without a note stays as printed.
+
+    Scenario: A star after a word becomes a mark
+      Given a source PDF with the lines:
+        | page | line                     | size | gap |
+        | 1    | "It was a holistic,* and" | 12  | 0   |
+        | 1    | "whole view."            | 12   | 0   |
+        | 1    | "* The term"             | 8    | 20  |
+      When the source PDF is read with its notes
+      Then the paragraphs are "It was a holistic,[^1] and whole view.", "[^1] The term"
+
+    Scenario: Two star marks go with two star notes in order
+      Given a source PDF with the lines:
+        | page | line                | size | gap |
+        | 1    | "The first* and"    | 12   | 0   |
+        | 1    | "the second* idea." | 12   | 0   |
+        | 1    | "* One."            | 8    | 20  |
+        | 1    | "* Two."            | 8    | 0   |
+      When the source PDF is read with its notes
+      Then the paragraphs are "The first[^1] and the second[^2] idea.", "[^1] One.", "[^2] Two."
+
+    Scenario: A star without a star note stays
+      Given a source PDF with the lines:
+        | page | line                  | size | gap |
+        | 1    | "Note the star* here" | 12   | 0   |
+        | 1    | "and there."          | 12   | 0   |
+        | 1    | "1. Other."           | 8    | 20  |
+      When the source PDF is read with its notes
+      Then the paragraphs are "Note the star* here and there.", "[^1] Other."
+
+    Scenario: A raised digit on a line of its own is a mark, not a page number
+      Given a source PDF with the lines:
+        | page | line                  | size | gap |
+        | 1    | "The second{2} point" | 12   | 0   |
+        | 1    | "is made."            | 12   | 0   |
+        | 1    | "2. Two."             | 8    | 20  |
+      When the source PDF is read with its notes
+      Then the paragraphs are "The second[^1] point is made.", "[^1] Two."
+
+    Scenario: The mark numbers run through the book
+      Given a source PDF with the lines:
+        | page | line                 | size | gap |
+        | 1    | "Jung wrote{1} that" | 12   | 0   |
+        | 1    | "it was late."       | 12   | 0   |
+        | 1    | "1. Letter."         | 8    | 20  |
+        | 2    | "Freud said{1} so"   | 12   | 0   |
+        | 2    | "too."               | 12   | 0   |
+        | 2    | "1. Talk."           | 8    | 20  |
+      When the source PDF is read with its notes
+      Then the paragraphs are "Jung wrote[^1] that it was late.", "Freud said[^2] so too.", "[^1] Letter.", "[^2] Talk."
+
+    Scenario: A second mark of a label with one note stays as printed
+      Given a source PDF with the lines:
+        | page | line                   | size | gap |
+        | 1    | "Jung{1} and Freud{1}" | 12   | 0   |
+        | 1    | "wrote it."            | 12   | 0   |
+        | 1    | "1. Letter."           | 8    | 20  |
+      When the source PDF is read with its notes
+      Then the paragraphs are "Jung[^1] and Freud1 wrote it.", "[^1] Letter."
+
+    Scenario: A mark after a hyphen at a line end is kept once
+      Given a source PDF with the lines:
+        | page | line              | size | gap |
+        | 1    | "The trans-{1}"   | 12   | 0   |
+        | 1    | "lation is done." | 12   | 0   |
+        | 1    | "1. From German." | 8    | 20  |
+      When the source PDF is read with its notes
+      Then the paragraphs are "The trans[^1]lation is done.", "[^1] From German."
 
   Rule: Reading.SourceTitle
     The book's title is the title in the source metadata (EPUB `dc:title`, PDF document title, DOCX `dc:title`, Markdown front matter `title`). A plain text source, and a Markdown source without a front matter title, has the file name as its title. An empty or placeholder title (Untitled with or without a number, Unknown, No title, Title, Document) gives the source file name instead, and a catalogue string joined by ` -- ` keeps only its first part; a placeholder left after the cut also gives the file name.
