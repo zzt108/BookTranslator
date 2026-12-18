@@ -100,7 +100,7 @@ at the end of the book…", add the Pilgrimage footnote mark limit and the "Note
    pitches lies right after its last line, otherwise it stays text with its mark (D4).
 5. **Pre-scan:** the marks of the whole book in reading order, not counting lines inside a candidate run, with a group
    index. A group starts at a *restart*: a mark whose number is at most 2 while the mark before it is larger than 2, or a
-   `1` right after a `1` (chapters with one note). Any other fall (`14 16 15`, a small stray digit) stays inside the group.
+   `1` after any mark (a chapter starts with note 1; decided 2026-12-18, so marks `1 2` then `1 2 3` are two groups). Any other fall (`14 16 15`, a small stray digit) stays inside the group.
    A duplicate number in a group: the first pairs, the others stay printed.
 6. **Pairing:** groups and runs pair one to one, in order; a run belongs to a group only when it starts after the group's
    last mark in reading order (the same page counts); a group takes the nearest following run that fits; a run that does

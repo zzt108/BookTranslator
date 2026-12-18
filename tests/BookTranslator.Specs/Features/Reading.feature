@@ -1303,7 +1303,108 @@ Feature: Reading
       When the source book is read
       Then the book has no read note
 
+  Rule: Reading.PdfEndnotes
+    Endnotes of a PDF — a notes list at the end of the book, labelled `1`, `2`, `3` … — are linked to their marks by the numbers alone. The digit marks of the body, in reading order, form groups (a group starts where the numbering restarts); each group is paired, in order, with the nearest following list of notes whose labels count up from 1. A pair is accepted only when at least 80% of the group's numbers find a note and at least 80% of the list's notes find a mark; a pair of fewer than 5 marks or notes is accepted only next to a larger accepted pair. An accepted note leaves its page and becomes the paragraph `[^n] text` at the end of the chapter, as in `Reading.PdfFootnotes`; its mark becomes `[^n]`. A list that fails any test stays in the running text, marks and all.
+
+    Scenario: Endnotes at the end of the book are linked to their marks
+      Given a source PDF with the lines:
+        | page | line                                         | size | gap |
+        | 1    | "Jung wrote{1} that it was late and Freud"   | 12   | 0   |
+        | 1    | "said{2} so too, as the whole world{3} knew,"| 12   | 0   |
+        | 1    | "and the rest{4} of the old letters{5} were" | 12   | 0   |
+        | 1    | "never found anywhere."                      | 12   | 0   |
+        | 2    | "1. First note."                             | 9    | 0   |
+        | 2    | "2. Second note."                            | 9    | 0   |
+        | 2    | "3. Third note."                             | 9    | 0   |
+        | 2    | "4. Fourth note."                            | 9    | 0   |
+        | 2    | "5. Fifth note."                             | 9    | 0   |
+      When the source book is read
+      Then the paragraphs are "Jung wrote[^1] that it was late and Freud said[^2] so too, as the whole world[^3] knew, and the rest[^4] of the old letters[^5] were never found anywhere.", "[^1] First note.", "[^2] Second note.", "[^3] Third note.", "[^4] Fourth note.", "[^5] Fifth note."
+
+    Scenario: A numbered list in the middle of the book is not taken for the notes
+      Given a source PDF with the lines:
+        | page | line                                         | size | gap |
+        | 1    | "Jung wrote{1} that it was late and Freud"   | 12   | 0   |
+        | 1    | "said{2} so too, as the whole world{3} knew,"| 12   | 0   |
+        | 1    | "and the rest{4} of the old letters{5} were" | 12   | 0   |
+        | 1    | "never found anywhere."                      | 12   | 0   |
+        | 2    | "1. Wake up early in the morning."           | 12   | 0   |
+        | 2    | "2. Wash and dress with some care."          | 12   | 0   |
+        | 2    | "3. Read the letters of the old masters."    | 12   | 0   |
+        | 3    | "1. First note."                             | 9    | 0   |
+        | 3    | "2. Second note."                            | 9    | 0   |
+        | 3    | "3. Third note."                             | 9    | 0   |
+        | 3    | "4. Fourth note."                            | 9    | 0   |
+        | 3    | "5. Fifth note."                             | 9    | 0   |
+      When the source book is read
+      Then the paragraphs are "Jung wrote[^1] that it was late and Freud said[^2] so too, as the whole world[^3] knew, and the rest[^4] of the old letters[^5] were never found anywhere.", "1. Wake up early in the morning. 2. Wash and dress with some care. 3. Read the letters of the old masters.", "[^1] First note.", "[^2] Second note.", "[^3] Third note.", "[^4] Fourth note.", "[^5] Fifth note."
+
+    Scenario: The read note counts the endnotes
+      Given a source PDF with the lines:
+        | page | line                                         | size | gap |
+        | 1    | "Jung wrote{1} that it was late and Freud"   | 12   | 0   |
+        | 1    | "said{2} so too, as the whole world{3} knew,"| 12   | 0   |
+        | 1    | "and the rest{4} of the old letters{5} were" | 12   | 0   |
+        | 1    | "never found anywhere."                      | 12   | 0   |
+        | 2    | "1. First note."                             | 9    | 0   |
+        | 2    | "2. Second note."                            | 9    | 0   |
+        | 2    | "3. Third note."                             | 9    | 0   |
+        | 2    | "4. Fourth note."                            | 9    | 0   |
+        | 2    | "5. Fifth note."                             | 9    | 0   |
+      When the source book is read
+      Then the read note is "PDF footnotes: 0 notes, 0 linked; endnotes: 5 notes, 5 linked, 0 pairs rejected"
+
+    Scenario: A list that does not fit its marks is rejected and stays text
+      Given a source PDF with the lines:
+        | page | line                                         | size | gap |
+        | 1    | "Jung wrote{1} that it was late and Freud"   | 12   | 0   |
+        | 1    | "said{2} so too, as the whole world{3} knew,"| 12   | 0   |
+        | 1    | "and the rest{4} of the old letters{5} were" | 12   | 0   |
+        | 1    | "never found anywhere."                      | 12   | 0   |
+        | 2    | "1. First note."                             | 9    | 0   |
+        | 2    | "2. Second note."                            | 9    | 0   |
+        | 2    | "3. Third note."                             | 9    | 0   |
+      When the source book is read
+      Then the read note is "PDF footnotes: 0 notes, 0 linked; endnotes: 0 notes, 0 linked, 1 pairs rejected (rejected 60%/100%)"
+
+  Rule: Reading.PdfEndnoteEnd
+    The heading lines right above the first note of an accepted list (no other text between) belong to the notes section: they are dropped when every note of the list is linked to a mark, and stay in the text otherwise.
+
+    Scenario: The heading of a fully linked notes section is dropped
+      Given a source PDF with the lines:
+        | page | line                                         | size | gap |
+        | 1    | "Jung wrote{1} that it was late and Freud"   | 12   | 0   |
+        | 1    | "said{2} so too, as the whole world{3} knew,"| 12   | 0   |
+        | 1    | "and the rest{4} of the old letters{5} were" | 12   | 0   |
+        | 1    | "never found anywhere."                      | 12   | 0   |
+        | 2    | "NOTES"                                      | 18   | 0   |
+        | 2    | "1. First note."                             | 9    | 0   |
+        | 2    | "2. Second note."                            | 9    | 0   |
+        | 2    | "3. Third note."                             | 9    | 0   |
+        | 2    | "4. Fourth note."                            | 9    | 0   |
+        | 2    | "5. Fifth note."                             | 9    | 0   |
+      When the source book is read
+      Then the paragraphs are "Jung wrote[^1] that it was late and Freud said[^2] so too, as the whole world[^3] knew, and the rest[^4] of the old letters[^5] were never found anywhere.", "[^1] First note.", "[^2] Second note.", "[^3] Third note.", "[^4] Fourth note.", "[^5] Fifth note."
+
+    Scenario: The heading stays when one note of the section is not linked
+      Given a source PDF with the lines:
+        | page | line                                         | size | gap |
+        | 1    | "Jung wrote{1} that it was late and Freud"   | 12   | 0   |
+        | 1    | "said{2} so too, as the whole world{3} knew,"| 12   | 0   |
+        | 1    | "and the rest{4} of the old letters{5} were"  | 12   | 0   |
+        | 1    | "never found anywhere."                      | 12   | 0   |
+        | 2    | "NOTES"                                      | 18   | 0   |
+        | 2    | "1. First note."                             | 9    | 0   |
+        | 2    | "2. Second note."                            | 9    | 0   |
+        | 2    | "3. Third note."                             | 9    | 0   |
+        | 2    | "4. Fourth note."                            | 9    | 0   |
+        | 2    | "5. Fifth note."                             | 9    | 0   |
+        | 2    | "6. Sixth note."                             | 9    | 0   |
+      When the source book is read
+      Then the paragraphs are "Jung wrote[^1] that it was late and Freud said[^2] so too, as the whole world[^3] knew, and the rest[^4] of the old letters[^5] were never found anywhere.", "[^1] First note.", "[^2] Second note.", "[^3] Third note.", "[^4] Fourth note.", "[^5] Fifth note.", "NOTES", "6. Sixth note."
+
   Rule: Reading.SourceTitle
+
     The book's title is the title in the source metadata (EPUB `dc:title`, PDF document title, DOCX `dc:title`, Markdown front matter `title`). A plain text source, and a Markdown source without a front matter title, has the file name as its title. An empty or placeholder title (Untitled with or without a number, Unknown, No title, Title, Document) gives the source file name instead, and a catalogue string joined by ` -- ` keeps only its first part; a placeholder left after the cut also gives the file name. Two more stand-ins give the file name too: a title that starts with the tool name "Microsoft Word - " (any case), and a title of 80 or more characters (text elements) that has no separator (a colon, a dash with a space on both sides, an opening bracket), which is a sentence in the title field, not a title.
 
     Scenario Outline: The title of an EPUB source

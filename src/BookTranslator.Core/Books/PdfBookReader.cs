@@ -35,7 +35,7 @@ public static class PdfBookReader
         // every page of the document, empty pages included: the paragraphs carry their page numbers
         var layout = PdfLayoutReader.Read(doc);
         var text = Paragraphs(layout, rules);
-        var notes = text.Notes.ToDictionary(n => n.Key, n => n.Text, StringComparer.Ordinal);
+        var notes = text.AllNotes.ToDictionary(n => n.Key, n => n.Text, StringComparer.Ordinal);
         List<Chapter> chapters;
         List<TocEntry> headingToc = [];
         Dictionary<SourceBlock, (int Chapter, int Paragraph)> positions;
@@ -53,7 +53,8 @@ public static class PdfBookReader
             AddBookmarks(bookmarks.Roots, level: 1, layout.Pages.Count, placed, toc);
         // bookmarks win; when none of them leads anywhere, the headings are the table of contents
         return new Book(title, chapters, authors, toc.Count > 0 ? toc : headingToc,
-            $"PDF footnotes: {text.Notes.Count} notes, {text.Linked} linked");
+            $"PDF footnotes: {text.Notes.Count} notes, {text.Linked} linked"
+            + (text.EndnoteReport is { } report ? $"; {report}" : ""));
     }
 
     /// <summary>
@@ -94,9 +95,16 @@ public static class PdfBookReader
 
     /// <summary>
     /// The body paragraphs of a book and the notes taken off its pages; <see cref="Linked"/> counts the notes a mark
-    /// in the text refers to.
+    /// in the text refers to. The linked endnotes are <see cref="EndNotes"/>, apart from the page notes
+    /// (<see cref="Linked"/> counts page notes only); <see cref="EndnoteReport"/> is the endnote part of the read note,
+    /// null when no endnote pair was tested.
     /// </summary>
-    internal sealed record PdfText(List<SourceBlock> Blocks, IReadOnlyList<PdfNote> Notes, int Linked);
+    internal sealed record PdfText(List<SourceBlock> Blocks, IReadOnlyList<PdfNote> Notes, int Linked,
+                                   IReadOnlyList<PdfNote>? EndNotes = null, string? EndnoteReport = null)
+    {
+        /// <summary>The page notes and the endnotes, for the note collector.</summary>
+        public IEnumerable<PdfNote> AllNotes => EndNotes is null ? Notes : Notes.Concat(EndNotes);
+    }
 
     /// <summary>
     /// The paragraphs of a book, each with the page where it starts; a sentence over a page end is joined. The
@@ -114,8 +122,13 @@ public static class PdfBookReader
         var numbers = layout.Pages.Select(p => p.Number).ToList();
         var notes = PdfFootnotes.SplitNotes(pages, numbers, metrics, rules);
         var linked = new HashSet<string>(StringComparer.Ordinal);
+        var pageNotes = pages.Select((_, i) => (IReadOnlyList<PdfNote>)notes.Where(n => n.Page == numbers[i]).ToList()).ToList();
+        // endnotes: runs and mark groups of the whole book, paired before any line leaves its page
+        var endnotes = PdfEndnoteLinking.Build(pages, layout.Pages.Select(p => p.Width).ToList(), numbers, pageNotes,
+            metrics, PdfHeadings.Find(pages, metrics.BodySize, metrics.SizeJitter), rules);
         for (int i = 0; i < pages.Count; i++)
-            PdfFootnoteMarks.Link(pages[i], notes.Where(n => n.Page == numbers[i]).ToList(), metrics, linked);
+            PdfFootnoteMarks.Link(pages[i], pageNotes[i], metrics, linked, endnotes.ForPage(i));
+        var endNotes = endnotes.Finish(pages);
 
         for (int i = 0; i < pages.Count; i++) pages[i] = PdfHeadings.JoinDropCaps(pages[i], metrics.BodySize);
         var headings = PdfHeadings.Find(pages, metrics.BodySize, metrics.SizeJitter);
@@ -155,7 +168,7 @@ public static class PdfBookReader
             paragraphs[^1].LooseNotes.AddRange(loose);
         }
         if (paragraphs.Count > 0) paragraphs[^1].LooseNotes.AddRange(pending);
-        return new PdfText(paragraphs, notes, linked.Count);
+        return new PdfText(paragraphs, notes, linked.Count, endNotes, endnotes.Report());
     }
 
     /// <summary>Joins <paramref name="next"/> onto <paramref name="block"/>: text and references.</summary>

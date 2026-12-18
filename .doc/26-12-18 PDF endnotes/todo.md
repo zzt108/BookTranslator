@@ -25,32 +25,55 @@ Each scenario states the exact paragraph list.
   (headings count) above it on its page, unless it continues an open note; `Label` becomes internal, digits-only
   through a group, shared. Rule `Reading.PdfFootnotes`: the small-print page example.
   *Verification:* the new scenario red, then green; the scenarios at `Reading.feature:812-910` unchanged and green.
-- [ ] **T4. Label runs (`PdfEndnotes`, part 1).** Reading order of a page lines, column rejoin (0.3 pitch), label lines
+- [x] **T4. Label runs (`PdfEndnotes`, part 1).** Reading order of a page lines, column rejoin (0.3 pitch), label lines
   (same boldness and size as the first label, not a heading, bold number lines are no label), edges per page, run end
   (expected next label k+1…k+3). Unit tests on hand-made `PdfLine`s; `Reading.PdfEndnotes` examples 3, 4, 5.
   *Verification:* the unit tests and the three examples green (column order of Wallace p. 194, Dream Yoga
   `2 THE PRACTICE OF THE NIGHT` is no label).
-- [ ] **T5. Note extent.** Geometry (size jitter, continuation edge, gap 1.5 pitch, not bold-only or centred), stray
+  *Done (T4):* `PdfEndnotes.FindRuns` in `PdfEndnotes.cs`, tests in `Units/PdfEndnotesTests.cs`; examples 3, 4, 5 are
+  unit tests only (no end-to-end scenario before the T8 wiring; no `Rule:` block added yet).
+- [x] **T5. Note extent.** Geometry (size jitter, continuation edge, gap 1.5 pitch, not bold-only or centred), stray
   one-glyph lines join the note, label gaps and the D4 rule (a note before a gap is linked only after a vertical gap).
   Rule `Reading.PdfEndnoteEnd` examples 1, 2, 4, 5, 6.
   *Verification:* the examples green; each of 4 and 6 fails when its rule is removed (try once).
-- [ ] **T6. Groups and the pre-scan.** A dry run of `Marked` with a recording `Pair` (digits only, marks of page notes
+  *Done:* same file; examples 1, 2, 4, 5, 6 as unit tests; 4 (stray rule off) and 6 (D4 off) each failed once, restored.
+- [x] **T6. Groups and the pre-scan.** A dry run of `Marked` with a recording `Pair` (digits only, marks of page notes
   left out, lines inside a candidate run left out); restart rule (≤ 2 after > 2, a `1` after a `1`), duplicates.
   Unit tests; `Reading.PdfEndnoteGroups` example 5 (`1 2 3 5 4 6`).
   *Verification:* unit tests and example 5 green; the 7 existing `Link` test calls compile and pass unchanged.
-- [ ] **T7. Pairing.** One to one, in order, nearest following run, skip not use up, same page allowed, ≥ 80% both
+  *Done:* `PdfFootnoteMarks.PreScan` (page-note pairing shared with `Link` through `PageNotePairing`, `Link` unchanged
+  in signature and behaviour); `PdfEndnoteGroup`/`PdfEndnoteMark` in `PdfEndnotePairs.cs`; `PdfEndnotes.ReadingRows`
+  gives a line its reading-order row (the numbering of `PdfEndnote.Row`). Tests in `Units/PdfEndnotePairsTests.cs`;
+  example 5 is a unit test only (no end-to-end scenario before T8). The run-exclusion test failed once with the
+  exclusion removed, restored. Full suite 1250 green.
+- [x] **T7. Pairing.** One to one, in order, nearest following run, skip not use up, same page allowed, ≥ 80% both
   ways, size under 5 only with a large pair accepted nearby (within one page of the previous accepted run). Unit
   tests; `Reading.PdfEndnoteGroups` examples 1, 2, 3, 4, 6, 7.
   *Verification:* the examples green; example 6 and 7 fail when the size-5 rule is removed (try once).
-- [ ] **T8. Wiring.** `Link` overload with `IEndnotePairing?`; endnotes as `PdfNote`s with keys `e{page}:{label}:{k}` in
+  *Done:* `PdfEndnotePairs.Pair` in `PdfEndnotePairs.cs`, tests in `Units/PdfEndnotePairsTests.cs` (unit tests only, no
+  end-to-end scenario before T8); examples 1-7 green. Decision 2026-12-18: a `1` after any mark restarts the group
+  (`PdfEndnoteGroup.Restarts`), so example 1 (`1 2` then `1 2 3`) gives two groups; spec §3 point 5 updated. Size-5
+  mutations, tried once and restored: D2 off (small pairs always accepted) fails example 6 (its `1 2` marks + list
+  `1 2` shape; the literal `1` + list `1`, `2` is under 80% anyway) and the far small-pair test; the nearby exception
+  off (small pairs never accepted) fails examples 1 and 7. Full suite 1261 green.
+- [x] **T8. Wiring.** `Link` overload with `IEndnotePairing?`; endnotes as `PdfNote`s with keys `e{page}:{label}:{k}` in
   their own list; `PdfText.EndNotes`; `Paragraphs` merges both for `NoteCollector`; `ReadNote` appends
   `; endnotes: X notes, Y linked, Z pairs rejected` only when an endnote pair was accepted or rejected, rejections
   logged with their fit. Rule `Reading.PdfEndnotes` examples 1, 2.
   *Verification:* the examples green with `[^n]` marks and the notes at the chapter end; `Reading.feature:999` and
   the whole Reading feature green.
-- [ ] **T9. Section heading rule (Q2).** The heading lines immediately above the first note of an accepted run are
+  *Done:* `PdfEndnoteLinking.cs` (Build = runs + pre-scan + pairing; `ForPage(i)` is the `IEndnotePairing` of a page;
+  `Finish` makes the `e{page}:{label}:{k}` notes of the marks actually consumed and takes their lines off the pages);
+  `Link` 5-argument overload (the 4-argument one is unchanged and calls it); `PdfNote` prefix parameter;
+  `PdfText.EndNotes`/`EndnoteReport`/`AllNotes`; real page widths from `PdfPageLayout.Width`. Only linked notes leave
+  their page (a note without a mark or before a label gap stays text). Rejections are logged in the read note after the
+  counts: `(rejected 60%/100%)`. Scenarios in the new rule `Reading.PdfEndnotes` (example 1 with 5 marks, because a
+  pair under 5 needs a large pair nearby; example 2; a read-note and a rejection scenario). Full suite 1267 green.
+- [x] **T9. Section heading rule (Q2).** The heading lines immediately above the first note of an accepted run are
   dropped only when every note of the run is linked; the diagram step. Rule `Reading.PdfEndnoteEnd` example 3.
   *Verification:* the example green both ways (fully linked: dropped; one note unlinked: kept).
+  *Done:* the drop is in `PdfEndnoteLinking.Finish` (reading-order rows above the run's first note, heading size by
+  `PdfHeadings`); scenarios in the new rule `Reading.PdfEndnoteEnd`. Full suite 1267 green.
 - [ ] **T10. Version, docs, overview.** `PdfReaderVersion` +1 with its comment; `docs/user-guide.md` lines 59 and 68; the
   descriptions of `Reading.PdfFootnotes` and `Reading.PdfFootnoteMarks` ("same page"): propose the wording, the user
   approves; regenerate `.doc/rules-overview.md`; `Meta` green.

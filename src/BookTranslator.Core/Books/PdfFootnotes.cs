@@ -2,12 +2,15 @@ using System.Text.RegularExpressions;
 
 namespace BookTranslator.Core.Books;
 
-/// <summary>A footnote of a PDF page: <c>p{page}:{label}:{k}</c> for the k-th note with that label on the page.</summary>
-internal sealed class PdfNote(int page, string label, int index, string text)
+/// <summary>
+/// A note of a PDF page: <c>p{page}:{label}:{k}</c> for the k-th footnote with that label on the page; an endnote has
+/// the prefix <c>e</c> instead of <c>p</c>, so the two kinds never collide.
+/// </summary>
+internal sealed class PdfNote(int page, string label, int index, string text, string prefix = "p")
 {
     public int Page { get; } = page;
     public string Label { get; } = label;
-    public string Key { get; } = $"p{page}:{label}:{index}";
+    public string Key { get; } = $"{prefix}{page}:{label}:{index}";
     public string Text { get; set; } = text;
 }
 
