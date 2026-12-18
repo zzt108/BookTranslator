@@ -5,7 +5,7 @@ Rule: `Reading.SourceTitle` (changed). Feature file: `tests/BookTranslator.Specs
 Scenario filter: `dotnet test tests/BookTranslator.Specs --filter "Name~TheTitleOfA"` (the scenario outlines are
 "The title of an EPUB / a PDF / a DOCX source"; check that the count is not 0). No new step is needed.
 
-- [ ] **T1 (admin).** Commit this folder on the new branch, push it, open the draft PR (`gh pr create --draft`),
+- [x] **T1 (admin).** Commit this folder on the new branch, push it, open the draft PR (`gh pr create --draft`),
   create the empty marker `.version/pr-<N>`; it goes in with the next commit.
   *Verification:* the PR exists and is a draft; `.version/pr-<N>` is in the working tree.
 - [ ] **T2. Rows first (red).** In the PDF outline of `Reading.SourceTitle` add the spec §5 examples 1–8: the dedication
