@@ -62,3 +62,10 @@ Feature file for all test tasks: `tests/BookTranslator.Specs/Features/Projects.f
   - **Verification:** the guide names `Clone…` on the project page and is not mixed up with the profile `Clone`.
 - [x] **16. Spec text to the as-built** (`spec.md`, F2): §2/§3 name `DefaultCloneTitle`, `IsTitleTaken`, the duplicate-title warning and `ProjectCloneSteps.cs`; §5 `Projects.Clone` examples match the feature file; §6 flow updated.
   - **Verification:** spec, rule description in `Projects.feature` and code agree; no code change.
+
+## Phase 5 follow-ups (`test-quality.md` T1, T2)
+
+- T1 (case-only example for `IsTitleTaken`) dropped by the user: a case-only difference is no difference; the `"  twin  "` row covers it together with the trim.
+- [x] **17. `Projects.Slug` description names the title** (T2, wording approved by the user); rules overview regenerated.
+  - **Verification:** `Meta` scenarios green.
+- T4 (original keeps its run) skipped by the user.

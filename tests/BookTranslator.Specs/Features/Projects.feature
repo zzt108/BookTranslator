@@ -1,7 +1,7 @@
 Feature: Projects
 
   Rule: Projects.Slug
-    A project is named after its file: lower case, accents removed, other characters become hyphens, and a number is added when the name is taken.
+    A project is named after its file, or after its title when it is cloned: lower case, accents removed, other characters become hyphens, and a number is added when the name is taken.
 
     Scenario Outline: A file name becomes a project name
       Given the existing projects <existing>
