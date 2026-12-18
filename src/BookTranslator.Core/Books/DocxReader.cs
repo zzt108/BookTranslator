@@ -37,7 +37,7 @@ internal static partial class DocxReader
             .Where(a => a.Length > 0)
             .ToList();
 
-        var (chapters, toc) = HeadingChapters.Build(blocks, notes);
+        var (chapters, toc, _) = HeadingChapters.Build(blocks, notes);
         return new Book(SourceTitle.Resolve(title, path), chapters, authors, toc);
     }
 

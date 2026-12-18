@@ -41,6 +41,9 @@ public interface ITranslationSource
 
     bool ProposesTitle { get; }
 
+    /// <summary>A one-line note on how the source was read, for the log; null when there is none.</summary>
+    string? ReadNote => null;
+
     IReadOnlyList<SourceChunk> Chunks { get; }
 
     /// <summary>The hash of the chunk layout of a book, or of the batch plan of a string table.</summary>

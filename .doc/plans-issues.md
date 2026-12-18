@@ -149,6 +149,8 @@ Accepted as out of scope in `.doc/26-12-12 PDF reading/` (`roast.md`, `spec.md` 
   end and blocks the join, so the sentence is cut (`review.md` F3).
 - A hyphen inside a line merged by the text extractor stays (`ap- plied`, "The Turning Point"); the old reader did
   the same (`manual-check.md` M3).
+- Still open after `.doc/26-12-18 PDF footnotes/`: OCR note marks that stand on the baseline (rise 0) are not linked
+  (Hiob links 57 of 143 notes); "PDF pages per chapter" now applies only to a PDF without headings.
 
 ### The clone panel reads every `project.json` on each render (2026-12-18)
 
@@ -157,15 +159,50 @@ on every job notification, so an open panel during a run reads the projects fold
 tens of projects. Fix: compute the flag when the title or profile changes. Evidence: `.doc/26-12-18 Clone project/`
 `review.md` F3.
 
-### Footnotes of a PDF book break sentences at page ends (2026-12-12)
+### PDF: bold and italic into the translation (2026-12-18)
 
-**Actual:** a footnote at the bottom of a PDF page stays in the running text, between the two halves of a sentence
-that runs over the page end; it ends a sentence, so the page-end join of `.doc/26-12-12 PDF reading/` cannot step over
-it. **Expected:** footnotes leave the running text (like `Reading.Footnotes` for EPUB/DOCX) and the sentence is whole.
-Seen on almost every page of "Antwort auf Hiob" (`10. 1. c., 42, 3-6.`), and `*` footnotes in "The Turning Point"
-(`C:\=Download\eBook\`). Needs its own feature folder (Phase 1): footnote block detection without geometry, matching
-the marks in the text, where the notes go. The manual check of the PDF reading feature counts the page ends still cut
-by a footnote.
+The PDF line model of `.doc/26-12-18 PDF footnotes/` knows each letter's font, so bold and italic are visible in PDFs
+with real fonts ("Antwort auf Hiob": Times-Italic, Times-Bold; OCR-layer PDFs such as "The Turning Point" have none).
+Carrying them needs a mark-up in the chunk text (e.g. `*italic*`), which touches the translation prompt, the mark
+check and the writers: part of the planned format conversion.
+
+### PDF: tables and multi-column pages (2026-12-18)
+
+The PDF reader reads a table row by row as text lines and has no model of columns. No sample book yet. Needs its own
+research (PdfPig blocks merge a 9 pt table with a 9 pt footnote, "The Turning Point" p40). Part of the planned format
+conversion.
+
+### PDF: cover, title and back-cover lines become TOC entries (2026-12-18)
+
+**Actual:** "The Turning Point" lists 7 entries from its cover, title page and back cover (`FRIUOF CAPRA`, `AUTHOR OF THE
+TAO OF PHYSICS`, ...). Spec 3.5 rule H6 keeps a size found on one page only, and the cover's 17-18 pt lines fall into
+the chapter size cluster anyway. **Idea:** a page with no body-size text and headings of more than one size is a
+display page and gives no TOC entry. **Risk:** it would also hit part-opener pages ("PART ONE" plus a title in another
+size), so it needs a product decision and a second real book with such pages. Evidence: `.doc/26-12-18 PDF footnotes/`
+`manual-check.md` Run 3.
+
+### PDF: a one-page heading size between two multi-page levels gets the wrong level (2026-12-18)
+
+**Actual:** chapter 12 of "The Turning Point" is set at 20 pt, while the chapter size cluster is 16-18 pt, so its
+heading is level 3 instead of 2; the OCR junk `P-` (22 pt) and `i` (27 pt) also land in odd levels. **Idea:** a
+one-page size between two multi-page levels joins the nearest lower one (spec 3.5). Remaining OCR glyph junk at
+heading size (`cl^ tL> i`, `P-`, `— Lewis Thomas, President,`) is not filtered by any rule. Evidence: same run.
+
+### PDF reader: small DRY and SOLID leftovers (2026-12-18)
+
+Low. From `.doc/26-12-18 PDF footnotes/dry-solid.md`, to do only when the files are touched anyway:
+
+- **D5:** the symbol set `* ** † ‡` of footnote labels and marks is written three times (`PdfFootnotes.cs:28,71`,
+  `PdfFootnoteMarks.cs:22`). One definition. No scenario covers `‡` or a `**` glued to a word: add one with the change.
+- **D6:** `PdfBookReader.Paragraphs` mixes the preparation pipeline with the page-join state machine, and `SplitPage`
+  holds the heading-run assembly. Split into private methods (no new class); name the numbers 0.5, 0.75 and 0.8 in that
+  area.
+- **D7:** the basis letters of a line (`sized`, else all letters) are computed twice in `PdfLayoutReader` (`:112-116`,
+  `:121-124`). One helper.
+- **D8:** the chapter position `(int Chapter, int Paragraph)` is spelled out in six signatures; `DocxReader` and
+  `MarkdownReader` discard the new third element of `HeadingChapters.Build`. A named record.
+- **D9:** some pipeline steps mutate the page lists in place, others return new lists. Only worth stating once, in
+  `Prepare`, if D6 is done.
 
 ## Waiting for a manual check
 
@@ -417,6 +454,38 @@ Open questions:
   all projects whatever the folder.
 - Interplay with "Archive and restore projects to Google Drive" and with a project clone (the clone lands in the
   same folder as the original?).
+
+### PDF without a text layer reads as an empty book, silently (2026-12-18)
+
+Found by running the PDF reader over 7 PDFs of a Calibre library. A scanned (image-only) PDF gives a book with 0
+chapters and 0 paragraphs, with no error and no warning (`pdftotext` finds ~30 characters in the first 30 pages;
+2 of 7 books: a Hungarian one and an OCR-ed "abbyy" one). Idea: when the PDF holds (almost) no text, fail the
+import with a clear message ("the PDF has no text layer; OCR it first"). Open: the threshold (characters per page).
+
+Order of the four PDF findings from this run: this one, then the footnotes, the headers and page numbers, the title.
+
+### PDF footnotes are never found in a book that has them (2026-12-18)
+
+Same run: all 5 readable books report "0 notes, 0 linked". `The Attention Revolution` (B. Alan Wallace) has
+superscript marks in the body (`...comes from within.7`), so it has foot- or endnotes. Find out why nothing is
+detected (endnotes at the book end instead of the page bottom? a mark glued to the word? thresholds?) and decide
+what the reader should do. Needs a look at the page images; the PDFs are in the scratchpad of that session only,
+so ask the user for the library path again.
+
+### Running heads and page numbers stay in the PDF text (2026-12-18)
+
+Same run: `The Attention Revolution` keeps 66 paragraphs that are only a page number, 15 empty ones, and running
+heads in the middle of the body ("THE BEGINNING STAGES: MINDING THE BREATH 24"). `How Zen Became Zen` keeps a
+"ChaPteR #" head 7 times, the Magid book 5 bare numbers. The header/footer zone rule misses these (a head that sits
+inside the body block, a head that alternates on even and odd pages?). Also seen, probably a separate cause: broken
+glyph mapping (`�` in Magid, shifted codes `4(% $)3054%` in Schlutter, `????` and every word doubled in the
+Milarepa file); decide whether to detect and warn about unreadable text.
+
+### PDF title is taken from the metadata even when it is a sentence (2026-12-18)
+
+Same run: `Dream Yoga and the Practice of Natural Light` gets the title "We would like to dedicate this book to the
+memory of master teachers...", the PDF metadata `Title`. `SourceTitle.Resolve` should distrust a metadata title that
+is long or reads like a sentence, and fall back to the first heading or the file name.
 
 ## Done
 

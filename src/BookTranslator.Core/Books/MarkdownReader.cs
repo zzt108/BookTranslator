@@ -31,7 +31,7 @@ internal static class MarkdownReader
             notes[KeyOf(note)] = string.Join(' ', body.Select(b => NoteCollector.Clean(b.Text)).Where(t => t.Length > 0));
         }
 
-        var (chapters, toc) = HeadingChapters.Build(blocks, notes);
+        var (chapters, toc, _) = HeadingChapters.Build(blocks, notes);
         return new Book(SourceTitle.Resolve(front.Title, path), chapters, front.Authors, toc);
     }
 

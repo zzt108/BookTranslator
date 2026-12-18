@@ -93,6 +93,8 @@ public sealed class JobRunner(IProjectStore projects, IProfileStore profiles, Ru
                 var result = await run.ExecuteAsync(plan, progress, ct, yieldAt, LogNote, SaveRejected);
                 if (result.TitleNote is { } titleNote)
                     logger.LogWarning("{Project}: {Note}", job.Slug, titleNote);
+                if (result.ReadNote is { } readNote)
+                    logger.LogInformation("{Project}: {Note}", job.Slug, readNote);
                 OutputLog.Write(logger, job.Slug, result.Output);
                 return ($"Done: {result.Summary}.", result);
             }

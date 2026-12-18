@@ -4,7 +4,7 @@ namespace BookTranslator.Core.Books;
 
 /// <summary>
 /// Numbers the note references through the book, moves each note to the end of the referring chapter and drops the
-/// chapters left without paragraphs.
+/// chapters left without paragraphs. A block's loose notes (no mark in the text) follow its own notes, numbered on.
 /// </summary>
 internal static class NoteCollector
 {
@@ -28,14 +28,17 @@ internal static class NoteCollector
             {
                 // A referenced note body is written where it is referred to, not here.
                 if (block.NoteKey is { } own && referenced.Contains(own)) continue;
-                var text = Resolve(block, key =>
+                string? Number(string key)
                 {
                     var note = Clean(notes.GetValueOrDefault(key) ?? "");
                     if (note.Length == 0) return null;
                     var mark = FootnoteMarks.Mark(++number);
                     collected.Add($"{mark} {note}");
                     return mark;
-                });
+                }
+                var text = Resolve(block, Number);
+                // A loose note has no mark in the text: only its body is written, after the block's own notes.
+                foreach (var loose in block.LooseNotes) Number(loose);
                 if (text.Length == 0) continue;
                 positions[block] = (result.Count, paragraphs.Count);
                 paragraphs.Add(text);
@@ -47,7 +50,7 @@ internal static class NoteCollector
     }
 
     /// <summary>The text without its reference slots, for a label or a note.</summary>
-    public static string Clean(string text) => text.Replace(SourceBlock.ReferenceSlot.ToString(), "").Trim();
+    public static string Clean(string text) => PdfStrings.Visible(text).Trim();
 
     /// <summary>Replaces each reference slot by its mark, with no space before it.</summary>
     private static string Resolve(SourceBlock block, Func<string, string?> markOf)

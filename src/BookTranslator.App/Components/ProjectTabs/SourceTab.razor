@@ -38,7 +38,7 @@
         <label title="How much text goes to the model at once. Changing it during a run requires a reset.">Words per chunk <input type="number" min="50" @bind="_chunkWords" /></label>
         @if (!IsStringTable)
         {
-            <label title="PDF only: how many pages make one chapter">PDF pages per chapter <input type="number" min="1" @bind="_pdfPages" /></label>
+            <label title="PDF only, and only when the PDF has no headings: how many pages make one chapter">PDF pages per chapter (no headings) <input type="number" min="1" @bind="_pdfPages" /></label>
         }
         <label title="The model used by the run on the Run tab and by Translate again">Profile
             <select @bind="_profileId">

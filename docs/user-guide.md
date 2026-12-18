@@ -44,7 +44,7 @@ Only a few language pairs have been tried with the model, so judge yours with a 
 - Choose `Chinese` as `From` on the Source tab before the first run.
 - Each Chinese character counts as one word, a Latin word or a number as one, punctuation as none. The chunk size and
   the word count are therefore roughly in characters.
-- Prefer an EPUB. In a PDF the paragraphs are guessed, and this has not been tried on a real Chinese book.
+- Prefer an EPUB. In a PDF the paragraphs and headings are guessed, and this has not been tried on a real Chinese book.
 - A very long passage without `。！？…` cannot be cut and goes to the model whole.
 - A glossary helps with names and recurring terms.
 
@@ -54,12 +54,20 @@ A PDF holds text at positions on a page, not paragraphs, so the app guesses them
 before a run, and prefer an EPUB of the same book if you have one.
 
 - **Page ends:** a paragraph that runs over a page end stays one paragraph.
-- **Removed:** bare page numbers, running headers and footers (a first or last line repeated on nearby pages) and the
-  `OceanofPDF.com` watermark.
-- **Headings:** a short line without a sentence end is usually kept as a paragraph of its own.
-- **Table of contents:** from the PDF's bookmarks. A PDF without bookmarks gets no contents from the source.
-- **What can go wrong:** a footnote at the bottom of a page stays in the text and can split the paragraph around it. An
-  index, a list or a poem without full stops can merge into one very long paragraph.
+- **Removed:** bare page numbers, running headers and footers (a line repeated at the top or bottom of nearby pages)
+  and the `OceanofPDF.com` watermark.
+- **Footnotes:** a note at the bottom of a page (smaller print, below a gap, starting with `*`, `†` or a number) leaves
+  the running text. Its mark in the text becomes `[^n]` and the note becomes a paragraph at the end of the chapter, as
+  in other formats. A note whose mark the reader could not find (a scan that lost it) is still written there, without
+  a link.
+- **Headings:** a line clearly larger than the body text is a heading; its size sets the level. A short line without
+  a sentence end is also kept as a paragraph of its own.
+- **Chapters:** the highest heading level the PDF uses starts a chapter. A PDF without such headings has a chapter
+  every N pages (`PDF pages per chapter` on the **Source** tab, used only then).
+- **Table of contents:** from the PDF's bookmarks; a PDF without bookmarks gets one from its headings.
+- **What can go wrong:** on scans the reader may miss a footnote mark (the note is then unlinked) or take a cover,
+  title or back-cover line for a heading. Tables and multi-column pages are read line by line. An index, a list or a
+  poem without full stops can merge into one very long paragraph.
 - **Scanned PDFs** (pictures of pages) are not supported.
 
 ## Word, Markdown and plain text books
