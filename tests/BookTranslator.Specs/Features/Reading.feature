@@ -54,7 +54,7 @@ Feature: Reading
       Then the chapters are "one"
 
   Rule: Reading.PdfParagraphs
-    PDF text is rebuilt into paragraphs: bare page numbers and the OceanofPDF.com watermark are dropped, hyphenated words are joined, and a clearly short line that ends a sentence ends the paragraph. In Chinese text the Chinese sentence ends count, any line may start a paragraph, and lines are joined without a space.
+    PDF text is rebuilt into paragraphs: bare page numbers and the OceanofPDF.com watermark are dropped, hyphenated words are joined, and a clearly short line that ends a sentence ends the paragraph. In Chinese text the Chinese sentence ends count, any line may start a paragraph, and lines are joined without a space. Where the lines of a page share a steady left edge, a clearly indented line starts a paragraph when the line before it ends a sentence and the line after it is back at the edge. On a page with a ragged left edge only the other rules apply.
 
     Scenario: A bare page number is dropped
       Given a PDF page with the lines:
@@ -155,6 +155,74 @@ Feature: Reading
         | "- the next paragraph fills the page width once more" | "- the next paragraph fills the page width once more" |
         | "– the next paragraph fills the page width once more" | "– the next paragraph fills the page width once more" |
         | "— the next paragraph fills the page width once more" | "— the next paragraph fills the page width once more" |
+
+    Scenario: An indented line after a sentence end starts a paragraph on a steady page
+      Given a source PDF with the lines:
+        | page | line                                                 | x   |
+        | 1    | "The old house stood at the end of the quiet lane."  | 60  |
+        | 1    | "Nobody had lived there for twenty years or more."   | 60  |
+        | 1    | "Then the winter came and the shutters were closed," | 71  |
+        | 1    | "and the snow piled up against the heavy old door,"  | 60  |
+        | 1    | "until the spring brought a new family to the house," | 60  |
+        | 1    | "who painted the walls and planted a little garden." | 60  |
+      When the source book is read
+      Then the paragraphs are "The old house stood at the end of the quiet lane. Nobody had lived there for twenty years or more.", "Then the winter came and the shutters were closed, and the snow piled up against the heavy old door, until the spring brought a new family to the house, who painted the walls and planted a little garden."
+
+    Scenario: An indented line after a line without a sentence end continues the paragraph
+      Given a source PDF with the lines:
+        | page | line                                                 | x   |
+        | 1    | "The old house stood at the end of the quiet lane."  | 60  |
+        | 1    | "Nobody had lived there for twenty years or more,"   | 60  |
+        | 1    | "then the winter came and the shutters were closed," | 71  |
+        | 1    | "and the snow piled up against the heavy old door,"  | 60  |
+        | 1    | "until the spring brought a new family to the house," | 60  |
+        | 1    | "who painted the walls and planted a little garden." | 60  |
+      When the source book is read
+      Then the paragraphs are "The old house stood at the end of the quiet lane. Nobody had lived there for twenty years or more, then the winter came and the shutters were closed, and the snow piled up against the heavy old door, until the spring brought a new family to the house, who painted the walls and planted a little garden."
+
+    Scenario: A block quote is not one paragraph per line
+      Given a source PDF with the lines:
+        | page | line                                                 | x   |
+        | 1    | "The old house stood at the end of the quiet lane."  | 60  |
+        | 1    | "Nobody had lived there for twenty years or more."   | 60  |
+        | 1    | "“It is a place where the wind never rests and"      | 71  |
+        | 1    | "the shutters speak all night long, he said.”"       | 71  |
+        | 1    | "The agent said that and then he left the keys,"     | 60  |
+        | 1    | "and the new owners never asked him any more,"       | 60  |
+        | 1    | "because they liked the quiet of the old place,"     | 60  |
+        | 1    | "and the garden grew wild around the old door,"      | 60  |
+        | 1    | "until the summer came and the roses bloomed again." | 60  |
+        | 1    | "Nobody in the village spoke of the house again."    | 60  |
+      When the source book is read
+      Then the paragraphs are "The old house stood at the end of the quiet lane. Nobody had lived there for twenty years or more. “It is a place where the wind never rests and the shutters speak all night long, he said.” The agent said that and then he left the keys, and the new owners never asked him any more, because they liked the quiet of the old place, and the garden grew wild around the old door, until the summer came and the roses bloomed again. Nobody in the village spoke of the house again."
+
+    Scenario: A ragged left edge ignores the indent
+      Given a source PDF with the lines:
+        | page | line                                                 | x   |
+        | 1    | "The old house stood at the end of the quiet lane."  | 58  |
+        | 1    | "Nobody had lived there for twenty years or more."   | 71  |
+        | 1    | "The old house was sold in the spring of that year." | 58  |
+        | 1    | "Nobody in the village spoke of the house again."    | 77  |
+        | 1    | "The roses bloomed again in the following summer."   | 64  |
+      When the source book is read
+      Then the paragraphs are "The old house stood at the end of the quiet lane. Nobody had lived there for twenty years or more. The old house was sold in the spring of that year. Nobody in the village spoke of the house again. The roses bloomed again in the following summer."
+
+    Scenario: The lines beside a drop cap are no paragraph starts
+      Given a source PDF with the lines:
+        | page | line                                                | size | gap   | x   |
+        | 1    | "M"                                                 | 31   | 0     | 60  |
+        | 1    | "it diesem Buch beginnt die lange Reise heute."     | 12   | -21.4 | 95  |
+        | 1    | "Des Lesers in ein fernes Land und noch weiter,"    | 12   | 0     | 95  |
+        | 1    | "dort wartet eine grosse Stadt am Meer, voller"      | 12   | 0     | 60  |
+        | 1    | "alter Haeuser und enger Gassen, in denen man"       | 12   | 0     | 60  |
+        | 1    | "sich verlaufen kann, wenn man nicht aufpasst,"     | 12   | 0     | 60  |
+        | 1    | "und wo am Abend die Lichter angehen, eines"        | 12   | 0     | 60  |
+        | 1    | "nach dem anderen, bis der Hafen glaenzt wie"        | 12   | 0     | 60  |
+        | 1    | "ein Teppich aus Gold, auf dem die Schiffe"         | 12   | 0     | 60  |
+        | 1    | "langsam hinaus fahren in die weite dunkle See,"    | 12   | 0     | 60  |
+        | 1    | "bis nur noch das Licht des Turmes bleibt."         | 12   | 0     | 60  |
+      When the source book is read
+      Then the paragraphs are "Mit diesem Buch beginnt die lange Reise heute. Des Lesers in ein fernes Land und noch weiter, dort wartet eine grosse Stadt am Meer, voller alter Haeuser und enger Gassen, in denen man sich verlaufen kann, wenn man nicht aufpasst, und wo am Abend die Lichter angehen, eines nach dem anderen, bis der Hafen glaenzt wie ein Teppich aus Gold, auf dem die Schiffe langsam hinaus fahren in die weite dunkle See, bis nur noch das Licht des Turmes bleibt."
 
   Rule: Reading.PdfRunningHeaders
     The zones above and below a page's body are set apart by a clear gap. A zone line whose text, digits ignored, stands in the same zone on a page up to two pages before or after it is a running header or footer and is dropped from both pages. A zone line of digits only is a page number and is dropped. Position decides, not the line's place in the extracted text. Where the page has no such gap, its first and last line count as the zones.
@@ -292,7 +360,7 @@ Feature: Reading
       Then the chapters are "Count up to 1984 and then stop."
 
   Rule: Reading.PdfHeadings
-    A single short line without a sentence end that starts a paragraph, does not itself start in lower case and is not followed by a line starting in lower case is a heading: it is a paragraph of its own and is never joined with the text after it or across a page.
+    A line clearly larger than the book's body text is a heading: a paragraph of its own, never joined; consecutive heading lines of one size are one heading. Its level follows its size: the largest size found on at least two pages is level 1, the next level 2; sizes within 1 pt are one level. A size found on one page only is a heading of the lowest level; where no size is found on two pages, the sizes are levels from the largest down. A drop cap (one or two large letters at the start of a paragraph) is no heading: it is joined to the first word beside it without a space. Where the book has no larger lines, a single short line without a sentence end that starts a paragraph, does not itself start in lower case and is not followed by a line starting in lower case is a heading: it is a paragraph of its own and is never joined with the text after it or across a page.
 
     Scenario: A heading after an empty line
       Given a PDF page with the lines:
@@ -383,6 +451,179 @@ Feature: Reading
         | "This line is long and fills the whole page width." |
       When the page is split into paragraphs
       Then the paragraphs are "A New Section", "This line is long and fills the whole page width."
+
+    Scenario: A line larger than the body text is a heading paragraph
+      Given a source PDF with the lines:
+        | page | line                              | size |
+        | 1    | "Chapter One"                     | 18   |
+        | 1    | "The first line of the body text" | 12   |
+        | 1    | "goes on and ends here."          | 12   |
+      When the source book is read
+      Then the paragraphs are "Chapter One", "The first line of the body text goes on and ends here."
+
+    Scenario: Consecutive heading lines of one size are one heading
+      Given a source PDF with the lines:
+        | page | line                              | size |
+        | 1    | "THE TURNING"                     | 18   |
+        | 1    | "POINT"                           | 18   |
+        | 1    | "The first line of the body text" | 12   |
+        | 1    | "goes on and ends here."          | 12   |
+      When the source book is read
+      Then the paragraphs are "THE TURNING POINT", "The first line of the body text goes on and ends here."
+
+    Scenario: A chapter title printed over three lines is one heading
+      Given a source PDF with the lines:
+        | page | line                              | size |
+        | 1    | "CRISIS"                          | 18   |
+        | 1    | "AND"                             | 18   |
+        | 1    | "TRANSFORMATION"                  | 18   |
+        | 1    | "The first line of the body text" | 12   |
+        | 1    | "goes on and ends here."          | 12   |
+      When the source book is read
+      Then the paragraphs are "CRISIS AND TRANSFORMATION", "The first line of the body text goes on and ends here."
+
+    Scenario: A heading is not joined with the text of the next page
+      Given a source PDF with the lines:
+        | page | line                              | size |
+        | 1    | "The first line of the body text" | 12   |
+        | 1    | "Chapter Two"                     | 18   |
+        | 2    | "continues here and ends."        | 12   |
+      When the source book is read
+      Then the paragraphs are "The first line of the body text", "Chapter Two", "continues here and ends."
+
+    Scenario: A drop cap is joined to the word beside it
+      Given a source PDF with the lines:
+        | page | line                               | size | gap  |
+        | 1    | "M"                                | 31   | 0    |
+        | 1    | "it diesem Buch beginnt die Reise" | 12   | -7.4 |
+        | 1    | "des Lesers in ein fernes Land."   | 12   | 0    |
+      When the source book is read
+      Then the paragraphs are "Mit diesem Buch beginnt die Reise des Lesers in ein fernes Land."
+
+    Scenario: The largest size on two pages is level 1, the next size level 2
+      Given a source PDF with the lines:
+        | page | line               | size |
+        | 1    | "Part One"         | 22   |
+        | 1    | "Body of page one." | 12   |
+        | 2    | "Chapter A"        | 16   |
+        | 2    | "Body of page two." | 12   |
+        | 3    | "Chapter B"        | 16   |
+        | 3    | "Body of page three." | 12 |
+        | 4    | "Part Two"         | 22   |
+        | 4    | "Body of page four." | 12  |
+      When the source book is read
+      Then the table of contents is:
+        | label       | level | chapter | paragraph |
+        | "Part One"  | 1     | 1       | 1         |
+        | "Chapter A" | 2     | 1       | 3         |
+        | "Chapter B" | 2     | 1       | 5         |
+        | "Part Two"  | 1     | 2       | 1         |
+
+    Scenario: Heading sizes within one point are one level
+      Given a source PDF with the lines:
+        | page | line                | size |
+        | 1    | "Chapter One"       | 18   |
+        | 1    | "Body of page one." | 12   |
+        | 2    | "Chapter Two"       | 17   |
+        | 2    | "Body of page two." | 12   |
+      When the source book is read
+      Then the table of contents is:
+        | label         | level | chapter | paragraph |
+        | "Chapter One" | 1     | 1       | 1         |
+        | "Chapter Two" | 1     | 2       | 1         |
+
+    Scenario: A size found on one page only is the lowest level
+      Given a source PDF with the lines:
+        | page | line                | size |
+        | 1    | "THE TITLE"         | 59   |
+        | 2    | "Chapter One"       | 18   |
+        | 2    | "Body of page two." | 12   |
+        | 3    | "Chapter Two"       | 18   |
+        | 3    | "Body of page three." | 12 |
+      When the source book is read
+      Then the table of contents is:
+        | label         | level | chapter | paragraph |
+        | "THE TITLE"   | 2     | 1       | 1         |
+        | "Chapter One" | 1     | 2       | 1         |
+        | "Chapter Two" | 1     | 3       | 1         |
+
+    Scenario: Without a size on two pages the sizes are levels from the largest down
+      Given a source PDF with the lines:
+        | page | line                | size |
+        | 1    | "Big Heading"       | 22   |
+        | 1    | "Body of page one." | 12   |
+        | 2    | "Small Heading"     | 16   |
+        | 2    | "Body of page two." | 12   |
+      When the source book is read
+      Then the table of contents is:
+        | label           | level | chapter | paragraph |
+        | "Big Heading"   | 1     | 1       | 1         |
+        | "Small Heading" | 2     | 1       | 3         |
+
+    Scenario: A size on two pages is above a size on one page
+      Given a source PDF with the lines:
+        | page | line                  | size |
+        | 1    | "Big Heading"         | 22   |
+        | 1    | "Body of page one."   | 12   |
+        | 2    | "Small Heading"       | 16   |
+        | 2    | "Body of page two."   | 12   |
+        | 3    | "Other Heading"       | 16   |
+        | 3    | "Body of page three." | 12   |
+      When the source book is read
+      Then the table of contents is:
+        | label           | level | chapter | paragraph |
+        | "Big Heading"   | 2     | 1       | 1         |
+        | "Small Heading" | 1     | 2       | 1         |
+        | "Other Heading" | 1     | 3       | 1         |
+
+    Scenario: A short line is a heading below the size headings
+      Given a source PDF with the lines:
+        | page | line                                           | size |
+        | 1    | "Chapter One"                                  | 18   |
+        | 1    | "This line is long and fills the whole page width." | 12 |
+        | 1    | "Short end."                                   | 12   |
+        | 1    | "A New Section"                                | 12   |
+        | 1    | "This line is long and fills the whole page width." | 12 |
+        | 2    | "Chapter Two"                                  | 18   |
+        | 2    | "This line is long and fills the whole page width." | 12 |
+      When the source book is read
+      Then the table of contents is:
+        | label           | level | chapter | paragraph |
+        | "Chapter One"   | 1     | 1       | 1         |
+        | "A New Section" | 2     | 1       | 3         |
+        | "Chapter Two"   | 1     | 2       | 1         |
+
+  Rule: Reading.PdfChapters
+    A PDF whose headings have levels starts a new chapter at the top level it uses, as in `Reading.HeadingChapters`; text before the first such heading is a chapter of its own. A PDF without such headings has a chapter every N pages (the "PDF pages per chapter" setting).
+
+    Scenario: A heading starts a chapter
+      Given a source PDF with the lines:
+        | page | line                  | size |
+        | 1    | "Chapter One"         | 18   |
+        | 1    | "Body of page one."   | 12   |
+        | 2    | "Body of page two."   | 12   |
+        | 3    | "Chapter Two"         | 18   |
+        | 3    | "Body of page three." | 12   |
+      When the source book is read
+      Then the chapters are "Chapter One\nBody of page one.\nBody of page two.", "Chapter Two\nBody of page three."
+
+    Scenario: Text before the first heading is a chapter of its own
+      Given a source PDF with the lines:
+        | page | line                | size |
+        | 1    | "Body of page one." | 12   |
+        | 2    | "Chapter One"       | 18   |
+        | 2    | "Body of page two." | 12   |
+      When the source book is read
+      Then the chapters are "Body of page one.", "Chapter One\nBody of page two."
+
+    Scenario: A PDF without headings has a chapter every N pages
+      Given a source PDF with the lines:
+        | page | line                  | size |
+        | 1    | "Body of page one."   | 12   |
+        | 2    | "Body of page two."   | 12   |
+        | 3    | "Body of page three." | 12   |
+      When the source book is read with 2 pages per chapter
+      Then the chapters are "Body of page one.\nBody of page two.", "Body of page three."
 
   Rule: Reading.PdfPageJoin
     A paragraph that runs over a page end stays one paragraph: the last paragraph of a page is joined with the first of the next page with text when it does not end a sentence and neither is a heading. A joined paragraph belongs to the page and chapter where it starts. Footnotes do not count: the join steps over them.
@@ -1042,7 +1283,7 @@ Feature: Reading
       Then the chapters are "A\nx\nB\ny"
 
   Rule: Reading.Toc
-    The source's table of contents: EPUB `nav`, else `toc.ncx`; every DOCX and Markdown heading; PDF bookmarks. Each entry has a label, a level and a target paragraph. A link into a file targets the paragraph holding that id (an id around several paragraphs: the first; an id between paragraphs: the next), a link to a file its first paragraph. An entry whose target is not in the book is dropped, its children kept one level up. A plain text source has none.
+    The source's table of contents: EPUB `nav`, else `toc.ncx`; every DOCX and Markdown heading; PDF bookmarks, or the PDF's headings when it has no bookmarks. Each entry has a label, a level and a target paragraph. A link into a file targets the paragraph holding that id (an id around several paragraphs: the first; an id between paragraphs: the next), a link to a file its first paragraph. An entry whose target is not in the book is dropped, its children kept one level up. A plain text source has none.
 
     Scenario: Every Markdown heading is an entry
       Given a source Markdown holding "# A\nx\n## B\ny"
@@ -1059,6 +1300,39 @@ Feature: Reading
         | label | level | chapter | paragraph |
         | "A"   | 1     | 1       | 1         |
         | "B"   | 2     | 1       | 2         |
+
+    Scenario: Without bookmarks the headings of a PDF are the entries
+      Given a source PDF with the lines:
+        | page | line                | size |
+        | 1    | "Part One"          | 22   |
+        | 1    | "Chapter A"         | 16   |
+        | 1    | "Body of page one." | 12   |
+        | 2    | "Part Two"          | 22   |
+        | 2    | "Chapter B"         | 16   |
+        | 2    | "Body of page two." | 12   |
+      When the source book is read
+      Then the table of contents is:
+        | label       | level | chapter | paragraph |
+        | "Part One"  | 1     | 1       | 1         |
+        | "Chapter A" | 2     | 1       | 2         |
+        | "Part Two"  | 1     | 2       | 1         |
+        | "Chapter B" | 2     | 2       | 2         |
+
+    Scenario: The bookmarks of a PDF win over its headings
+      Given a source PDF with the lines:
+        | page | line                | size |
+        | 1    | "Chapter One"       | 18   |
+        | 1    | "Body of page one." | 12   |
+        | 2    | "Chapter Two"       | 18   |
+        | 2    | "Body of page two." | 12   |
+      And the PDF bookmarks:
+        | title    | page | level |
+        | "Second" | 2    | 1     |
+      When the source book is read
+      Then the chapters are "Chapter One\nBody of page one.", "Chapter Two\nBody of page two."
+      And the table of contents is:
+        | label    | level | chapter | paragraph |
+        | "Second" | 1     | 2       | 1         |
 
     Scenario: A plain text source has no table of contents
       Given a source TXT holding "a\n\nb"

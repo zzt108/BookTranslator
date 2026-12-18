@@ -1,9 +1,13 @@
 namespace BookTranslator.Core.Books;
 
-/// <summary>Blocks with heading levels become chapters and a table of contents (DOCX, Markdown).</summary>
+/// <summary>
+/// Blocks with heading levels become chapters and a table of contents (DOCX, Markdown, PDF). <c>Positions</c> says
+/// where each block that stayed in place ended up (see <see cref="NoteCollector.Collect"/>).
+/// </summary>
 internal static class HeadingChapters
 {
-    public static (List<Chapter> Chapters, List<TocEntry> Toc) Build(
+    public static (List<Chapter> Chapters, List<TocEntry> Toc, Dictionary<SourceBlock, (int Chapter, int Paragraph)> Positions)
+        Build(
         IReadOnlyList<SourceBlock> blocks, IReadOnlyDictionary<string, string> notes)
     {
         var used = blocks.Where(b => b.Text.Length > 0).ToList();
@@ -24,6 +28,6 @@ internal static class HeadingChapters
             if (label.Length > 0 && positions.TryGetValue(block, out var at))
                 toc.Add(new TocEntry(label, block.HeadingLevel, at.Chapter, at.Paragraph));
         }
-        return (chapters, toc);
+        return (chapters, toc, positions);
     }
 }

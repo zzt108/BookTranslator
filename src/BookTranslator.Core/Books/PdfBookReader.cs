@@ -19,6 +19,13 @@ public static class PdfBookReader
 
     // PDFs have no real paragraphs or chapters, only positioned text. We guess.
 
+    /// <summary>
+    /// Reads a PDF: the line model, then paragraphs with their footnotes. Chapters: when some paragraph is a heading
+    /// with a level, the top level used starts a chapter (<see cref="HeadingChapters"/>); else every
+    /// <paramref name="pagesPerChapter"/> pages are one chapter. Either way the notes go to the end of their chapter
+    /// and the marks become <c>[^n]</c>. Table of contents: the PDF bookmarks when there are any (a bookmark targets the
+    /// first paragraph on its page or later, at its final position); else the headings.
+    /// </summary>
     public static Book Read(string path, int pagesPerChapter, TextRules rules)
     {
         using var doc = PdfDocument.Open(path);
@@ -27,17 +34,24 @@ public static class PdfBookReader
         // every page of the document, empty pages included: the paragraphs carry their page numbers
         var layout = PdfLayoutReader.Read(doc);
         var text = Paragraphs(layout, rules);
-        // page groups; the notes go to the end of their chapter, the marks become [^n]
-        var (chapters, positions) = NoteCollector.Collect(
-            text.Blocks.GroupBy(b => (b.Page - 1) / pagesPerChapter).Select(g => (IReadOnlyList<SourceBlock>)g.ToList()),
-            text.Notes.ToDictionary(n => n.Key, n => n.Text, StringComparer.Ordinal));
+        var notes = text.Notes.ToDictionary(n => n.Key, n => n.Text, StringComparer.Ordinal);
+        List<Chapter> chapters;
+        List<TocEntry> headingToc = [];
+        Dictionary<SourceBlock, (int Chapter, int Paragraph)> positions;
+        if (text.Blocks.Any(b => b.HeadingLevel > 0))
+            (chapters, headingToc, positions) = HeadingChapters.Build(text.Blocks, notes);
+        else
+            (chapters, positions) = NoteCollector.Collect(
+                text.Blocks.GroupBy(b => (b.Page - 1) / pagesPerChapter).Select(g => (IReadOnlyList<SourceBlock>)g.ToList()),
+                notes);
         // the blocks that stayed in the text, in reading order, with their final positions
         var placed = text.Blocks.Where(positions.ContainsKey).Select(b => (b.Page, Position: positions[b])).ToList();
         string[] authors = string.IsNullOrWhiteSpace(doc.Information.Author) ? [] : [doc.Information.Author.Trim()];
         var toc = new List<TocEntry>();
         if (doc.TryGetBookmarks(out var bookmarks))
             AddBookmarks(bookmarks.Roots, level: 1, layout.Pages.Count, placed, toc);
-        return new Book(title, chapters, authors, toc);
+        // bookmarks win; when none of them leads anywhere, the headings are the table of contents
+        return new Book(title, chapters, authors, toc.Count > 0 ? toc : headingToc);
     }
 
     /// <summary>
@@ -91,6 +105,7 @@ public static class PdfBookReader
     {
         var paragraphs = new List<SourceBlock>();
         bool lastIsHeading = false;
+        bool lastIsSizeHeading = false;
         var metrics = new PdfBookMetrics(layout);
         var pages = layout.Pages.Select(page => PdfFootnotes.DetachMarks(CleanPage(page), metrics)).ToList();
         PdfPageZones.Clean(pages, metrics);
@@ -100,12 +115,14 @@ public static class PdfBookReader
         for (int i = 0; i < pages.Count; i++)
             PdfFootnoteMarks.Link(pages[i], notes.Where(n => n.Page == numbers[i]).ToList(), metrics, linked);
 
+        for (int i = 0; i < pages.Count; i++) pages[i] = PdfHeadings.JoinDropCaps(pages[i], metrics.BodySize);
+        var headings = PdfHeadings.Find(pages, metrics.BodySize);
         var widths = FullWidths(pages);
         var pending = new List<string>();   // loose notes of pages without body text
         for (int i = 0; i < pages.Count; i++)
         {
             var loose = notes.Where(n => n.Page == numbers[i] && !linked.Contains(n.Key)).Select(n => n.Key).ToList();
-            var page = SplitPage(pages[i], widths[i], rules, numbers[i]);
+            var page = SplitPage(pages[i], widths[i], rules, numbers[i], headings, metrics);
             if (page.Count == 0)
             {
                 pending.AddRange(loose);
@@ -113,17 +130,23 @@ public static class PdfBookReader
             }
 
             // the page end only ends a paragraph when a sentence or a heading ends there
-            bool joins = paragraphs.Count > 0 && !(lastIsHeading && !ContinuesIn(Visible(page[0].Block.Text)))
+            bool joins = paragraphs.Count > 0 && !lastIsSizeHeading
+                         && !(lastIsHeading && !ContinuesIn(Visible(page[0].Block.Text)))
                          && !page[0].IsHeading && !rules.EndsSentence(Visible(paragraphs[^1].Text));
             var first = joins ? paragraphs[^1] : page[0].Block;   // holds the first body text of the page
             if (joins)
             {
                 Append(paragraphs[^1], page[0].Block, rules);
                 lastIsHeading = false;
+                lastIsSizeHeading = false;
                 page.RemoveAt(0);
             }
             paragraphs.AddRange(page.Select(p => p.Block));
-            if (page.Count > 0) lastIsHeading = page[^1].IsHeading;
+            if (page.Count > 0)
+            {
+                lastIsHeading = page[^1].IsHeading;
+                lastIsSizeHeading = page[^1].BySize;
+            }
 
             first.LooseNotes.AddRange(pending);
             pending.Clear();
@@ -208,29 +231,35 @@ public static class PdfBookReader
     }
 
     /// <summary>
-    /// A paragraph of one page; a heading is never joined with other text. <see cref="IsHeading"/> is the text-level
-    /// guess (a short line), not a <see cref="SourceBlock.HeadingLevel"/>.
+    /// A paragraph of one page; a heading is never joined with other text. <see cref="IsHeading"/> is true for a size
+    /// heading and for the text-level guess (a short line); only a size heading is <see cref="BySize"/>, and it is
+    /// never joined, whatever follows it.
     /// </summary>
-    private readonly record struct PageParagraph(SourceBlock Block, bool IsHeading);
+    private readonly record struct PageParagraph(SourceBlock Block, bool IsHeading, bool BySize);
 
     /// <summary>
     /// A clearly shorter line that ends a sentence usually ends a paragraph; an empty line always does. A short line
     /// without a sentence end that starts a paragraph is a heading, a paragraph of its own, unless the line itself or
     /// the next line starts in lower case: then the sentence goes on. The length and sentence tests see the visible
-    /// text, without reference slots.
+    /// text, without reference slots. A line larger than the body text (<paramref name="headings"/>) is a heading
+    /// with a level of its own; consecutive heading lines of one level are one heading. The short-line guess gets the
+    /// body heading level. On a page with a steady left edge, an indented line starts a paragraph when the line before
+    /// it ends a sentence and the line after it is back at the edge (<see cref="PdfIndents"/>).
     /// </summary>
-    private static List<PageParagraph> SplitPage(List<PdfLine> lines, int fullWidth, TextRules rules, int page)
+    private static List<PageParagraph> SplitPage(List<PdfLine> lines, int fullWidth, TextRules rules, int page,
+                                                 PdfHeadings headings, PdfBookMetrics metrics)
     {
         var paragraphs = new List<PageParagraph>();
         var sb = new System.Text.StringBuilder();
         var references = new List<string>();   // the note keys of the slots in sb, in order
         string prev = "";
+        var steadyLeft = metrics.SteadyLeft(page);
 
-        void Add(string text, bool isHeading, IEnumerable<string> keys)
+        void Add(string text, bool isHeading, IEnumerable<string> keys, int level = 0, bool bySize = false)
         {
-            var block = new SourceBlock(text) { Page = page };
+            var block = new SourceBlock(text, level) { Page = page };
             block.References.AddRange(keys);
-            paragraphs.Add(new PageParagraph(block, isHeading));
+            paragraphs.Add(new PageParagraph(block, isHeading, bySize));
         }
 
         void Flush()
@@ -247,6 +276,27 @@ public static class PdfBookReader
             var visible = Visible(line);
             if (line.Length == 0) { Flush(); prev = ""; continue; }
 
+            int level = headings.LevelOf(lines[i]);
+            if (level > 0)
+            {
+                Flush();
+                var heading = line;
+                var keys = new List<string>(lines[i].References);
+                while (i + 1 < lines.Count && lines[i + 1].Text.Length > 0 && headings.LevelOf(lines[i + 1]) == level)
+                {
+                    i++;
+                    heading = Join(heading, lines[i].Text, rules);
+                    keys.AddRange(lines[i].References);
+                }
+                Add(Collapsed(heading), isHeading: true, keys, level, bySize: true);
+                prev = "";
+                continue;
+            }
+
+            var next = i + 1 < lines.Count ? lines[i + 1] : null;
+            if (sb.Length > 0 && rules.EndsSentence(prev)
+                && PdfIndents.StartsParagraph(lines[i], next, steadyLeft, metrics.BodySize)) Flush();
+
             bool prevIsShort = prev.Length > 0 && prev.Length < fullWidth * 0.75;
             if (sb.Length > 0 && rules.EndsSentence(prev) && prevIsShort && rules.StartsParagraph(visible)) Flush();
 
@@ -254,7 +304,7 @@ public static class PdfBookReader
                 && !EndsHyphenated(visible) && !ContinuesIn(visible)
                 && !(i + 1 < lines.Count && ContinuesIn(Visible(lines[i + 1].Text))))
             {
-                Add(Collapsed(line), isHeading: true, lines[i].References);
+                Add(Collapsed(line), isHeading: true, lines[i].References, headings.BodyHeadingLevel);
                 prev = "";
                 continue;
             }
