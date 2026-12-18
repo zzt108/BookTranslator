@@ -31,3 +31,8 @@ Scenario filter: `dotnet test tests/BookTranslator.Specs --filter "Name~TheTitle
   *Verification:* the old entry is gone, the new one is there.
 
 Manual check: none (spec §5). Offered at the end: import the Dream Yoga PDF and read the title on the project card.
+
+## Follow-up from review.md (Phase 5 skipped by the user)
+
+- [x] **T7. F3: combining-characters row.** PDF row: 14 x "Cafe" + U+0301 joined by spaces (83 chars, 69 text elements,
+  no separator) is kept. *Verification:* `Name~TheTitleOfA` green (42); the row would go red if `Resolve` counted `string.Length`.

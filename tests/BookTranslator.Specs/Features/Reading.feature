@@ -1055,6 +1055,7 @@ Feature: Reading
         | "Microsoft Word - Joe Hill - A szív alakú doboz" | "A szív alakú doboz -- Joe Hill.pdf" | "A szív alakú doboz" |
         | "microsoft word - Memo"      | "Memo.pdf"                                          | "Memo"                |
         | "Microsoft Word is a program" | "x.pdf"                                            | "Microsoft Word is a program" |
+        | "Café Café Café Café Café Café Café Café Café Café Café Café Café Café" | "x.pdf" | "Café Café Café Café Café Café Café Café Café Café Café Café Café Café" |
 
     Scenario Outline: The title of a DOCX source
       Given a source DOCX titled <metadata> by the author (null)
