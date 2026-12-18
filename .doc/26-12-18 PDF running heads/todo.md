@@ -6,7 +6,7 @@ Scenarios use `Given a source PDF with the lines:` (columns `page`, `line`, `siz
 `Given a PDF page with the lines:`. Every scenario states the exact paragraph list. Filter for one rule:
 `dotnet test tests/BookTranslator.Specs --filter "Name~PdfPageNumbers"` (check the count is not 0).
 
-- [ ] **T1 (admin).** Open the draft PR (`gh pr create --draft`) after the first commit of this folder; create the empty
+- [x] **T1 (admin).** Open the draft PR (`gh pr create --draft`) after the first commit of this folder; create the empty
   marker `.version/pr-<N>` with the PR number; it goes in with the next commit.
   *Verification:* the PR exists and is a draft; `.version/pr-<N>` is in the working tree.
 - [ ] **T2. Rule block and scenario 1 (red).** Add `Rule: Reading.PdfPageNumbers` with its approved description and the
