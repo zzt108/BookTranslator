@@ -30,6 +30,25 @@ public sealed class PdfBookMetricsTests
     }
 
     [Test]
+    public void TheSizeJitterIsHalfTheSpreadOfTheCentralBodyLetterSizes()
+    {
+        // letters of 10.2 to 11.1 pt around an 11 pt body: the central 80 % span 10.2..11.1
+        var layout = Layout(Page(1,
+            Line("aaaa", 10.2, 25, 700), Line("bbbb", 10.9, 25, 686), Line("cccc", 11.1, 25, 672),
+            Line("dddd", 11.0, 25, 658), Line("eeee", 10.4, 25, 644), Line("HEAD", 20, 25, 620)));
+
+        new PdfBookMetrics(layout).SizeJitter.Should().BeApproximately(0.45, 1e-9);
+    }
+
+    [Test]
+    public void APdfWithOneBodySizeHasNoSizeJitter()
+    {
+        var layout = Layout(Page(1, Line("aaaa", 12, 25, 700), Line("bbbb", 12, 25, 686), Line("HEAD", 20, 25, 660)));
+
+        new PdfBookMetrics(layout).SizeJitter.Should().Be(0);
+    }
+
+    [Test]
     public void LinePitchIsTheMedianBaselineDistance()
     {
         var layout = Layout(Page(1, Line("aaaa", 12, 25, 700), Line("bbbb", 12, 25, 686), Line("cccc", 12, 25, 672),

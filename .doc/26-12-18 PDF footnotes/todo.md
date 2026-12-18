@@ -72,6 +72,9 @@ chapters and indent follow.
 - [x] **T12. `PdfHeadings`:** size headings, level clusters, drop caps, body-size headings (spec 3.5).
   **Rule:** `Reading.PdfHeadings` (H1–H8). **Verification:** scenarios H1–H8 green; H7 shows today's scenarios
   unchanged.
+  No fixed pt thresholds (2026-12-18): `ClusterWidth` 1 pt → `max(SizeJitter, 0.1 × BodySize)`; `MarkRise` -0.5 pt →
+  `MarkDropRatio` 1/24 × body; `SizeBin` 0.5 pt → 1/24 × median letter size; `SteadyTolerance`/`EdgeTolerance` 2 pt →
+  `EdgeToleranceRatio` 1/6 × body.
 - [x] **T13a (done early). `Read` wires `NoteCollector` and bookmark TOC positions.** Page-group chapters go through
   `NoteCollector.Collect` (notes at the chapter end, `[^n]` marks); a bookmark targets the first placed block starting
   on its page or later, at its position from `Positions` (no `pageStarts`). **Verification:** the footnote scenarios

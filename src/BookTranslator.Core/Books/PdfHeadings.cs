@@ -10,8 +10,11 @@ internal sealed class PdfHeadings
     /// <summary>A line is a heading line when its size is larger than this multiple of the body size.</summary>
     public const double HeadingSizeRatio = 1.2;
 
-    /// <summary>Heading sizes that are at most this many points apart are one cluster (one level).</summary>
-    public const double ClusterWidth = 1.0;
+    /// <summary>
+    /// The smallest cluster width, as a share of the body size: heading sizes this close are one level even in a PDF
+    /// without size jitter (spec 3.5). A book whose <see cref="PdfBookMetrics.SizeJitter"/> is larger uses that.
+    /// </summary>
+    public const double MinClusterWidthRatio = 0.1;
 
     /// <summary>A drop cap is at least this multiple of the body size.</summary>
     public const double DropCapSizeRatio = 2.0;
@@ -37,19 +40,23 @@ internal sealed class PdfHeadings
         BodyHeadingLevel = clusters.Count == 0 ? 0 : clusters.Max(c => c.Level) + 1;
     }
 
-    /// <summary>Clusters the sizes of the heading lines of all pages into levels (largest size = level 1).</summary>
-    public static PdfHeadings Find(IReadOnlyList<List<PdfLine>> pages, double bodySize)
+    /// <summary>
+    /// Clusters the sizes of the heading lines of all pages into levels (largest size = level 1). Sizes at most
+    /// <see cref="ClusterWidth"/> apart are one cluster.
+    /// </summary>
+    public static PdfHeadings Find(IReadOnlyList<List<PdfLine>> pages, double bodySize, double sizeJitter)
     {
+        double width = ClusterWidth(bodySize, sizeJitter);
         var found = new List<(double Size, int Page)>();
         if (bodySize > 0)
             for (int i = 0; i < pages.Count; i++)
                 found.AddRange(pages[i].Where(l => IsHeadingSize(l, bodySize)).Select(l => (l.Size, i)));
 
-        // sizes from the largest down; a size within ClusterWidth of the one before joins its cluster
+        // sizes from the largest down; a size within the cluster width of the one before joins its cluster
         var clusters = new List<(double Max, double Min, HashSet<int> Pages)>();
         foreach (var (size, page) in found.OrderByDescending(f => f.Size))
         {
-            if (clusters.Count > 0 && clusters[^1].Min - size <= ClusterWidth + Epsilon)
+            if (clusters.Count > 0 && clusters[^1].Min - size <= width + Epsilon)
             {
                 clusters[^1] = (clusters[^1].Max, size, clusters[^1].Pages);
                 clusters[^1].Pages.Add(page);
@@ -69,6 +76,13 @@ internal sealed class PdfHeadings
         }
         return new PdfHeadings(bodySize, levels);
     }
+
+    /// <summary>
+    /// The width of a size cluster, in points of this book: the book's size jitter (how much one printed size wobbles in
+    /// the extraction), but at least <see cref="MinClusterWidthRatio"/> × body size.
+    /// </summary>
+    public static double ClusterWidth(double bodySize, double sizeJitter) =>
+        Math.Max(sizeJitter, MinClusterWidthRatio * bodySize);
 
     /// <summary>The heading level of a line by its size; 0 for a line that is not a heading by size.</summary>
     public int LevelOf(PdfLine line)

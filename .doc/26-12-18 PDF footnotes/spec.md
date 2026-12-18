@@ -109,11 +109,17 @@ Bold/italic come from the font name (`Bold`, `Italic`, `Oblique`) or the letter'
 
 ### 3.3 Metrics (`PdfBookMetrics`)
 
-- `BodySize`: the most common letter size of the book, by letter count, in 0.5 pt bins. Book-wide, not per page
-  (OCR size jitter, "The Turning Point": many body lines at 10–11 pt for 12 pt).
+- No rule threshold is a fixed number of points: each is derived from the book's own sizes or is a share of
+  `BodySize` / `LinePitch`, so the same page scaled to another body size reads the same.
+- `BodySize`: the most common letter size of the book, by letter count: letters are binned in bins of 1/24 of the
+  book's median letter size (`SizeBinRatio`; 0.5 pt at 12 pt), and the body size is the median letter size of the
+  fullest bin. Book-wide, not per page (OCR size jitter, "The Turning Point": many body lines at 10–11 pt for 12 pt).
+- `SizeJitter`: how much one printed size wobbles in this book's extraction: half the spread of the central 80 % of
+  the letter sizes within `HeadingSizeRatio` of `BodySize` either way (0 for a PDF with one exact body size; "The
+  Turning Point" 1 pt, "Antwort auf Hiob" 0.45 pt).
 - `LinePitch`: median distance between baselines of consecutive body-size lines.
 - Per page `SteadyLeft`: the most common left edge of the page's body lines when at least 80 % of them lie within
-  2 pt of it; otherwise none (ragged OCR page).
+  `EdgeToleranceRatio` (1/6) × `BodySize` of it (2 pt at a 12 pt body); otherwise none (ragged OCR page).
 
 ### 3.4 Zones (`PdfPageZones`) — rules (d) and (a)
 
@@ -139,7 +145,10 @@ The thresholds are named constants (`FootnoteSizeRatio`, `GapPitches`, …); Pha
 
 - A body line with `Size` > 1.2 × `BodySize` is a heading line; consecutive heading lines of one level form one
   heading.
-- Levels: heading sizes are clustered (sizes within 1 pt are one cluster). Clusters found on at least two pages are
+- Levels: heading sizes are clustered: from the largest down, a size at most the cluster width below the smallest
+  size of the cluster before joins it. Cluster width = `max(SizeJitter, MinClusterWidthRatio × BodySize)`, with
+  `MinClusterWidthRatio` = 0.1 (data-driven: an OCR book whose sizes wobble more gets wider clusters; a clean PDF
+  still joins sizes within a tenth of the body size, 1.2 pt at 12 pt). Clusters found on at least two pages are
   levels 1, 2, … from the largest down. A cluster found on one page only (title page) gets the lowest level + 1.
   If no cluster spans two pages (a short PDF), the clusters are levels 1, 2, … from the largest down.
 - Drop cap: a heading line of 1–2 letters, ≥ 2 × `BodySize`, whose vertical span overlaps the next body line(s) — it
@@ -157,7 +166,7 @@ The thresholds are named constants (`FootnoteSizeRatio`, `GapPitches`, …); Pha
   `SentenceGlue`). A continuation block is joined to the last note of the page before. Key: `p{page}:{label}:{k}` (k-th
   note with that label on the page).
 - Marks: in body lines, (1) a run of digits whose letters are < 0.75 × `BodySize` and whose baseline is not more than
-  `MarkRise` (-0.5 pt) below the line's baseline, so an OCR mark sitting on the baseline counts too, or a separate raised-digit line overlapping a body line vertically, attached at its horizontal
+  `MarkDropRatio` (1/24) × `BodySize` below the line's baseline (0.5 pt at a 12 pt body), so an OCR mark sitting on the baseline counts too, or a separate raised-digit line overlapping a body line vertically, attached at its horizontal
   position; (2) a `*`, `**`, `†`, `‡` glued to the end of a word — but only when the same page has a note with that
   label. The k-th mark of a label pairs with the k-th note of that label on the page. The mark is replaced by
   `SourceBlock.ReferenceSlot` and its key is added to the block's `References` in slot order.
@@ -171,7 +180,7 @@ The thresholds are named constants (`FootnoteSizeRatio`, `GapPitches`, …); Pha
 
 - `SplitPage` runs over the body lines (text with slots); new: with a `SteadyLeft`, a line indented by 0.5–4 ×
   `BodySize` starts a paragraph when the previous line ends a sentence and the next line is back at `SteadyLeft`
-  (rule e). Headings from 3.5 are paragraphs of their own.
+  (within `EdgeToleranceRatio` × `BodySize`, the tolerance of 3.3) (rule e). Headings from 3.5 are paragraphs of their own.
 - `EndsSentence`, `EndsHyphenated`, `ContinuesIn`, `FullWidths` see `Visible(text)`, the text **without** reference
   slots. `Join` removes the hyphen before any trailing slots (the slot stays, `References` stay in step) and glues
   with `SentenceGlue` after them.
@@ -204,7 +213,7 @@ The thresholds are named constants (`FootnoteSizeRatio`, `GapPitches`, …); Pha
 ## 4. Edge Cases & Risks
 
 - **OCR size jitter** ("The Turning Point": body lines at 10–11 pt for 12 pt): body size is book-wide; the footnote
-  test needs gap **and** label **and** size; heading needs > 1.2 × body; level clusters span 1 pt.
+  test needs gap **and** label **and** size; heading needs > 1.2 × body; level clusters span the book's size jitter, at least 0.1 × body.
 - **Lost marks** (Hiob p20: superscript `1` read as `'`): the note is kept without a link; counted in `ReadNote`.
 - **A 9 pt table above a 9 pt footnote** (Turning Point p40): only the lines below the last big gap with a label are
   the block; the table stays text. A table directly on a note without a gap → the whole run fails the label test at
@@ -273,8 +282,9 @@ and read it with `When the source book is read`. The existing string-level scena
 - **Reading.PdfPageJoin** (changed, one sentence added): … Footnotes do not count: the join steps over them.
 - **Reading.PdfHeadings** (changed): A line clearly larger than the book's body text is a heading: a paragraph of its
   own, never joined; consecutive heading lines of one size are one heading. Its level follows its size: the largest
-  size found on at least two pages is level 1, the next level 2; sizes within 1 pt are one level. A size found on one
-  page only is a heading of the lowest level; where no size is found on two pages, the sizes are levels from the
+  size found on at least two pages is level 1, the next level 2; sizes that differ by no more than the book's own
+  size wobble (at least a tenth of the body size) are one level. A size found on one page only is a heading of the
+  lowest level; where no size is found on two pages, the sizes are levels from the
   largest down. A drop cap (one or two large letters at the start of a paragraph) is no
   heading: it is joined to the first word beside it without a space. Where the book has no larger lines, a single
   short line without a sentence end … (today's wording) is a heading.
@@ -298,7 +308,7 @@ and read it with `When the source book is read`. The existing string-level scena
 | Reading.PdfFootnotes | New | F1 p1 `Jung wrote{1} that` · gap · 8 pt `1. Letter.` / p2 `it was late.` → `Jung wrote[^1] that it was late.`, `[^1] Letter.` · F2 note `1. Sach. 4,` + `10.` → `[^1] Sach. 4, 10.` · F3 9 pt table, then gap + 9 pt `* The term` → table stays text, note leaves · F4 small block below gap, no label, no note on the page before → text · F5 p1 note `* The term` / p2 bottom, no label: `of smaller units.` → `[^1] The term of smaller units.` · F6 9 pt quote mid-page → text · F7 note without mark → `[^1] …` at chapter end, no mark in text · F8 p1 note `1. Sach. 4, 10.` (complete), p2 small unlabelled block `Fig. 3` → text | — | Reading.feature |
 | Reading.PdfFootnoteMarks | New | M1 `holistic,* and` + `* The term` → `holistic,[^1] and` · M2 two `*` marks, two `*` notes → in order · M3 `*` in text, no `*` note → `*` stays · M4 raised `2` on its own extracted line → a mark, not a page number · M5 `{1}` on p1 and p2 → `[^1]`, `[^2]` · M6 two marks, one note of that label → first pairs, second stays text · M7 hyphenated line end `trans-{1}` / `lation` → `trans[^1]lation`: hyphen removed, mark kept once | — | Reading.feature |
 | Reading.PdfPageJoin | Changed | J1 p1 `there were` + note at bottom / p2 `times.` → `there were times.`, then the note | — | Reading.feature |
-| Reading.PdfHeadings | Changed | H1 18 pt `Chapter One` + 12 pt body → heading paragraph · H2 18 pt `THE TURNING` + `POINT` → `THE TURNING POINT` · H3 20 pt on 2 pages, 14 pt on 3 → levels 1, 2 · H4 17 and 18 pt → one level · H5 31 pt `M` + body `it diesem Buch` → `Mit diesem Buch` · H6 59 pt on p1 only, 18 pt on 5 pages → level 1 = 18 pt, title lowest · H7 no larger lines → today's scenarios unchanged · H8 3-page PDF, 18 pt heading on p1, 14 pt on p2 and p3 each once → levels 1, 2 | — | Reading.feature |
+| Reading.PdfHeadings | Changed | H1 18 pt `Chapter One` + 12 pt body → heading paragraph · H2 18 pt `THE TURNING` + `POINT` → `THE TURNING POINT` · H3 20 pt on 2 pages, 14 pt on 3 → levels 1, 2 · H4 17 and 18 pt at a 12 pt body → one level · H5 31 pt `M` + body `it diesem Buch` → `Mit diesem Buch` · H6 59 pt on p1 only, 18 pt on 5 pages → level 1 = 18 pt, title lowest · H7 no larger lines → today's scenarios unchanged · H8 3-page PDF, 18 pt heading on p1, 14 pt on p2 and p3 each once → levels 1, 2 | — | Reading.feature |
 | Reading.PdfChapters | New | C1 18 pt headings on p1 and p3 → 2 chapters starting with them · C2 body before the first heading → own chapter · C3 no headings → page groups | — | Reading.feature |
 | Reading.Toc | Changed | C4 headings, no bookmarks → TOC from headings with levels · C5 bookmarks and headings → TOC from bookmarks, chapters from headings | Bookmark wins: decided 2026-12-18 | Reading.feature |
 | Reading.PdfRunningHeaders | Changed | R1 10 pt `CRISIS AND TRANSFORMATION` on top of p1 and p2 below a gap → dropped · R2 `58` below the last body line (`… Discourse on the` / `58`) → gone, sentence joins the next page · R3 `in 1912` at a body line end → stays · R4 chapter heading on top of a page, not repeated → stays · R5 `XX` on top of a page → stays · R6 tight layout, `58` as the last line at normal pitch, no gap → gone · R7 digits-only line in the middle of a page → stays | — | Reading.feature |

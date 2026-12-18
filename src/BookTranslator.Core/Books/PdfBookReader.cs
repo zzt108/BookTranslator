@@ -116,7 +116,7 @@ public static class PdfBookReader
             PdfFootnoteMarks.Link(pages[i], notes.Where(n => n.Page == numbers[i]).ToList(), metrics, linked);
 
         for (int i = 0; i < pages.Count; i++) pages[i] = PdfHeadings.JoinDropCaps(pages[i], metrics.BodySize);
-        var headings = PdfHeadings.Find(pages, metrics.BodySize);
+        var headings = PdfHeadings.Find(pages, metrics.BodySize, metrics.SizeJitter);
         var widths = FullWidths(pages);
         var pending = new List<string>();   // loose notes of pages without body text
         for (int i = 0; i < pages.Count; i++)

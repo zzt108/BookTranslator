@@ -1,29 +1,57 @@
 namespace BookTranslator.Core.Books;
 
 /// <summary>
-/// Book-wide measures of a PDF layout: the body size, the line pitch and, per page, the steady left edge of the body
-/// lines. Pages and lines without geometry (page fallback) are ignored.
+/// Book-wide measures of a PDF layout: the body size, its size jitter, the line pitch and, per page, the steady left
+/// edge of the body lines. Pages and lines without geometry (page fallback) are ignored. Every measure scales with the
+/// book: no threshold is a fixed number of points (spec 3.3).
 /// </summary>
 public sealed class PdfBookMetrics
 {
-    private const double SizeBin = 0.5;
-    private const double SteadyShare = 0.8;
-    private const double SteadyTolerance = 2.0;
+    /// <summary>The width of a size bin, as a share of the book's median letter size (0.5 pt at 12 pt).</summary>
+    public const double SizeBinRatio = 1.0 / 24;
 
+    /// <summary>
+    /// How far from the steady left edge a body line still stands at that edge, as a share of the body size (2 pt at a
+    /// 12 pt body). Used for the steady edge of a page and for the line after an indent (spec 3.7).
+    /// </summary>
+    public const double EdgeToleranceRatio = 1.0 / 6;
+
+    /// <summary>The share of the body lines of a page that must stand at the steady edge.</summary>
+    private const double SteadyShare = 0.8;
+
+    /// <summary>The central share of the letter sizes near the body size whose spread is the size jitter.</summary>
+    private const double JitterShare = 0.8;
+
+    private readonly double _binWidth;
     private readonly Dictionary<int, double> _steadyLeft = [];
 
-    /// <summary>The most common letter size of the book by letter count, in 0.5 pt bins; 0 when there is none.</summary>
+    /// <summary>
+    /// The book's body size: the median letter size of the most common size bin (bins of <see cref="SizeBinRatio"/> ×
+    /// the median letter size, by letter count); 0 when there is none.
+    /// </summary>
     public double BodySize { get; }
+
+    /// <summary>
+    /// How much the extracted size of one printed size wobbles in this book: half the spread of the central
+    /// <see cref="JitterShare"/> of the letter sizes near the body size (within the heading ratio either way). 0 for a
+    /// PDF whose body letters all have one size.
+    /// </summary>
+    public double SizeJitter { get; }
 
     /// <summary>Median distance between the baselines of consecutive body-size lines; 0 when there is none.</summary>
     public double LinePitch { get; }
 
     public PdfBookMetrics(PdfBookLayout layout)
     {
-        BodySize = MostCommonSize(layout);
-        LinePitch = MedianPitch(layout, BodySize);
+        var sizes = layout.Pages.SelectMany(p => p.Lines).SelectMany(l => l.Words).SelectMany(w => w.Letters)
+            .Where(l => l.Size > 0 && !char.IsWhiteSpace(l.Value)).Select(l => l.Size).OrderBy(s => s).ToList();
+        _binWidth = sizes.Count == 0 ? 0 : Median(sizes) * SizeBinRatio;
+        BodySize = MostCommonSize(sizes);
+        SizeJitter = Jitter(sizes, BodySize);
+        LinePitch = MedianPitch(layout);
+        double tolerance = EdgeToleranceRatio * BodySize;
         foreach (var page in layout.Pages)
-            if (SteadyLeftOf(page, BodySize) is { } left) _steadyLeft[page.Number] = left;
+            if (SteadyLeftOf(page, tolerance) is { } left) _steadyLeft[page.Number] = left;
     }
 
     /// <summary>The steady left edge of the body lines of a page, or null for a ragged page.</summary>
@@ -32,44 +60,52 @@ public sealed class PdfBookMetrics
     /// <summary>A size of 0 (a line without geometry, page fallback) counts as body size.</summary>
     public bool IsBodySize(double size) => size <= 0 || (BodySize > 0 && Bin(size) == Bin(BodySize));
 
-    private static double Bin(double size) => Math.Round(size / SizeBin) * SizeBin;
+    private double Bin(double size) => Math.Round(size / _binWidth);
 
-    private static double MostCommonSize(PdfBookLayout layout)
+    private static double Median(List<double> sorted) => sorted[sorted.Count / 2];
+
+    private double MostCommonSize(List<double> sorted)
     {
-        var counts = new Dictionary<double, int>();
-        foreach (var letter in layout.Pages.SelectMany(p => p.Lines).SelectMany(l => l.Words).SelectMany(w => w.Letters))
-        {
-            if (letter.Size <= 0 || char.IsWhiteSpace(letter.Value)) continue;
-            double bin = Bin(letter.Size);
-            counts[bin] = counts.GetValueOrDefault(bin) + 1;
-        }
-        return counts.Count == 0 ? 0 : counts.OrderByDescending(c => c.Value).ThenBy(c => c.Key).First().Key;
+        if (sorted.Count == 0) return 0;
+        var best = sorted.GroupBy(Bin).OrderByDescending(g => g.Count()).ThenBy(g => g.Key).First();
+        return Median(best.ToList());
     }
 
-    private static IEnumerable<PdfLine> BodyLines(PdfPageLayout page, double bodySize) =>
-        page.Lines.Where(l => l.HasGeometry && bodySize > 0 && Bin(l.Size) == Bin(bodySize));
+    private static double Jitter(List<double> sorted, double bodySize)
+    {
+        var near = sorted.Where(s => s >= bodySize / PdfHeadings.HeadingSizeRatio
+                                     && s <= bodySize * PdfHeadings.HeadingSizeRatio).ToList();
+        if (near.Count == 0) return 0;
+        double tail = (1 - JitterShare) / 2;
+        double low = near[(int)(tail * near.Count)];
+        double high = near[Math.Min(near.Count - 1, (int)((1 - tail) * near.Count))];
+        return (high - low) / 2;
+    }
 
-    private static double MedianPitch(PdfBookLayout layout, double bodySize)
+    private IEnumerable<PdfLine> BodyLines(PdfPageLayout page) =>
+        page.Lines.Where(l => l.HasGeometry && BodySize > 0 && Bin(l.Size) == Bin(BodySize));
+
+    private double MedianPitch(PdfBookLayout layout)
     {
         var pitches = new List<double>();
         foreach (var page in layout.Pages)
         {
-            var baselines = BodyLines(page, bodySize).Select(l => l.Baseline).OrderByDescending(b => b).ToList();
+            var baselines = BodyLines(page).Select(l => l.Baseline).OrderByDescending(b => b).ToList();
             for (int i = 1; i < baselines.Count; i++) pitches.Add(baselines[i - 1] - baselines[i]);
         }
         if (pitches.Count == 0) return 0;
         pitches.Sort();
-        return pitches[pitches.Count / 2];
+        return Median(pitches);
     }
 
-    private static double? SteadyLeftOf(PdfPageLayout page, double bodySize)
+    private double? SteadyLeftOf(PdfPageLayout page, double tolerance)
     {
-        var lefts = BodyLines(page, bodySize).Select(l => l.Left).ToList();
+        var lefts = BodyLines(page).Select(l => l.Left).ToList();
         if (lefts.Count == 0) return null;
         // the most common left edge: the one with the most lines within the tolerance
-        double best = lefts.OrderByDescending(x => lefts.Count(y => Math.Abs(y - x) <= SteadyTolerance))
+        double best = lefts.OrderByDescending(x => lefts.Count(y => Math.Abs(y - x) <= tolerance))
             .ThenBy(x => x).First();
-        int near = lefts.Count(x => Math.Abs(x - best) <= SteadyTolerance);
+        int near = lefts.Count(x => Math.Abs(x - best) <= tolerance);
         return near >= SteadyShare * lefts.Count ? best : null;
     }
 }

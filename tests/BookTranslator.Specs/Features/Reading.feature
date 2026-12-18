@@ -360,7 +360,7 @@ Feature: Reading
       Then the chapters are "Count up to 1984 and then stop."
 
   Rule: Reading.PdfHeadings
-    A line clearly larger than the book's body text is a heading: a paragraph of its own, never joined; consecutive heading lines of one size are one heading. Its level follows its size: the largest size found on at least two pages is level 1, the next level 2; sizes within 1 pt are one level. A size found on one page only is a heading of the lowest level; where no size is found on two pages, the sizes are levels from the largest down. A drop cap (one or two large letters at the start of a paragraph) is no heading: it is joined to the first word beside it without a space. Where the book has no larger lines, a single short line without a sentence end that starts a paragraph, does not itself start in lower case and is not followed by a line starting in lower case is a heading: it is a paragraph of its own and is never joined with the text after it or across a page.
+    A line clearly larger than the book's body text is a heading: a paragraph of its own, never joined; consecutive heading lines of one size are one heading. Its level follows its size: the largest size found on at least two pages is level 1, the next level 2; sizes that differ by no more than the book's own size wobble (at least a tenth of the body size) are one level. A size found on one page only is a heading of the lowest level; where no size is found on two pages, the sizes are levels from the largest down. A drop cap (one or two large letters at the start of a paragraph) is no heading: it is joined to the first word beside it without a space. Where the book has no larger lines, a single short line without a sentence end that starts a paragraph, does not itself start in lower case and is not followed by a line starting in lower case is a heading: it is a paragraph of its own and is never joined with the text after it or across a page.
 
     Scenario: A heading after an empty line
       Given a PDF page with the lines:
@@ -519,7 +519,7 @@ Feature: Reading
         | "Chapter B" | 2     | 1       | 5         |
         | "Part Two"  | 1     | 2       | 1         |
 
-    Scenario: Heading sizes within one point are one level
+    Scenario: Heading sizes within a tenth of the body size are one level
       Given a source PDF with the lines:
         | page | line                | size |
         | 1    | "Chapter One"       | 18   |

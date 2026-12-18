@@ -13,10 +13,11 @@ namespace BookTranslator.Core.Books;
 internal static class PdfFootnoteMarks
 {
     /// <summary>
-    /// A small digit whose baseline is more than this many points above the line's baseline counts as a mark. The value
-    /// is negative on purpose: the OCR layer of some scans leaves marks on the baseline (spec 3.6).
+    /// A small digit counts as a mark unless its baseline is more than this share of the body size below the line's
+    /// baseline (0.5 pt at a 12 pt body). Raised and on-the-baseline digits count on purpose: the OCR layer of some
+    /// scans leaves marks on the baseline (spec 3.6).
     /// </summary>
-    public const double MarkRise = -0.5;
+    public const double MarkDropRatio = 1.0 / 24;
 
     private static readonly Regex GluedSymbol = new(@"(?<=[^*†‡])(\*\*|\*|†|‡)$", RegexOptions.CultureInvariant);
 
@@ -112,7 +113,7 @@ internal static class PdfFootnoteMarks
 
     private static bool IsRaisedDigit(PdfLetterInfo letter, double baseline, double bodySize) =>
         char.IsAsciiDigit(letter.Value) && letter.Size > 0 && letter.Size < PdfFootnotes.MarkSizeRatio * bodySize
-        && letter.Baseline > baseline + MarkRise;
+        && letter.Baseline > baseline - MarkDropRatio * bodySize;
 
     private static int OwnerOf(IReadOnlyList<PdfWord> words, PdfMark mark)
     {
