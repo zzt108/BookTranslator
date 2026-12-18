@@ -1,0 +1,86 @@
+# Todo — PDF footnotes and layout model
+
+Spec: `spec.md` (reviewed in `spec-review.md`). One PR, branch `feature/pdf-footnotes`. Feature file for every test
+task: `tests/BookTranslator.Specs/Features/Reading.feature`. Tasks run in this order; each ends with a green
+`dotnet build BookTranslator.slnx` and `dotnet test BookTranslator.slnx`.
+
+Order idea: the footnote fix (the original bug) comes first and gets its own mid-way manual check; headings,
+chapters and indent follow.
+
+## Setup
+
+- [ ] **T1. PR marker.** Create `.version/pr-<N>` (empty) with the draft PR's number; it goes in with the first Phase 3
+  commit. **Verification:** the file exists, the version display shows `v<major>.<N>` after a build.
+
+## Test scaffolding and the line model
+
+- [ ] **T2. Step `Given a source PDF with the lines:`** in `Steps/PdfSteps.cs` (columns `page`, `line`, optional `size`
+  (default 12), `gap`, `x`; `{1}` = raised 6 pt `1`), writes a real PDF with `PdfDocumentBuilder`, then `When the
+  source book is read` as with the existing PDF steps. **Verification:** one new scenario under
+  `Reading.PdfParagraphs` (rule P0, plain two-page text, same paragraphs as today through the old reader) is green.
+- [ ] **T3. Line model `PdfLayout.cs`:** `PdfLetterInfo`, `PdfWord`, `PdfLine`, `PdfPageLayout`, `PdfBookLayout` (spec
+  3.1), no PdfPig types. **Verification:** builds; used by T4.
+- [ ] **T4. `PdfLayoutReader`:** `PdfDocument` → `PdfBookLayout` (Docstrum words/blocks, reading order, bold/italic
+  from font name or flags, size-0 letters and null font name safe) with the per-page fallback to content-order text and
+  a log line (spec 3.2). **Verification:** the T2 scenario reads through it; a unit check with a page whose analysis
+  throws still reads the book (spec §5 "Fallback").
+- [ ] **T5. `PdfBookMetrics`:** `BodySize`, `LinePitch`, per page `SteadyLeft` (spec 3.3). **Verification:** unit
+  checks on a hand-made `PdfBookLayout` (jittered sizes 10–11 pt → body 11 pt bin; ragged page → no `SteadyLeft`).
+
+## Reader core
+
+- [ ] **T6. Reader on the line model.** Internal `Paragraphs(PdfBookLayout, TextRules) : List<SourceBlock>`; the public
+  `PdfPagesToParagraphs(string…)` becomes the adapter over synthetic geometry-less lines; `Visible(text)` helper, `Join`
+  slot-aware; `SourceBlock.Page`; `Read` uses the layout; `PdfReaderVersion` 2 → 3 (spec 3.7, F6, F7). Geometry-less
+  input switches the new rules off. **Verification:** every existing PDF scenario (`Reading.PdfParagraphs`,
+  `PdfHeadings`, `PdfPageJoin`, `PdfRunningHeaders`, `Toc`, drift scenarios) is still green, unchanged.
+- [ ] **T7. Loose notes in `NoteCollector`:** `SourceBlock.LooseNotes`; `Collect` writes them after the block's own
+  notes with the next number and no mark (spec F1). **Verification:** all existing `Reading.Footnotes` scenarios are
+  green; the new scenario F7 follows in T10.
+
+## (a) and (d): zones, footnotes, marks
+
+- [ ] **T8. `PdfPageZones` (page numbers, running headers).** Zones above/below gaps with the first/last line fallback;
+  digits-only page numbers; repeated header/footer by position (spec 3.4 steps 1–2). **Rule:** `Reading.PdfRunningHeaders`
+  (R1–R7). **Verification:** scenarios R1–R7 green, the old running-header scenarios unchanged.
+- [ ] **T9. `PdfFootnotes`, part 1: mark detaching and notes.** Detach raised marks before the zones; footnote block
+  (gap, size, label), notes joined per label, continuation after an unfinished note (spec 3.4 step 3, 3.6 notes).
+  **Rule:** `Reading.PdfFootnotes` (F1–F8), `Reading.PdfPageJoin` (J1). **Verification:** scenarios F1–F8 and J1 green;
+  the same page with `Jung wrote{1} that` / `it was late.` joins into one sentence.
+- [ ] **T10. `PdfFootnotes`, part 2: marks, pairing, loose notes, `ReadNote` counts.** Body marks (raised digit, `*`
+  `†`), k-th mark ↔ k-th note per page, `[^n]` through `NoteCollector`, loose notes (spec 3.6). **Rule:**
+  `Reading.PdfFootnoteMarks` (M1–M7), F7. **Verification:** scenarios M1–M7 and F7 green.
+- [ ] **T11. Mid-way manual check, with the user (the footnote fix only).** Copies of "Antwort auf Hiob" and "The
+  Turning Point" as test books; check M1, M2 and M4 of spec §5 (sentence over the page end whole, notes at the chapter
+  end, `holistic,[^n] and`, header and `38` gone). Thresholds (`FootnoteSizeRatio`, `GapPitches`, …) are tuned here.
+  (manual, with the user) **Verification:** the notes and marks in the output and the log line `PDF footnotes: …` match
+  `manual-check.md`; a mismatch is a finding and this task stays open.
+
+## (b), (c), (e): headings, chapters, indent
+
+- [ ] **T12. `PdfHeadings`:** size headings, level clusters, drop caps, body-size headings (spec 3.5).
+  **Rule:** `Reading.PdfHeadings` (H1–H8). **Verification:** scenarios H1–H8 green; H7 shows today's scenarios
+  unchanged.
+- [ ] **T13. Chapters and TOC.** `HeadingChapters.Build` returns the positions; `Read` chooses headings or page groups;
+  bookmark TOC from `Positions` instead of `pageStarts`; summary comment (spec 3.8). **Rule:** `Reading.PdfChapters`
+  (C1–C3), `Reading.Toc` (C4, C5). **Verification:** scenarios C1–C5 green; EPUB/DOCX/Markdown chapter scenarios
+  unchanged.
+- [ ] **T14. Indent rule:** first-line indent starts a paragraph on a page with a steady left edge (spec 3.7).
+  **Rule:** `Reading.PdfParagraphs` (P1–P5). **Verification:** scenarios P1–P5 green.
+
+## Plumbing, UI hint, docs
+
+- [ ] **T15. `ReadNote`:** `Book.ReadNote`, `BookSource`, `TranslationRun` result (default null, every constructor
+  call checked), `JobRunner` logs it as information (spec §2; log only). **Verification:** a scenario reads a PDF with
+  two notes, one mark lost → `PDF footnotes: 2 notes, 1 linked`; a non-PDF gives null.
+- [ ] **T16. `SourceTab.razor`:** the "PDF pages per chapter" label/hint says it applies only to a PDF without
+  headings. **Verification:** builds; the text shows in the app (checked in T18).
+- [ ] **T17. Rules overview.** Regenerate `.doc/rules-overview.md` (command in `CLAUDE.md`), `Meta` scenarios green.
+  **Verification:** overview lists the new and changed rules; `dotnet test BookTranslator.slnx` all green.
+- [ ] **T18. Guided manual check, full (with the user).** M1–M5 of spec §5 on the two real books: chapters and TOC,
+  0 page ends still cut by a footnote, reading time before/after (judge the cost of the layout analysis; if the
+  import check is slow, make `EnsureBook` read only the first pages). (manual, with the user) **Verification:** all
+  outcomes recorded in `manual-check.md`.
+- [ ] **T19. Docs.** `.doc/plans-issues.md`: close "Footnotes of a PDF book break sentences…", update "PDF
+  leftovers"; add the backlog entries for bold/italic and tables/multi-column; user guide section on PDF sources if it
+  describes chapters per N pages. **Verification:** the entries read right; no stale "pages per chapter" text.
