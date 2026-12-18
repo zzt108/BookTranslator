@@ -102,3 +102,14 @@ the results below are the reader's, not the app's UI.
 
 Finding: heading detection by size accepts too many short body-size or table lines in TP (level-4 "body-size heading"
 lines, spec 3.5), so the TOC is noisy. T18 stays open.
+
+### Run 3b — Turning Point re-run (build with `96bde56`)
+
+User pressed **Save** in the app: `source.md` 13:47:19 (newer than the old 10:40:49), 5 chapters. TOC read with the
+diagnostic (same code): 34 entries (was 89). Note `PDF footnotes: 41 notes, 40 linked`, read time 6.2 s.
+
+| Id | Result | Evidence |
+|---|---|---|
+| Label | not reported | the user did not say what the Source tab label showed |
+| M3 TP | **PASS with known leftovers** | all 12 chapters and the 4 parts are in the TOC at levels 1-2 (`12 -The Passage…` is level 3); table words, ISBN and `■J` junk are gone. Left: 7 cover/title/back-cover lines, `cl^ tL> i`, `P-`, `— Lewis Thomas, President,`, `II` (OCR glyph junk) - logged in `plans-issues.md` |
+| M5 | OK | 6.2 s |

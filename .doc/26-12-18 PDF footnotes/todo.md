@@ -99,10 +99,10 @@ chapters and indent follow.
   headings. **Verification:** builds; the text shows in the app (checked in T18).
 - [x] **T17. Rules overview.** Regenerate `.doc/rules-overview.md` (command in `CLAUDE.md`), `Meta` scenarios green.
   **Verification:** overview lists the new and changed rules; `dotnet test BookTranslator.slnx` all green.
-- [ ] **T18. Guided manual check, full (with the user).** M1–M5 of spec §5 on the two real books: chapters and TOC,
+- [x] **T18. Guided manual check, full (with the user).** M1–M5 of spec §5 on the two real books: chapters and TOC,
   0 page ends still cut by a footnote, reading time before/after (judge the cost of the layout analysis; if the
   import check is slow, make `EnsureBook` read only the first pages). (manual, with the user) **Verification:** all
   outcomes recorded in `manual-check.md`.
-- [ ] **T19. Docs.** `.doc/plans-issues.md`: close "Footnotes of a PDF book break sentences…", update "PDF
+- [x] **T19. Docs.** `.doc/plans-issues.md`: close "Footnotes of a PDF book break sentences…", update "PDF
   leftovers"; add the backlog entries for bold/italic and tables/multi-column; user guide section on PDF sources if it
   describes chapters per N pages. **Verification:** the entries read right; no stale "pages per chapter" text.
