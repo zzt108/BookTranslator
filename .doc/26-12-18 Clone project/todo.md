@@ -55,3 +55,10 @@ Feature file for all test tasks: `tests/BookTranslator.Specs/Features/Projects.f
   - **Verification:** `manual-check.md` records: new project opens with profile B and the next free slug on a second clone; Run tab empty, no output; glossary present; Trial tab shows A's trial column; cloning while a run is active shows the "A job is running" message; log `%LOCALAPPDATA%\BookTranslator\logs\app-YYYYMMDD.log` has no error for these steps.
 
   - **Done:** see `manual-check.md`. Step 11 skipped by the user; the rest ok. Added after the check: numbered default title + duplicate-title warning (service `DefaultCloneTitle`, `IsTitleTaken`; scenarios under `Projects.Clone`).
+
+## Phase 4 follow-ups (`review.md` F1, F2)
+
+- [x] **15. User guide: "Clone a project"** (`docs/user-guide.md`, F1): when to use it, what is copied and what is not, the trials on the Trial tab, the numbered default title; a pointer from step 7 of "Get another model" and from "Where your work is".
+  - **Verification:** the guide names `Clone…` on the project page and is not mixed up with the profile `Clone`.
+- [x] **16. Spec text to the as-built** (`spec.md`, F2): §2/§3 name `DefaultCloneTitle`, `IsTitleTaken`, the duplicate-title warning and `ProjectCloneSteps.cs`; §5 `Projects.Clone` examples match the feature file; §6 flow updated.
+  - **Verification:** spec, rule description in `Projects.feature` and code agree; no code change.

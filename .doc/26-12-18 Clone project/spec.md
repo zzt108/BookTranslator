@@ -10,7 +10,7 @@ loses the glossary, language pair, titles, authors, chunk settings and supportin
 **Goal:** a **Clone** action on the project page makes a new project from an existing one with another profile:
 
 - copied: `source/` (including `source/supporting/`), the settings of `project.json`, `glossary.txt`, and `trials/`;
-- changed: slug, `ProfileId`, `Title` (default `<Title> (<profile name>)`), `CreatedAt`;
+- changed: slug, `ProfileId`, `Title` (default `<Title> (<profile name>)`, with ` 2`, ` 3`... while another project has that title), `CreatedAt`;
 - not copied: `chunks/`, `run.json`, `accepted.json`, `output/`, `archive/`, and every other file. The clone starts with a fresh run.
 
 The copied `trials/` let the clone's Trial tab show the original's trial translations next to the new profile's
@@ -22,11 +22,11 @@ Modify:
 
 - `src/BookTranslator.Core/Projects/ProjectStore.cs`: `IProjectStore.CloneWithProfile(...)` and its `FileProjectStore` implementation (named so it is not mixed up with `IProfileStore.Clone`).
 - `src/BookTranslator.Core/Projects/ProjectSlug.cs`: `FromText(text, exists)`; `Create(fileName, exists)` calls it after removing the folder part and extension. The clone uses `FromText`, because a title is not a file name.
-- `src/BookTranslator.Core/Projects/ProjectService.cs`: `CloneAsync(...)`.
+- `src/BookTranslator.Core/Projects/ProjectService.cs`: `CloneAsync(...)`, `DefaultCloneTitle(slug, profileId)` and `IsTitleTaken(title)` (added after the manual check, see §3).
 - `src/BookTranslator.Core/Projects/ProjectPaths.cs`: `Trials` (the folder that holds all `trials/<profileId>`); `Trial(profileId)` uses it.
 - `src/BookTranslator.App/Components/Pages/Project.razor`: Clone button and panel next to "Delete project…"; `@inject IProfileStore` for the profile list.
 - `tests/BookTranslator.Specs/Features/Projects.feature` (+ generated `.feature.cs`): new rules.
-- `tests/BookTranslator.Specs/Steps/ProjectServiceSteps.cs` (refusals, via `CloneAsync`) and `ProjectSteps.cs` (contents): steps for the new scenarios. The specs use the real `FileProjectStore` over a temp folder, so copying is checked on disk. New: profiles for the service's `FakeProfileStore` (it is built with an empty list today); a step that writes a trial chunk through `ChunkStore`; a step that locks a file in `trials/` with `FileShare.None` (the existing "a file is open" step only shares-read and does not stop a copy); `Then` steps that compare the bytes of every file under `source/` and `trials/` of both projects.
+- `tests/BookTranslator.Specs/Steps/ProjectCloneSteps.cs` (new; refusals via `CloneAsync`, contents, titles) and `ProjectSteps.cs` (the `FromText` slug step): steps for the new scenarios. A new file instead of `ProjectServiceSteps.cs`, because no existing step sets these settings on a stored project or writes a trial or a run for a named slug. The specs use the real `FileProjectStore` over a temp folder, so copying is checked on disk. New: profiles for the clone's service (`ScenarioProfiles`); a step that writes a trial chunk through `ChunkStore`; a step that locks a file in `trials/` with `FileShare.None` (the existing "a file is open" step only shares-read and does not stop a copy); `Then` steps that compare the bytes of every file under `source/` and `trials/` of both projects.
 - `.doc/rules-overview.md`: regenerated, never edited by hand.
 - No other `IProjectStore` implementation or test double exists (`FileProjectStore` only); the interface grows by one member.
 
@@ -51,14 +51,16 @@ TranslationProject CloneWithProfile(string slug, string profileId, string title)
 
 - `jobs.EnsureIdle(slug)` first (a running job uses `source/` and `trials/`), like `Save` and `DeleteAsync`.
 - Unknown profile id (also null or blank): refused with `profiles.Existing(profileId)`, the existing "There is no profile X." message. `ProfileId` is also a folder name (`Trial(profileId)`), so a profile that does not exist is never accepted.
-- Title: `string.IsNullOrWhiteSpace` → replaced by `$"{original.Title} ({profile.Name})"`; otherwise trimmed.
+- Title: `string.IsNullOrWhiteSpace` → replaced by `DefaultCloneTitle(slug, profileId)`; otherwise trimmed and kept as typed, even when another project has it.
+- `DefaultCloneTitle(slug, profileId)`: `$"{original.Title} ({profile.Name})"`, with ` 2`, ` 3`... added while `IsTitleTaken` says another project has it, so a default clone is never a twin of another project in the list (found at the manual check: two clones had the same title, only their slugs differed).
+- `IsTitleTaken(title)`: whether a listed project has this title; edge whitespace and case do not count (`CurrentCultureIgnoreCase`).
 - The copy runs on a worker thread (`Task.Run`), because a book with a big source and many trials can be large.
 - Returns the new project; the clone is not queued and starts nothing.
 
 **UI** (`Project.razor`): a **Clone…** button (disabled while the Source tab has unsaved changes, because the clone copies the saved settings) opens an inline panel (the same pattern as the delete confirmation, with a `_cloning` flag against a second click and a "Cloning…" text): a profile
 `<select>` (all profiles from `IProfileStore.All()`, default the first one that is not the current profile), a title
-text box prefilled with the default title, buttons **Clone** and **Cancel**. After success it navigates to
-`projects/<new slug>`. A refusal (job running, unknown profile) shows its message in the panel, like a failed delete. The panel and its fields reset when `Slug` changes (the page instance is reused), and the default title follows the current project's title.
+text box prefilled with `DefaultCloneTitle` (it follows the profile as long as the user has not typed a title of their own), a warning under it while `IsTitleTaken` (the clone is still made), buttons **Clone** and **Cancel**. After success it navigates to
+`projects/<new slug>`. A refusal (job running, unknown profile) shows its message in the page's `ErrorBox`, like a failed delete; the panel stays open. The panel and its fields reset when `Slug` changes (the page instance is reused), and the default title follows the current project's title.
 
 SOLID: one new method per layer, no new class. Copying logic stays in `FileProjectStore` next to `CreateFrom`/`Delete`; the
 service only guards and names. The UI does not know the folder layout.
@@ -91,7 +93,7 @@ service only guards and names. The UI does not know the folder layout.
 
 | Rule ID | New / Changed | Examples (input → expected) | Open questions | Feature file |
 |---|---|---|---|---|
-| `Projects.Clone` | New | project `"the-hobbit"` with a source file, a supporting source, glossary `"Bilbo = Bilbó"`, From `"English"`, To `"Hungarian"`, `ChunkWords` 500, `PdfPagesPerChapter` 20, `TranslatedTitle` `"A hobbit"`, authors `"Tolkien"`; clone with profile `"p2"` (name `"P2 name"`) and title `"The Hobbit (P2)"` → project `"the-hobbit-p2"` with the same source file, `SourceSha256`, supporting sources, glossary, languages, chunk settings, `PdfPagesPerChapter`, translated title and authors; `ProfileId` `"p2"`; `Title` `"The Hobbit (P2)"`; new `CreatedAt`; the original is unchanged. Title: `""` or `"   "` → `"The Hobbit (P2 name)"`; `"  Hobbit Qwen  "` → `"Hobbit Qwen"`. Slug: taken → `"the-hobbit-p2-2"`; title `"Dune (Qwen3.6 35B)"` → `"dune-qwen3-6-35b"`. A project with no supporting sources, no glossary and no authors → the clone has none, no error | — | `Projects.feature` |
+| `Projects.Clone` | New | project `"the-hobbit"` with a source file, a supporting source, glossary `"Bilbo = Bilbó"`, From `"English"`, To `"Hungarian"`, `ChunkWords` 500, `PdfPagesPerChapter` 20, `TranslatedTitle` `"A hobbit"`, authors `"Tolkien"`; clone with profile `"p2"` (name `"P2 name"`) and title `"The Hobbit (P2)"` → project `"the-hobbit-p2"` with the same source file, `SourceSha256`, supporting sources, glossary, languages, chunk settings, `PdfPagesPerChapter`, translated title and authors; `ProfileId` `"p2"`; `Title` `"The Hobbit (P2)"`; new `CreatedAt`; the original is unchanged. Title: `""`, `"   "` or null → `"The Hobbit (P2 name)"`; `"  Hobbit Qwen  "` → `"Hobbit Qwen"`; a second blank-title clone → `"The Hobbit (P2 name) 2"`, and the next default offered is `"The Hobbit (P2 name) 3"`; a typed `"Twin"` that another project has → kept as `"Twin"` (slug `"twin-2"`). Taken titles: `"Twin"`, `"  twin  "`, `"The Hobbit"` are taken, `"Something else"` is not. Slug: taken → `"the-hobbit-p2-2"`; title `"Dune (Qwen3.6 35B)"` → `"dune-qwen3-6-35b"`. A project with no supporting sources, no glossary and no authors → the clone has none, no error | — | `Projects.feature` |
 | `Projects.CloneContents` | New | original with a run: `chunks/`, `run.json`, `accepted.json`, `output/`, `archive/` → none of them in the clone; original with `trials/p1` (2 chunks) → the clone has `trials/p1` with the same 2 chunks, every file byte for byte the same (also every file under `source/`); original without trials → the clone has none, no error; the original's files are unchanged | — | `Projects.feature` |
 | `Projects.CloneRefused` | New | a job running on the original → refused, the refusal names `"A job is running"` (the existing `EnsureIdle` message), no new folder; unknown profile `"nope"` (also null or blank) → refused, names `"There is no profile nope"`, no new folder; unknown project `"dune"` → refused, names `"Project not found"`; a copy that fails half-way (a file in `trials/` is locked) → refused, no new folder left, the original unchanged | — | `Projects.feature` |
 
@@ -109,7 +111,7 @@ the next slug; cloning while a run is active is refused with a message. Test dat
 title Clone project: data flow
 start
 :User presses "Clone…" on the project page;
-:Pick profile, edit title, press "Clone";
+:Pick profile, edit title (warning if the title is taken), press "Clone";
 :ProjectService.CloneAsync(slug, profileId, title);
 if (job running on slug?) then (yes)
   :refuse, show message;
@@ -118,7 +120,7 @@ elseif (profile exists?) then (no)
   :refuse, show message;
   stop
 endif
-:title blank -> "<Title> (<profile name>)";
+:title blank -> "<Title> (<profile name>)", numbered while taken;
 :FileProjectStore.CloneWithProfile;
 :new slug from the title (ProjectSlug.FromText);
 :copy source/, glossary.txt, trials/;
