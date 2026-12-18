@@ -29,7 +29,8 @@ public sealed class PdfBookMetrics
     /// <summary>The steady left edge of the body lines of a page, or null for a ragged page.</summary>
     public double? SteadyLeft(int pageNumber) => _steadyLeft.TryGetValue(pageNumber, out var left) ? left : null;
 
-    public bool IsBodySize(double size) => BodySize > 0 && Bin(size) == Bin(BodySize);
+    /// <summary>A size of 0 (a line without geometry, page fallback) counts as body size.</summary>
+    public bool IsBodySize(double size) => size <= 0 || (BodySize > 0 && Bin(size) == Bin(BodySize));
 
     private static double Bin(double size) => Math.Round(size / SizeBin) * SizeBin;
 

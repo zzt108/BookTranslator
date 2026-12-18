@@ -29,12 +29,12 @@ chapters and indent follow.
 
 ## Reader core
 
-- [ ] **T6. Reader on the line model.** Internal `Paragraphs(PdfBookLayout, TextRules) : List<SourceBlock>`; the public
+- [x] **T6. Reader on the line model.** Internal `Paragraphs(PdfBookLayout, TextRules) : List<SourceBlock>`; the public
   `PdfPagesToParagraphs(string…)` becomes the adapter over synthetic geometry-less lines; `Visible(text)` helper, `Join`
   slot-aware; `SourceBlock.Page`; `Read` uses the layout; `PdfReaderVersion` 2 → 3 (spec 3.7, F6, F7). Geometry-less
   input switches the new rules off. Note from T4: fallback lines have size 0 (no geometry); treat size 0 as body size. **Verification:** every existing PDF scenario (`Reading.PdfParagraphs`,
   `PdfHeadings`, `PdfPageJoin`, `PdfRunningHeaders`, `Toc`, drift scenarios) is still green, unchanged.
-- [ ] **T7. Loose notes in `NoteCollector`:** `SourceBlock.LooseNotes`; `Collect` writes them after the block's own
+- [x] **T7. Loose notes in `NoteCollector`:** `SourceBlock.LooseNotes`; `Collect` writes them after the block's own
   notes with the next number and no mark (spec F1). **Verification:** all existing `Reading.Footnotes` scenarios are
   green; the new scenario F7 follows in T10.
 
