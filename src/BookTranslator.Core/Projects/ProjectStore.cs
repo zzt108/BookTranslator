@@ -16,6 +16,7 @@ public interface IProjectStore
     void ClearReceived();
     Task<TranslationProject> CreateAsync(string fileName, Stream content, CancellationToken ct);
     void Delete(string slug);
+    TranslationProject CloneWithProfile(string slug, string profileId, string title);
     TranslationProject? Load(string slug);
     void Save(TranslationProject project);
     void SaveSettings(TranslationProject project);
@@ -174,6 +175,45 @@ public sealed class FileProjectStore(Func<string> projectsRoot, IFolderRecycler 
 
     public async Task<TranslationProject> CreateAsync(string fileName, Stream content, CancellationToken ct) =>
         CreateFrom(await ReceiveAsync(fileName, content, ct));
+
+    /// <summary>
+    /// Makes a new project from <paramref name="slug"/> with another profile: copies <c>source/</c>,
+    /// <c>glossary.txt</c> and <c>trials/</c> byte for byte, never the run state. <c>project.json</c> is written
+    /// last, so a failed copy leaves no listed project; the half-made folder is deleted (best effort).
+    /// </summary>
+    public TranslationProject CloneWithProfile(string slug, string profileId, string title)
+    {
+        var original = this.Existing(slug);
+        var from = PathsFor(slug);
+        var newSlug = ProjectSlug.FromText(title, s => Directory.Exists(Path.Combine(projectsRoot(), s)));
+        var to = PathsFor(newSlug);
+        try
+        {
+            Directory.CreateDirectory(to.Root);
+            CopyFolder(from.SourceFolder, to.SourceFolder);
+            if (File.Exists(from.Glossary)) File.Copy(from.Glossary, to.Glossary);
+            CopyFolder(from.Trials, to.Trials);
+            var clone = original with { Slug = newSlug, Title = title, ProfileId = profileId, CreatedAt = _time.GetUtcNow() };
+            Save(clone);
+            return clone;
+        }
+        catch
+        {
+            DeleteFolder(to.Root);
+            throw;
+        }
+    }
+
+    /// <summary>Copies a folder recursively; a folder that does not exist is nothing to copy.</summary>
+    private static void CopyFolder(string from, string to)
+    {
+        if (!Directory.Exists(from)) return;
+        Directory.CreateDirectory(to);
+        foreach (var file in Directory.EnumerateFiles(from))
+            File.Copy(file, Path.Combine(to, Path.GetFileName(file)));
+        foreach (var folder in Directory.EnumerateDirectories(from))
+            CopyFolder(folder, Path.Combine(to, Path.GetFileName(folder)));
+    }
 
     /// <summary>
     /// Moves the whole project folder to the Recycle Bin. Refused, with nothing moved, when there is no such project

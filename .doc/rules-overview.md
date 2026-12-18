@@ -2,7 +2,7 @@
 
 Generated from the feature files. Do not edit by hand: run the tests with UPDATE_RULES_OVERVIEW=1 to regenerate.
 
-✅ 128 · ◐ 1 · ❌ 0 · ⛔ 0 · 🐞 0
+✅ 131 · ◐ 1 · ❌ 0 · ⛔ 0 · 🐞 0
 
 ## Chunking
 
@@ -100,7 +100,7 @@ Generated from the feature files. Do not edit by hand: run the tests with UPDATE
 
 | ID | Rule | Status | Scenarios | Cases | Gaps | Feature |
 |---|---|---|---|---|---|---|
-| Projects.Slug | A project is named after its file: lower case, accents removed, other characters become hyphens, and a number is added when the name is taken. | ✅ | 1 | 6 |  | Projects.feature |
+| Projects.Slug | A project is named after its file: lower case, accents removed, other characters become hyphens, and a number is added when the name is taken. | ✅ | 2 | 8 |  | Projects.feature |
 | Projects.Duplicate | A book is identified by its content, not its name: an upload whose content matches the book of one or more projects is reported as already in those projects and creates no project, unless the user asks for another one. Projects made before the content was recorded are recognized too. | ✅ | 5 | 5 |  | Projects.feature |
 | Projects.Storage | A project lives in a folder named after its slug and keeps the uploaded book under a safe file name: no folder part, no invalid characters, only `.epub`, `.pdf`, `.docx`, `.md`, `.txt` or an `.xml` string table, which is checked when it is received. An empty file is refused, and so is a book that cannot be read or holds no text. A `.md` or `.txt` file that is not UTF-8 text (or UTF-16 with its byte order mark), or that holds a NUL character, is refused. A project loaded from a folder takes that folder's name. An upload is received into a temporary place first and becomes a project only when it is moved into its folder; an upload that is refused, discarded or left over from an earlier run leaves nothing behind. | ✅ | 13 | 34 |  | Projects.feature |
 | Projects.Delete | Deleting a project moves its whole folder to the Recycle Bin under its own name, and the project is gone from the list; a project with a file in use, one that does not exist, or one whose folder from an earlier failed delete is in the way, is refused and nothing is moved. | ✅ | 5 | 6 |  | Projects.feature |
@@ -111,6 +111,9 @@ Generated from the feature files. Do not edit by hand: run the tests with UPDATE
 | Projects.Filter | The project list can be narrowed to the projects whose name contains the filter text, ignoring case, accents and spaces around the text. An empty filter shows every project. | ✅ | 1 | 7 |  | Projects.feature |
 | Projects.BusyRefusal | While a job runs for a project, the project, its settings, glossary, supporting sources, translations, metadata and output cannot be changed; accepting or undoing a suspect line still works, and other projects are not affected. | ✅ | 6 | 16 |  | Projects.feature |
 | Projects.SettingsLimits | A chunk has at least 50 words and a PDF chapter at least 1 page. | ✅ | 2 | 4 |  | Projects.feature |
+| Projects.Clone | A project can be cloned with another profile: the clone has the source, the supporting sources, the glossary, the languages, the chunk settings, the translated title and the authors of the original, but its own name, profile, title and creation time. A blank title becomes "<title> (<profile name>)", with a number added while a project already has that title; a title the user types is kept as typed. The name is made from the title, with a number added when it is taken. The original is not changed. | ✅ | 9 | 14 |  | Projects.feature |
+| Projects.CloneContents | A clone has the source, the glossary and the trials of the original, byte for byte, and nothing else: the run, its accepted lines, the output and the archive stay with the original, so the clone starts with a fresh run. | ✅ | 3 | 3 |  | Projects.feature |
+| Projects.CloneRefused | A clone is refused, with nothing made, while a job runs for the original, for a profile that does not exist and for a project that does not exist; a copy that fails half-way leaves no new project behind and the original unchanged. | ✅ | 5 | 8 |  | Projects.feature |
 
 ## Queue
 

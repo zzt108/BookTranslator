@@ -17,6 +17,16 @@ Feature: Projects
         | (none)       | "!!!.epub"           | "book"          |
         | (none)       | "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.epub" | "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" |
 
+    Scenario Outline: A title becomes a project name, its dots are separators
+      Given the existing projects <existing>
+      When a project name is made for the title <title>
+      Then the project name is <name>
+
+      Examples:
+        | existing        | title                | name               |
+        | (none)          | "Dune (Qwen3.6 35B)" | "dune-qwen3-6-35b" |
+        | "dune-qwen3-6-35b" | "Dune (Qwen3.6 35B)" | "dune-qwen3-6-35b-2" |
+
   Rule: Projects.Duplicate
     A book is identified by its content, not its name: an upload whose content matches the book of one or more projects is reported as already in those projects and creates no project, unless the user asks for another one. Projects made before the content was recorded are recognized too.
 
@@ -437,3 +447,153 @@ Feature: Projects
         | 0     | the request is refused with "A chapter needs at least 1 page." |
         | 1     | the change is saved                                           |
 
+
+  Rule: Projects.Clone
+    A project can be cloned with another profile: the clone has the source, the supporting sources, the glossary, the languages, the chunk settings, the translated title and the authors of the original, but its own name, profile, title and creation time. A blank title becomes "<title> (<profile name>)", with a number added while a project already has that title; a title the user types is kept as typed. The name is made from the title, with a number added when it is taken. The original is not changed.
+
+    Background:
+      Given the file "The Hobbit.epub" was uploaded
+      And the profile "p1" named "P1 name"
+      And the profile "p2" named "P2 name"
+
+    Scenario: A clone has the content and the settings of the original with its own profile and title
+      Given the project "the-hobbit" translates from "English" to "Hungarian"
+      And the project "the-hobbit" has 500 words per chunk and 20 pages per chapter
+      And the project "the-hobbit" has the translated title "A hobbit" and the authors "Tolkien"
+      And the project "the-hobbit" has the glossary "Bilbo = Bilbó"
+      And the project "the-hobbit" has the supporting source "Notes.xml" in "en"
+      And the project "the-hobbit" was created on "2020-01-01"
+      When the project "the-hobbit" is cloned with the profile "p2" and the title "The Hobbit (P2)"
+      Then the clone is the project "the-hobbit-p2"
+      And the project "the-hobbit-p2" has the profile "p2" and the title "The Hobbit (P2)"
+      And the project "the-hobbit-p2" has the settings of the project "the-hobbit"
+      And the project "the-hobbit-p2" holds the same files under "source" as the project "the-hobbit"
+      And the glossary of the project "the-hobbit-p2" reads "Bilbo = Bilbó"
+      And the project "the-hobbit-p2" was created after "2020-01-01"
+      And the project "the-hobbit" has the translated title "A hobbit" and the authors "Tolkien"
+      And the project "the-hobbit" has the profile "qwen36-35b-a3b-q6k" and the title "The Hobbit"
+      And the project "the-hobbit" was created at "2020-01-01 00:00"
+      And the projects are "the-hobbit", "the-hobbit-p2"
+
+    Scenario Outline: A blank title becomes the title with the profile name, any other title is trimmed
+      When the project "the-hobbit" is cloned with the profile "p2" and the title <title>
+      Then the project <slug> has the profile "p2" and the title <result>
+
+      Examples:
+        | title             | slug              | result            |
+        | ""                | "the-hobbit-p2-name" | "The Hobbit (P2 name)" |
+        | "   "            | "the-hobbit-p2-name" | "The Hobbit (P2 name)" |
+        | (null)            | "the-hobbit-p2-name" | "The Hobbit (P2 name)" |
+        | "  Hobbit Qwen  " | "hobbit-qwen"        | "Hobbit Qwen"          |
+
+    Scenario: A default title that another project already has gets a number
+      Given the project "the-hobbit" was cloned with the profile "p2" and the title ""
+      When the project "the-hobbit" is cloned with the profile "p2" and the title ""
+      Then the clone is the project "the-hobbit-p2-name-2"
+      And the project "the-hobbit-p2-name-2" has the profile "p2" and the title "The Hobbit (P2 name) 2"
+      And the project "the-hobbit" offers the clone title "The Hobbit (P2 name) 3" for the profile "p2"
+
+    Scenario: A title the user types is kept even when another project has it
+      Given the project "the-hobbit" was cloned with the profile "p2" and the title "Twin"
+      When the project "the-hobbit" is cloned with the profile "p2" and the title "Twin"
+      Then the clone is the project "twin-2"
+      And the project "twin-2" has the profile "p2" and the title "Twin"
+
+    Scenario Outline: Whether a title is already taken
+      Given the project "the-hobbit" was cloned with the profile "p2" and the title "Twin"
+      Then the title <title> is taken
+
+      Examples:
+        | title      |
+        | "Twin"     |
+        | "  twin  " |
+        | "The Hobbit" |
+
+    Scenario: A new title is not taken
+      Then the title "Something else" is not taken
+
+    Scenario: A taken name gets a number
+      Given the project "the-hobbit" was cloned with the profile "p2" and the title "The Hobbit (P2)"
+      When the project "the-hobbit" is cloned with the profile "p2" and the title "The Hobbit (P2)"
+      Then the clone is the project "the-hobbit-p2-2"
+
+    Scenario: The dots of a title are separators, not an extension
+      When the project "the-hobbit" is cloned with the profile "p2" and the title "Dune (Qwen3.6 35B)"
+      Then the clone is the project "dune-qwen3-6-35b"
+
+    Scenario: A project without supporting sources, glossary and authors is cloned without them
+      When the project "the-hobbit" is cloned with the profile "p2" and the title "Plain"
+      Then the clone is the project "plain"
+      And the project "plain" has no supporting sources
+      And the project "plain" has no glossary
+      And the project "plain" has the translated title (null) and the authors (none)
+
+  Rule: Projects.CloneContents
+    A clone has the source, the glossary and the trials of the original, byte for byte, and nothing else: the run, its accepted lines, the output and the archive stay with the original, so the clone starts with a fresh run.
+
+    Background:
+      Given the file "The Hobbit.epub" was uploaded
+      And the profile "p2" named "P2 name"
+
+    Scenario: The run of the original is not copied
+      Given the project "the-hobbit" has a run
+      When the project "the-hobbit" is cloned with the profile "p2" and the title "Clone"
+      Then the project "clone" has no file or folder "chunks"
+      And the project "clone" has no file or folder "run.json"
+      And the project "clone" has no file or folder "accepted.json"
+      And the project "clone" has no file or folder "output"
+      And the project "clone" has no file or folder "archive"
+
+    Scenario: The trials of the original are copied byte for byte
+      Given the project "the-hobbit" has a trial of the profile "p1" with the chunks "1", "2"
+      When the project "the-hobbit" is cloned with the profile "p2" and the title "Clone"
+      Then the project "clone" has the trial chunks "1", "2" of the profile "p1"
+      And the project "clone" holds the same files under "trials" as the project "the-hobbit"
+      And the project "the-hobbit" has the trial chunks "1", "2" of the profile "p1"
+
+    Scenario: An original without trials gives a clone without trials
+      When the project "the-hobbit" is cloned with the profile "p2" and the title "Clone"
+      Then the project "clone" has no trials
+
+  Rule: Projects.CloneRefused
+    A clone is refused, with nothing made, while a job runs for the original, for a profile that does not exist and for a project that does not exist; a copy that fails half-way leaves no new project behind and the original unchanged.
+
+    Background:
+      Given the file "The Hobbit.epub" was uploaded
+      And the profile "p2" named "P2 name"
+
+    Scenario: A job runs for the original
+      Given a job runs for the project "the-hobbit"
+      When the project "the-hobbit" is cloned with the profile "p2" and the title "Clone"
+      Then the request is refused with "A job is running for this project."
+      And there is no clone
+      And no folder was added to the projects
+
+    Scenario Outline: An unknown profile
+      When the project "the-hobbit" is cloned with the profile <profile> and the title "Clone"
+      Then there is no clone
+      And no folder was added to the projects
+
+      Examples:
+        | profile |
+        | "nope"  |
+        | ""      |
+        | "   "   |
+        | (null)  |
+
+    Scenario: The refusal names the unknown profile
+      When the project "the-hobbit" is cloned with the profile "nope" and the title "Clone"
+      Then the request is refused with "There is no profile nope."
+
+    Scenario: An unknown project
+      When the project "dune" is cloned with the profile "p2" and the title "Clone"
+      Then the request is refused with "Project not found: dune"
+      And there is no clone
+
+    Scenario: A trial file in use makes the copy fail and leaves nothing behind
+      Given the project "the-hobbit" has a trial of the profile "p1" with the chunks "1"
+      And a trial file of the project "the-hobbit" is locked
+      When the project "the-hobbit" is cloned with the profile "p2" and the title "Clone"
+      Then there is no clone
+      And no folder was added to the projects
+      And the project "the-hobbit" has the trial chunks "1" of the profile "p1"

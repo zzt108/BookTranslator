@@ -21,9 +21,14 @@ public static partial class ProjectSlug
 
     public static bool IsValid(string slug) => Valid().IsMatch(slug) && !Reserved().IsMatch(slug);
 
-    public static string Create(string fileName, Func<string, bool> exists)
+    /// <summary>The slug of an uploaded file: the folder part and the extension are removed first.</summary>
+    public static string Create(string fileName, Func<string, bool> exists) =>
+        FromText(Path.GetFileNameWithoutExtension(fileName), exists);
+
+    /// <summary>The slug of free text such as a title: dots and slashes are separators, not an extension or a folder.</summary>
+    public static string FromText(string text, Func<string, bool> exists)
     {
-        var decomposed = Path.GetFileNameWithoutExtension(fileName).Normalize(NormalizationForm.FormD);
+        var decomposed = text.Normalize(NormalizationForm.FormD);
         var letters = new string(decomposed
             .Where(c => CharUnicodeInfo.GetUnicodeCategory(c) != UnicodeCategory.NonSpacingMark)
             .ToArray()).ToLowerInvariant();
