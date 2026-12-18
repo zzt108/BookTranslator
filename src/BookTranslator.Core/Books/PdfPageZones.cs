@@ -4,7 +4,7 @@ namespace BookTranslator.Core.Books;
 
 /// <summary>
 /// The zones above and below the body of a page (spec 3.4 steps 1–2): a zone line of digits only is a page number, a
-/// zone line repeated in the same zone of a page nearby is a running header or footer; both are dropped. A zone is
+/// zone line repeated in the same zone of a page nearby is a running header or footer; both are dropped; a bare number the zones miss is found by its numbering sequence (<see cref="PdfPageNumbers"/>). A zone is
 /// the lines above the first or below the last clear gap of the page's line stack; without such a gap, the page's
 /// first or last line. A page without geometry keeps today's text-level rule: digits-only lines go wherever they
 /// stand, the zones are its first and last line.
@@ -45,6 +45,16 @@ internal static class PdfPageZones
                 zones.Add(kept.Count == 0 ? ([], []) : ([kept[0]], [kept[^1]]));
             }
             drop.Add(dropped);
+        }
+
+        // a bare number the zone rule missed, found by its numbering sequence; a page that lost a page number to the
+        // zone rule loses no second one, and the dropped line is no zone line either
+        foreach (var (p, i) in PdfPageNumbers.Find(pages, metrics))
+        {
+            if (drop[p].Count > 0) continue;
+            drop[p].Add(i);
+            zones[p].Top.Remove(i);
+            zones[p].Bottom.Remove(i);
         }
 
         // the keys are taken before any line goes; a header repeats in about the same size (within the book's size
