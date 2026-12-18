@@ -225,7 +225,7 @@ Feature: Reading
       Then the paragraphs are "Mit diesem Buch beginnt die lange Reise heute. Des Lesers in ein fernes Land und noch weiter, dort wartet eine grosse Stadt am Meer, voller alter Haeuser und enger Gassen, in denen man sich verlaufen kann, wenn man nicht aufpasst, und wo am Abend die Lichter angehen, eines nach dem anderen, bis der Hafen glaenzt wie ein Teppich aus Gold, auf dem die Schiffe langsam hinaus fahren in die weite dunkle See, bis nur noch das Licht des Turmes bleibt."
 
   Rule: Reading.PdfRunningHeaders
-    The zones above and below a page's body are set apart by a clear gap. A zone line whose text, digits ignored, stands in the same zone on a page up to two pages before or after it is a running header or footer and is dropped from both pages. A zone line of digits only is a page number and is dropped. Position decides, not the line's place in the extracted text. Where the page has no such gap, its first and last line count as the zones.
+    The zones above and below a page's body are set apart by a clear gap. A zone line whose text, digits ignored, stands in the same zone and in about the same size (within the book's own size wobble) on a page up to two pages before or after it is a running header or footer and is dropped from both pages; a chapter title above a smaller running header of the same words stays. A zone line of digits only is a page number and is dropped. Position decides, not the line's place in the extracted text. Where the page has no such gap, its first and last line count as the zones.
 
     Scenario: A header on two pages is dropped from both
       Given a PDF page with the lines:
@@ -332,6 +332,21 @@ Feature: Reading
       When the source book is read
       Then the chapters are "Chapter One\nThe first page holds text that ends here.\nThe second page holds text that ends there."
 
+    Scenario: A chapter title above smaller running headers of the same words stays
+      Given a source PDF with the lines:
+        | page | line                         | size | gap |
+        | 1    | "PREFACE"                    | 16   | 0   |
+        | 1    | "The first page holds text"  | 12   | 20  |
+        | 1    | "that ends here."            | 12   | 0   |
+        | 2    | "PREFACE"                    | 10   | 0   |
+        | 2    | "The second page holds text" | 12   | 20  |
+        | 2    | "that ends there."           | 12   | 0   |
+        | 3    | "PREFACE"                    | 10   | 0   |
+        | 3    | "The third page holds text"  | 12   | 20  |
+        | 3    | "that ends as well."         | 12   | 0   |
+      When the source book is read
+      Then the chapters are "PREFACE\nThe first page holds text that ends here.\nThe second page holds text that ends there.\nThe third page holds text that ends as well."
+
     Scenario: A roman numeral on top of a page is no page number
       Given a source PDF with the lines:
         | page | line                        | gap |
@@ -360,7 +375,7 @@ Feature: Reading
       Then the chapters are "Count up to 1984 and then stop."
 
   Rule: Reading.PdfHeadings
-    A line clearly larger than the book's body text is a heading: a paragraph of its own, never joined; consecutive heading lines of one size are one heading. Its level follows its size: the largest size found on at least two pages is level 1, the next level 2; sizes that differ by no more than the book's own size wobble (at least a tenth of the body size) are one level. A size found on one page only is a heading of the lowest level; where no size is found on two pages, the sizes are levels from the largest down. A drop cap (one or two large letters at the start of a paragraph) is no heading: it is joined to the first word beside it without a space. Where the book has no larger lines, a single short line without a sentence end that starts a paragraph, does not itself start in lower case and is not followed by a line starting in lower case is a heading: it is a paragraph of its own and is never joined with the text after it or across a page.
+    A line clearly larger than the book's body text is a heading: a paragraph of its own, never joined; consecutive heading lines of one size are one heading. Its level follows its size: the largest size found on at least two pages is level 1, the next level 2; sizes that differ by no more than the book's own size wobble (at least a tenth of the body size) are one level. A size found on one page only is a heading of the lowest level; where no size is found on two pages, the sizes are levels from the largest down. A drop cap (one or two large letters at the start of a paragraph) is no heading: it is joined to the first word beside it without a space. The lines of a heading printed over several rows are read from the top row down, each row from left to right. A single short line without a sentence end that starts a paragraph, does not itself start in lower case and is not followed by a line starting in lower case is a heading: it is a paragraph of its own and is never joined with the text after it or across a page. Where the book has larger lines, such a short line is also a level below theirs, but only when it stands like a heading: it is not smaller than the body text by more than the book's own size wobble, no other line stands beside it in its row, and the lines right above and below it are no such short lines. The short lines of a table or a list, small print and an attribution beside a quote are no level.
 
     Scenario: A heading after an empty line
       Given a PDF page with the lines:
@@ -592,6 +607,40 @@ Feature: Reading
         | "Chapter One"   | 1     | 1       | 1         |
         | "A New Section" | 2     | 1       | 3         |
         | "Chapter Two"   | 1     | 2       | 1         |
+
+    Scenario: The short lines of a table are no headings
+      Given a source PDF with the lines:
+        | page | line                                                | size |
+        | 1    | "Chapter One"                                       | 18   |
+        | 1    | "This line is long and fills the whole page width." | 12   |
+        | 1    | "Short end."                                        | 12   |
+        | 1    | "YIN"                                               | 12   |
+        | 1    | "FEMININE"                                          | 12   |
+        | 1    | "CONTRACTIVE"                                       | 12   |
+        | 1    | "This line is long and fills the whole page width." | 12   |
+        | 2    | "Chapter Two"                                       | 18   |
+        | 2    | "The second page holds a line that is just as long." | 12  |
+      When the source book is read
+      Then the table of contents is:
+        | label         | level | chapter | paragraph |
+        | "Chapter One" | 1     | 1       | 1         |
+        | "Chapter Two" | 1     | 2       | 1         |
+
+    Scenario: Small print and a line beside another line are no headings
+      Given a source PDF with the lines:
+        | page | line                                                | size | gap   | x   |
+        | 1    | "Chapter One"                                       | 18   | 0     | 25  |
+        | 1    | "This line is long and fills the whole page width." | 12   | 0     | 25  |
+        | 1    | "Short end."                                        | 12   | 0     | 25  |
+        | 1    | "Carl Rogers"                                       | 12   | -14.4 | 300 |
+        | 1    | "This line is long and fills the whole page width." | 12   | 10    | 25  |
+        | 1    | "Short end."                                        | 12   | 0     | 25  |
+        | 1    | "Q175.C246"                                         | 7    | 0     | 25  |
+        | 1    | "This line is long and fills the whole page width." | 12   | 0     | 25  |
+      When the source book is read
+      Then the table of contents is:
+        | label         | level | chapter | paragraph |
+        | "Chapter One" | 1     | 1       | 1         |
 
   Rule: Reading.PdfChapters
     A PDF whose headings have levels starts a new chapter at the top level it uses, as in `Reading.HeadingChapters`; text before the first such heading is a chapter of its own. A PDF without such headings has a chapter every N pages (the "PDF pages per chapter" setting).

@@ -79,6 +79,78 @@ public sealed class PdfScaleInvarianceTests
     [TestCase(9)]
     [TestCase(12)]
     [TestCase(16)]
+    public void WhichShortLinesGetALevelDoesNotDependOnTheBodySize(double body)
+    {
+        double k = body / Unit;
+        // a lone short line, one in 11 units (within the size wobble), one beside a line 4.3 units lower, one in
+        // 7-unit small print, and two short lines in a row (a table)
+        var lines = BodyLines(k, 3, 760);
+        lines.AddRange([
+            Line(k, "A New Section", Unit, 25, 714),
+            Line(k, "body text of the page.", Unit, 25, 700),
+            Line(k, "Slightly Small", 11, 25, 686),
+            Line(k, "body text of the page.", Unit, 25, 672),
+            Line(k, "science.", Unit, 25, 658),
+            Line(k, "Los Angeles Times", Unit, 280, 653.7),
+            Line(k, "body text of the page.", Unit, 25, 640),
+            Line(k, "Q175.C246", 7, 25, 626),
+            Line(k, "body text of the page.", Unit, 25, 612),
+            Line(k, "YIN", Unit, 25, 598),
+            Line(k, "FEMININE", Unit, 25, 584),
+            Line(k, "body text of the page.", Unit, 25, 570)
+        ]);
+        var metrics = new PdfBookMetrics(Layout(lines));
+        bool IsShort(PdfLine l) => l.Text.Length < 18 && !l.Text.EndsWith('.');
+        bool HasLevel(string text) => PdfBodyHeadings.HasLevel(lines, lines.FindIndex(l => l.Text == text), IsShort, metrics);
+
+        HasLevel("A New Section").Should().BeTrue();
+        HasLevel("Slightly Small").Should().BeTrue();
+        HasLevel("Los Angeles Times").Should().BeFalse();
+        HasLevel("Q175.C246").Should().BeFalse();
+        HasLevel("YIN").Should().BeFalse();
+        HasLevel("FEMININE").Should().BeFalse();
+    }
+
+    [TestCase(9)]
+    [TestCase(12)]
+    [TestCase(16)]
+    public void TheRowsOfATitleAreReadTopDownAtAnyBodySize(double body)
+    {
+        double k = body / Unit;
+        // the layout analysis gave the last row second; two words of the first row came as two lines, right one first
+        var title = new List<PdfLine>
+        {
+            Line(k, "CAPRA", 35, 220, 500),
+            Line(k, "Thought", 35, 120, 332.6),
+            Line(k, "FRITJOF", 35, 80, 500.4),
+            Line(k, "The Influence of", 35, 56, 427.5),
+            Line(k, "Cartesian-Newtonian", 35, 24, 375.8)
+        };
+        var metrics = new PdfBookMetrics(Layout(BodyLines(k, 5)));
+
+        PdfLineRows.InReadingOrder(title, l => l, metrics.LinePitch).Select(l => l.Text).Should()
+            .Equal("FRITJOF", "CAPRA", "The Influence of", "Cartesian-Newtonian", "Thought");
+    }
+
+    [TestCase(9)]
+    [TestCase(12)]
+    [TestCase(16)]
+    public void ARunningHeaderMatchesInAboutTheSameSizeAtAnyBodySize(double body)
+    {
+        double k = body / Unit;
+        // a 16-unit chapter title, then the same words as a 10-unit running header on the next two pages
+        var pages = new[] { 16.0, 10, 10 }
+            .Select(size => BodyLines(k, 4, 700).Prepend(Line(k, "PREFACE", size, 25, 760)).ToList()).ToList();
+        var metrics = new PdfBookMetrics(Layout(pages.ToArray()));
+
+        PdfPageZones.Clean(pages, metrics);
+
+        pages.Select(p => p[0].Text).Should().Equal("PREFACE", "body text of the page.", "body text of the page.");
+    }
+
+    [TestCase(9)]
+    [TestCase(12)]
+    [TestCase(16)]
     public void RaisedAndBaselineMarksDoNotDependOnTheBodySize(double body)
     {
         double k = body / Unit;

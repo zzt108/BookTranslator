@@ -50,13 +50,15 @@ internal static class PdfPageZones
             drop.Add(dropped);
         }
 
-        // the keys are taken before any line goes
-        var tops = zones.Select((z, p) => z.Top.Select(i => HeaderKey(pages[p][i].Text)).ToHashSet()).ToList();
-        var bottoms = zones.Select((z, p) => z.Bottom.Select(i => HeaderKey(pages[p][i].Text)).ToHashSet()).ToList();
+        // the keys are taken before any line goes; a header repeats in about the same size (within the book's size
+        // wobble), so a chapter title above a smaller running header of the same words stays
+        double width = PdfHeadings.ClusterWidth(metrics.BodySize, metrics.SizeJitter);
+        var tops = zones.Select((z, p) => z.Top.Select(i => Key(pages[p][i])).ToList()).ToList();
+        var bottoms = zones.Select((z, p) => z.Bottom.Select(i => Key(pages[p][i])).ToList()).ToList();
         for (int p = 0; p < pages.Count; p++)
         {
-            drop[p].UnionWith(zones[p].Top.Where(i => IsRepeated(tops, p, HeaderKey(pages[p][i].Text))));
-            drop[p].UnionWith(zones[p].Bottom.Where(i => IsRepeated(bottoms, p, HeaderKey(pages[p][i].Text))));
+            drop[p].UnionWith(zones[p].Top.Where(i => IsRepeated(tops, p, Key(pages[p][i]), width)));
+            drop[p].UnionWith(zones[p].Bottom.Where(i => IsRepeated(bottoms, p, Key(pages[p][i]), width)));
         }
         for (int p = 0; p < pages.Count; p++)
             foreach (int i in drop[p].OrderDescending()) pages[p].RemoveAt(i);
@@ -104,7 +106,11 @@ internal static class PdfPageZones
     private static string HeaderKey(string line) =>
         Regex.Replace(Regex.Replace(PdfBookReader.Visible(line), @"\d+", "#"), @"\s+", " ").Trim();
 
-    private static bool IsRepeated(List<HashSet<string>> keys, int page, string key) =>
+    private static (string Text, double Size) Key(PdfLine line) => (HeaderKey(line.Text), line.Size);
+
+    private static bool IsRepeated(List<List<(string Text, double Size)>> keys, int page, (string Text, double Size) key,
+                                   double sizeWidth) =>
         Enumerable.Range(page - HeaderReach, 2 * HeaderReach + 1)
-            .Any(other => other != page && other >= 0 && other < keys.Count && keys[other].Contains(key));
+            .Any(other => other != page && other >= 0 && other < keys.Count
+                          && keys[other].Any(k => k.Text == key.Text && Math.Abs(k.Size - key.Size) <= sizeWidth + 1e-6));
 }

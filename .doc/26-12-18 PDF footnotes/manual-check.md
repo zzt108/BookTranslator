@@ -68,3 +68,37 @@ Findings:
 | M5 | cheap | reading adds about 0.3 s per book (diagnostic: Hiob 2.2 to 2.5 s, TP 5.4 to 5.6 s); full measure in T18 |
 
 Open observation for T12: a chapter title printed over 3 lines (`CRISIS` / `AND` / `TRANSFORMATION`) is now 3 one-word paragraphs.
+
+## Run 3 — T18, guided final check (build `43d7eca`)
+
+Proves, on the two real books, the whole feature: footnotes (M1, M2 again), chapters and TOC from headings (M3), no
+page end cut by a footnote (M4), reading time (M5), and the new label on the Source tab.
+
+Setup: same test books as before (`antwort-auf-hiob-pdf-reading`, `turning-point-pdf-reading`), queue empty and not
+paused, app not running. Old `source.md` (from run 2): Hiob 10:40:29, Turning Point 10:40:49; only a newer one counts.
+
+Steps (user): 1. start the app; 2. Hiob, tab **Source**: read the label "PDF pages per chapter (no headings)", hover
+for the tooltip, press **Save**, wait for the text; 3. same for Turning Point (note the time); 4. say "ran". No
+translation is started (the `PDF footnotes: ...` log line appears only at the end of a translation run, so it is
+checked by a log search only if a run exists; otherwise it stays unchecked by design).
+
+What I check afterwards: chapters and headings vs the printed contents, notes linked per book, page ends cut by a
+footnote, reading time from the diagnostic and the log.
+
+### Outcome
+
+Hiob saved in the app (`source.md` 12:42:26); Turning Point was NOT saved in the app (still 10:40:49, the app was
+closed). Both books were read with the same code through the diagnostic tool (scratchpad `diag`, mode `chapters`), so
+the results below are the reader's, not the app's UI.
+
+| Id | Result | Evidence |
+|---|---|---|
+| Label | not seen | the Source tab label was not reported; check when the app is open again |
+| M1/M2 | **PASS** (unchanged) | Hiob 143 notes / 57 linked (`source.md`); TP 41 / 40 (`readNote 'PDF footnotes: 41 notes, 40 linked'`) |
+| M3 Hiob | **PASS** | 2 chapters (title block 2 paragraphs, body 557); TOC from the PDF bookmarks: Cover, Titelblatt, Lectori benevolo, Antwort auf Hiob with I..XX, Nachwort, Bibliographie, Bibelstellen, Index: matches the printed contents |
+| M3 TP | **FAIL (TOC)** | 5 chapters (front matter + parts I-IV, first chapter starts `CRISIS AND TRANSFORMATION`) but the TOC has 89 entries, most junk at level 4: `YIN`, `EARTH`, `MOON`, `Q175.C246`, `ISBN 0-553-01480-3`, `■J`, `0 .T` (table words and front-matter lines read as headings). Part III title garbled: `Ill Thought The Influence of Cartesian-Newtonian`. |
+| M4 | not countable | log line is written only at the end of a translation run; read note via diagnostic: `PDF footnotes: 41 notes, 40 linked` |
+| M5 | **OK** | TP read 5.0 s, Hiob about 2.5 s (earlier diagnostic) |
+
+Finding: heading detection by size accepts too many short body-size or table lines in TP (level-4 "body-size heading"
+lines, spec 3.5), so the TOC is noisy. T18 stays open.

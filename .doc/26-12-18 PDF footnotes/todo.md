@@ -75,6 +75,9 @@ chapters and indent follow.
   No fixed pt thresholds (2026-12-18): `ClusterWidth` 1 pt → `max(SizeJitter, 0.1 × BodySize)`; `MarkRise` -0.5 pt →
   `MarkDropRatio` 1/24 × body; `SizeBin` 0.5 pt → 1/24 × median letter size; `SteadyTolerance`/`EdgeTolerance` 2 pt →
   `EdgeToleranceRatio` 1/6 × body.
+  T18 TOC noise: body-size headings get a level only when they stand like one (`PdfBodyHeadings`: not below body −
+  cluster width, own row, no short-line neighbour); `PdfLineRows.SameRowPitchShare` 0.5 × pitch; heading rows read
+  top-down; running headers must match in size (cluster width). Scenarios H9, H10, R8.
 - [x] **T13a (done early). `Read` wires `NoteCollector` and bookmark TOC positions.** Page-group chapters go through
   `NoteCollector.Collect` (notes at the chapter end, `[^n]` marks); a bookmark targets the first placed block starting
   on its page or later, at its position from `Positions` (no `pageStarts`). **Verification:** the footnote scenarios

@@ -131,7 +131,9 @@ and top-down:
    tight layout keeps working). Roman numerals are not page numbers. A digits-only line in the middle of a page is no
    longer dropped (it was before; a list number or a table cell stays text).
 2. **Running header/footer:** a zone line whose text, digits ignored, is a zone line of the same zone on a page up to
-   two pages away is dropped (today's rule, judged by position instead of first/last extracted line).
+   two pages away is dropped (today's rule, judged by position instead of first/last extracted line). The repeat must
+   be about the same size: sizes at most the cluster width of 3.5 apart (T18: "The Turning Point" p17 `PREFACE` 16 pt
+   above the 10 pt running headers `PREFACE` of p18-19 stays; so do `NOTES`, `BIBLIOGRAPHY`, `INDEX`).
 3. **Footnote block:** the bottom lines below a gap > 1.5 × `LinePitch`, size < 0.85 × `BodySize`, first line
    starting with a label (`*`, `**`, `†`, `‡`, `n.`, `n ` with n = 1–3 digits). Without a label: a continuation only
    when the previous page with text ended with a footnote block **whose last note does not end a sentence** (or ends
@@ -153,8 +155,18 @@ The thresholds are named constants (`FootnoteSizeRatio`, `GapPitches`, …); Pha
   If no cluster spans two pages (a short PDF), the clusters are levels 1, 2, … from the largest down.
 - Drop cap: a heading line of 1–2 letters, ≥ 2 × `BodySize`, whose vertical span overlaps the next body line(s) — it
   is prepended to the first word of the next body line without a space and is no heading.
-- Body-size headings: today's short-line rule (`SplitPage`) stays; such a heading gets the lowest level + 1 only when
-  the book has size headings, else level 0 (no chapter effect, as today).
+- The lines of one heading are read in rows from the top down, each row from left to right (`PdfLineRows`): the
+  layout analysis can misorder a title over several rows (T18: "The Turning Point" p101 gave `Ill Thought The
+  Influence of Cartesian-Newtonian`, p190 `of Economics 7-The Impasse`). Two lines share a row when their baselines
+  are less than `SameRowPitchShare` (0.5) × `LinePitch` apart.
+- Body-size headings: today's short-line rule (`SplitPage`) stays: such a line is a paragraph of its own. It gets the
+  lowest level + 1 only when the book has size headings **and** it stands like a heading (`PdfBodyHeadings`, T18): it is
+  not smaller than `BodySize` − cluster width (the book's own size wobble), no other line shares its row, and neither
+  the line above nor the line below it is such a short line. Else level 0 (no chapter or TOC effect, as in a book
+  without size headings). T18 evidence, "The Turning Point": 61 of 89 TOC entries were level-4 short lines: the 9 pt
+  yin/yang table (p40, a run of short lines), the 7 pt colophon (p6, `Q175.C246`, `SOI`, `81—16584` share one row),
+  the 10 pt blurb attributions (p3 `— Los Angeles Times` shares the row of `science."`), the 10 pt notes and index
+  (two columns), 8 pt figure labels (p85 `SPIN UP` / `SPIN DOWN`).
 
 ### 3.6 Footnotes and marks (`PdfFootnotes`) — rule (a)
 
@@ -226,6 +238,12 @@ The thresholds are named constants (`FootnoteSizeRatio`, `GapPitches`, …); Pha
   book (`NoteCollector`).
 - **Mark on the page before the note's page** (a paragraph joined across pages keeps marks from both pages): each mark
   pairs on its own page.
+- **Table, list, colophon, attribution in body size** (T18): short lines without a sentence end that stand in a run,
+  share a row with another line or are clearly smaller than the body are paragraphs without a level, not TOC entries.
+  A body-size heading set right below another short heading line (two short heading lines in a row) loses its level
+  too; accepted (a book with size headings rarely sets body-size headings back to back).
+- **Right-aligned attribution on its own row** (T18, "The Turning Point" p138 `— Lewis Thomas, President,` above a
+  longer line): passes the tests and stays a level-4 entry; accepted.
 - **Drop cap** wrongly taken as a heading would make a one-letter chapter: needs 1–2 letters, ≥ 2 × body, vertical
   overlap with the next body line.
 - **Title page sizes** (59 pt once): single-page clusters never become level 1, so they cannot make the whole book one
@@ -286,15 +304,20 @@ and read it with `When the source book is read`. The existing string-level scena
   size wobble (at least a tenth of the body size) are one level. A size found on one page only is a heading of the
   lowest level; where no size is found on two pages, the sizes are levels from the
   largest down. A drop cap (one or two large letters at the start of a paragraph) is no
-  heading: it is joined to the first word beside it without a space. Where the book has no larger lines, a single
-  short line without a sentence end … (today's wording) is a heading.
+  heading: it is joined to the first word beside it without a space. The lines of a heading printed over several rows
+  are read from the top row down, each row from left to right. A single short line without a sentence end …
+  (today's wording) is a heading. Where the book has larger lines, such a short line is also a level below theirs,
+  but only when it stands like a heading: it is not smaller than the body text by more than the book's own size
+  wobble, no other line stands beside it in its row, and the lines right above and below it are no such short lines.
+  The short lines of a table or a list, small print and an attribution beside a quote are no level.
 - **Reading.PdfChapters** (new): A PDF whose headings have levels starts a new chapter at the top level it uses, as in
   `Reading.HeadingChapters`; text before the first such heading is a chapter of its own. A PDF without such headings
   has a chapter every N pages (the "PDF pages per chapter" setting).
 - **Reading.Toc** (changed): … PDF bookmarks, or the PDF's headings when it has no bookmarks.
 - **Reading.PdfRunningHeaders** (changed): The zones above and below a page's body are set apart by a clear gap. A
-  zone line whose text, digits ignored, stands in the same zone on a page up to two pages before or after it is a
-  running header or footer and is dropped from both pages. A zone line of digits only is a page number and is
+  zone line whose text, digits ignored, stands in the same zone and in about the same size (within the book's own
+  size wobble) on a page up to two pages before or after it is a running header or footer and is dropped from both
+  pages; a chapter title above a smaller running header of the same words stays. A zone line of digits only is a page number and is
   dropped. Position decides, not the line's place in the extracted text. Where the page has no such gap, its first and
   last line count as the zones.
 - **Reading.PdfParagraphs** (changed, added): Where the lines of a page share a steady left edge, a clearly indented
@@ -308,10 +331,10 @@ and read it with `When the source book is read`. The existing string-level scena
 | Reading.PdfFootnotes | New | F1 p1 `Jung wrote{1} that` · gap · 8 pt `1. Letter.` / p2 `it was late.` → `Jung wrote[^1] that it was late.`, `[^1] Letter.` · F2 note `1. Sach. 4,` + `10.` → `[^1] Sach. 4, 10.` · F3 9 pt table, then gap + 9 pt `* The term` → table stays text, note leaves · F4 small block below gap, no label, no note on the page before → text · F5 p1 note `* The term` / p2 bottom, no label: `of smaller units.` → `[^1] The term of smaller units.` · F6 9 pt quote mid-page → text · F7 note without mark → `[^1] …` at chapter end, no mark in text · F8 p1 note `1. Sach. 4, 10.` (complete), p2 small unlabelled block `Fig. 3` → text | — | Reading.feature |
 | Reading.PdfFootnoteMarks | New | M1 `holistic,* and` + `* The term` → `holistic,[^1] and` · M2 two `*` marks, two `*` notes → in order · M3 `*` in text, no `*` note → `*` stays · M4 raised `2` on its own extracted line → a mark, not a page number · M5 `{1}` on p1 and p2 → `[^1]`, `[^2]` · M6 two marks, one note of that label → first pairs, second stays text · M7 hyphenated line end `trans-{1}` / `lation` → `trans[^1]lation`: hyphen removed, mark kept once | — | Reading.feature |
 | Reading.PdfPageJoin | Changed | J1 p1 `there were` + note at bottom / p2 `times.` → `there were times.`, then the note | — | Reading.feature |
-| Reading.PdfHeadings | Changed | H1 18 pt `Chapter One` + 12 pt body → heading paragraph · H2 18 pt `THE TURNING` + `POINT` → `THE TURNING POINT` · H3 20 pt on 2 pages, 14 pt on 3 → levels 1, 2 · H4 17 and 18 pt at a 12 pt body → one level · H5 31 pt `M` + body `it diesem Buch` → `Mit diesem Buch` · H6 59 pt on p1 only, 18 pt on 5 pages → level 1 = 18 pt, title lowest · H7 no larger lines → today's scenarios unchanged · H8 3-page PDF, 18 pt heading on p1, 14 pt on p2 and p3 each once → levels 1, 2 | — | Reading.feature |
+| Reading.PdfHeadings | Changed | H1 18 pt `Chapter One` + 12 pt body → heading paragraph · H2 18 pt `THE TURNING` + `POINT` → `THE TURNING POINT` · H3 20 pt on 2 pages, 14 pt on 3 → levels 1, 2 · H4 17 and 18 pt at a 12 pt body → one level · H5 31 pt `M` + body `it diesem Buch` → `Mit diesem Buch` · H6 59 pt on p1 only, 18 pt on 5 pages → level 1 = 18 pt, title lowest · H7 no larger lines → today's scenarios unchanged · H8 3-page PDF, 18 pt heading on p1, 14 pt on p2 and p3 each once → levels 1, 2 · H9 (T18) `Short end.` then 12 pt `YIN` / `FEMININE` / `CONTRACTIVE`, 18 pt chapters → TOC only the chapters · H10 (T18) `Carl Rogers` in the row of `Short end.`, 7 pt `Q175.C246` → TOC only `Chapter One` · H11 (T18, unit only) title rows misordered by the layout analysis → read top-down: PdfPig orders the generated PDF right, so no scenario reproduces it | — | Reading.feature |
 | Reading.PdfChapters | New | C1 18 pt headings on p1 and p3 → 2 chapters starting with them · C2 body before the first heading → own chapter · C3 no headings → page groups | — | Reading.feature |
 | Reading.Toc | Changed | C4 headings, no bookmarks → TOC from headings with levels · C5 bookmarks and headings → TOC from bookmarks, chapters from headings | Bookmark wins: decided 2026-12-18 | Reading.feature |
-| Reading.PdfRunningHeaders | Changed | R1 10 pt `CRISIS AND TRANSFORMATION` on top of p1 and p2 below a gap → dropped · R2 `58` below the last body line (`… Discourse on the` / `58`) → gone, sentence joins the next page · R3 `in 1912` at a body line end → stays · R4 chapter heading on top of a page, not repeated → stays · R5 `XX` on top of a page → stays · R6 tight layout, `58` as the last line at normal pitch, no gap → gone · R7 digits-only line in the middle of a page → stays | — | Reading.feature |
+| Reading.PdfRunningHeaders | Changed | R1 10 pt `CRISIS AND TRANSFORMATION` on top of p1 and p2 below a gap → dropped · R2 `58` below the last body line (`… Discourse on the` / `58`) → gone, sentence joins the next page · R3 `in 1912` at a body line end → stays · R4 chapter heading on top of a page, not repeated → stays · R5 `XX` on top of a page → stays · R6 tight layout, `58` as the last line at normal pitch, no gap → gone · R7 digits-only line in the middle of a page → stays · R8 (T18) 16 pt `PREFACE` on p1, 10 pt `PREFACE` header on p2 and p3 → title stays, headers go | — | Reading.feature |
 | Reading.PdfParagraphs | Changed | P1 x=60 full line ending `.`, x=71 `Da der …`, x=60 → new paragraph · P2 previous line ends `,`, next indented → same paragraph · P3 block quote, all lines x=71 → not one paragraph per line · P4 ragged edge (x 58/71/77) → indent ignored · P5 drop cap on the first line of a chapter → joined, no paragraph split from the indent | — | Reading.feature |
 
 Other automated checks:

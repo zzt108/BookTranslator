@@ -243,8 +243,9 @@ public static class PdfBookReader
     /// without a sentence end that starts a paragraph is a heading, a paragraph of its own, unless the line itself or
     /// the next line starts in lower case: then the sentence goes on. The length and sentence tests see the visible
     /// text, without reference slots. A line larger than the body text (<paramref name="headings"/>) is a heading
-    /// with a level of its own; consecutive heading lines of one level are one heading. The short-line guess gets the
-    /// body heading level. On a page with a steady left edge, an indented line starts a paragraph when the line before
+    /// with a level of its own; consecutive heading lines of one level are one heading, its rows read top-down. The
+    /// short-line guess gets the body heading level when it stands like a heading (<see cref="PdfBodyHeadings"/>),
+    /// else level 0. On a page with a steady left edge, an indented line starts a paragraph when the line before
     /// it ends a sentence and the line after it is back at the edge (<see cref="PdfIndents"/>).
     /// </summary>
     private static List<PageParagraph> SplitPage(List<PdfLine> lines, int fullWidth, TextRules rules, int page,
@@ -255,6 +256,14 @@ public static class PdfBookReader
         var references = new List<string>();   // the note keys of the slots in sb, in order
         string prev = "";
         var steadyLeft = metrics.SteadyLeft(page);
+
+        // a clearly shorter line without a sentence end, a hyphen or a lower-case start: the short-line guess
+        bool IsShortLine(PdfLine l)
+        {
+            var v = Visible(l.Text);
+            return v.Length < fullWidth * 0.5 && !rules.EndsSentence(v) && !EndsHyphenated(v)
+                   && !ContinuesIn(v);
+        }
 
         void Add(string text, bool isHeading, IEnumerable<string> keys, int level = 0, bool bySize = false)
         {
@@ -281,15 +290,14 @@ public static class PdfBookReader
             if (level > 0)
             {
                 Flush();
-                var heading = line;
-                var keys = new List<string>(lines[i].References);
+                var run = new List<PdfLine> { lines[i] };
                 while (i + 1 < lines.Count && lines[i + 1].Text.Length > 0 && headings.LevelOf(lines[i + 1]) == level)
-                {
-                    i++;
-                    heading = Join(heading, lines[i].Text, rules);
-                    keys.AddRange(lines[i].References);
-                }
-                Add(Collapsed(heading), isHeading: true, keys, level, bySize: true);
+                    run.Add(lines[++i]);
+                // a title over several rows can come out of the layout analysis misordered: rows top-down again
+                run = PdfLineRows.InReadingOrder(run, l => l, metrics.LinePitch);
+                var heading = run[0].Text;
+                for (int k = 1; k < run.Count; k++) heading = Join(heading, run[k].Text, rules);
+                Add(Collapsed(heading), isHeading: true, run.SelectMany(l => l.References), level, bySize: true);
                 prev = "";
                 continue;
             }
@@ -301,11 +309,14 @@ public static class PdfBookReader
             bool prevIsShort = prev.Length > 0 && prev.Length < fullWidth * 0.75;
             if (sb.Length > 0 && rules.EndsSentence(prev) && prevIsShort && rules.StartsParagraph(visible)) Flush();
 
-            if (sb.Length == 0 && visible.Length < fullWidth * 0.5 && !rules.EndsSentence(visible)
-                && !EndsHyphenated(visible) && !ContinuesIn(visible)
+            if (sb.Length == 0 && IsShortLine(lines[i])
                 && !(i + 1 < lines.Count && ContinuesIn(Visible(lines[i + 1].Text))))
             {
-                Add(Collapsed(line), isHeading: true, lines[i].References, headings.BodyHeadingLevel);
+                int bodyLevel = headings.BodyHeadingLevel > 0
+                                && PdfBodyHeadings.HasLevel(lines, i, IsShortLine, metrics)
+                    ? headings.BodyHeadingLevel
+                    : 0;
+                Add(Collapsed(line), isHeading: true, lines[i].References, bodyLevel);
                 prev = "";
                 continue;
             }
