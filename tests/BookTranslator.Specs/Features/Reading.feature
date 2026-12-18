@@ -1095,7 +1095,7 @@ Feature: Reading
       Then the paragraphs are "And so it was that there were times.", "[^1] A note."
 
   Rule: Reading.PdfFootnotes
-    A footnote of a PDF page leaves the running text: the lines at the bottom of the page that are clearly smaller than the book's body text, stand below a clear gap and start with a note label (`*`, `†`, a number with or without a point). Each label line starts a note; a note of several lines is joined. The note becomes one paragraph `[^n] text` at the end of the chapter, as in `Reading.Footnotes`. A small block below the gap without a label continues the last note of the page before, when that page ended with a note that is not yet a complete sentence. A block that fails any of these tests stays in the running text. A note that no mark refers to is still written, at the end of the chapter, without a link.
+    A footnote of a PDF page leaves the running text: the lines at the bottom of the page that are clearly smaller than the book's body text, stand below a clear gap and start with a note label (`*`, `†`, a number with or without a point). Each label line starts a note; a note of several lines is joined. The note becomes one paragraph `[^n] text` at the end of the chapter, as in `Reading.Footnotes`. A small block below the gap without a label continues the last note of the page before, when that page ended with a note that is not yet a complete sentence. A block also needs a line of body-size text above it on its page, unless it continues an open note from the page before. A block that fails any of these tests stays in the running text. A note that no mark refers to is still written, at the end of the chapter, without a link.
 
     Scenario: A sentence runs over a page end past its footnote
       Given a source PDF with the lines:
@@ -1219,7 +1219,7 @@ Feature: Reading
       Then the paragraphs are "Intuitive knowledge is based on a direct experience. It tends to be synthesizing, holistic,[^1] and nonlinear.", "[^1] The term from the Greek of reality in terms of wholes"
 
   Rule: Reading.PdfFootnoteMarks
-    A footnote reference in the body of a PDF page — a clearly smaller digit (raised, or on the baseline in a scan), or a `*` or `†` right after a word — becomes the mark `[^n]` when the same page has a note with that label; the k-th mark of a label goes with the k-th note of that label on the page. The numbers run through the book. A mark without a note stays as printed.
+    A footnote reference in the body of a PDF page — a clearly smaller digit (raised, or on the baseline in a scan), or a `*` or `†` right after a word — becomes the mark `[^n]` when a note with that label belongs to it: a page footnote of the same page, or an endnote of the book's endnote list paired by number (`Reading.PdfEndnotes`); the k-th mark of a label goes with the k-th page note of that label. The numbers run through the book. A mark without a note stays as printed.
 
     Scenario: A star after a word becomes a mark
       Given a source PDF with the lines:

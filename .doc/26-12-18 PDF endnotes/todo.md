@@ -74,14 +74,18 @@ Each scenario states the exact paragraph list.
   *Verification:* the example green both ways (fully linked: dropped; one note unlinked: kept).
   *Done:* the drop is in `PdfEndnoteLinking.Finish` (reading-order rows above the run's first note, heading size by
   `PdfHeadings`); scenarios in the new rule `Reading.PdfEndnoteEnd`. Full suite 1267 green.
-- [ ] **T10. Version, docs, overview.** `PdfReaderVersion` +1 with its comment; `docs/user-guide.md` lines 59 and 68; the
+- [x] **T10. Version, docs, overview.** `PdfReaderVersion` +1 with its comment; `docs/user-guide.md` lines 59 and 68; the
   descriptions of `Reading.PdfFootnotes` and `Reading.PdfFootnoteMarks` ("same page"): propose the wording, the user
   approves; regenerate `.doc/rules-overview.md`; `Meta` green.
   *Verification:* `dotnet build BookTranslator.slnx` and `dotnet test BookTranslator.slnx` green.
-- [ ] **T11. Backlog.** Remove "PDF endnotes at the end of the book are not linked to their marks"; add "Buddhist
+  *Done:* `PdfReaderVersion` 5 with its comment; `docs/user-guide.md` new "Endnotes" bullet and the "what can go wrong"
+  line; build 0 warnings, 1267 green. No feature file changed, so no overview run. **Open sub-item (user):** the new
+  wording of the `Reading.PdfFootnotes` and `Reading.PdfFootnoteMarks` descriptions (proposed in the T10 report).
+- [x] **T11. Backlog.** Remove "PDF endnotes at the end of the book are not linked to their marks"; add "Buddhist
   Pilgrimage page footnotes missed: mark at 0.78 of the body size, limit 0.75" and "Notes chapter at the end with
   cross-chapter links".
   *Verification:* the entries in `.doc/plans-issues.md`.
+  *Done:* endnotes entry removed; three entries added (Pilgrimage mark limit, Notes chapter, Dream Yoga lost label).
 - [ ] **T12 (manual, with the user). Guided manual check, PR A.** Diagnostic runner plus note counter (groups per book,
   first/last number): Wallace (1 group, 122 notes; notes 1–12 of p. 194 read in order), Dream Yoga (6 groups, 92),
   Schlütter and Magid unchanged, Beyond Belief control, one more book with endnotes from `J:\My Drive\Dharma`. Ten

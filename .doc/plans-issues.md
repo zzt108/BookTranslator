@@ -455,15 +455,25 @@ Open questions:
 - Interplay with "Archive and restore projects to Google Drive" and with a project clone (the clone lands in the
   same folder as the original?).
 
-### PDF endnotes at the end of the book are not linked to their marks (2026-12-18)
+### Buddhist Pilgrimage page footnotes missed: mark at 0.78 of the body size, limit 0.75 (2026-12-18)
 
-Found by running the PDF reader over 7 PDFs of a Calibre library: all 5 readable books report "0 notes, 0 linked".
-`The Attention Revolution` (B. Alan Wallace) has superscript marks in the body (`...comes from within.7`) and a
-"Notes" section at the end of the book (the table of contents lists it on page 177), so its notes are endnotes. The
-PDF footnote feature only reads notes at the bottom of a page, so this is a new capability, not a bug: find the
-notes list at the end (per chapter, numbered again in each chapter?), link each entry to its mark, and decide where
-the notes go in the translation. Open: whether the other books have notes at all (not checked); the sample PDFs are
-in the scratchpad of that session only, so ask the user for the library path again.
+"Buddhist Pilgrimage" has 2 page-bottom footnotes (pages 26 and 28) that the PDF footnote step does not link: their
+marks are set at 0.78 of the body size, and the mark test accepts only up to 0.75. Found in `.doc/26-12-18 PDF endnotes/`
+(`facts.md`, spec 1 out-of-scope list). Raising the limit risks taking small body text for marks, so it needs the
+false-positive list of that feature and a second book.
+
+### Notes chapter at the end with cross-chapter links (2026-12-18)
+
+A "Notes" chapter at the end of a PDF book whose entries point to marks in several chapters is not linked to them as one
+chapter's notes. Today an endnote list is paired by number with the marks of the book (`.doc/26-12-18 PDF endnotes/`,
+spec 1 out-of-scope list); where the notes should go in the translation (one notes chapter, or the end of each source
+chapter) is an open product decision.
+
+### Dream Yoga: a lost label after a vertical gap ends the endnote run (2026-12-18)
+
+In "Dream Yoga" a note whose label is lost in the line model, standing after a vertical gap, ends the endnote run, and
+the later notes of that run stay text (`.doc/26-12-18 PDF endnotes/todo.md` T5 Done note, D4 rule). Check in the manual
+check how many notes this loses, then decide on a lookahead for the labels k+2..k+3.
 
 ### PDF: letter-spaced type, ornaments and split chapter labels (2026-12-18)
 
