@@ -188,6 +188,22 @@ heading is level 3 instead of 2; the OCR junk `P-` (22 pt) and `i` (27 pt) also 
 one-page size between two multi-page levels joins the nearest lower one (spec 3.5). Remaining OCR glyph junk at
 heading size (`cl^ tL> i`, `P-`, `— Lewis Thomas, President,`) is not filtered by any rule. Evidence: same run.
 
+### PDF reader: small DRY and SOLID leftovers (2026-12-18)
+
+Low. From `.doc/26-12-18 PDF footnotes/dry-solid.md`, to do only when the files are touched anyway:
+
+- **D5:** the symbol set `* ** † ‡` of footnote labels and marks is written three times (`PdfFootnotes.cs:28,71`,
+  `PdfFootnoteMarks.cs:22`). One definition. No scenario covers `‡` or a `**` glued to a word: add one with the change.
+- **D6:** `PdfBookReader.Paragraphs` mixes the preparation pipeline with the page-join state machine, and `SplitPage`
+  holds the heading-run assembly. Split into private methods (no new class); name the numbers 0.5, 0.75 and 0.8 in that
+  area.
+- **D7:** the basis letters of a line (`sized`, else all letters) are computed twice in `PdfLayoutReader` (`:112-116`,
+  `:121-124`). One helper.
+- **D8:** the chapter position `(int Chapter, int Paragraph)` is spelled out in six signatures; `DocxReader` and
+  `MarkdownReader` discard the new third element of `HeadingChapters.Build`. A named record.
+- **D9:** some pipeline steps mutate the page lists in place, others return new lists. Only worth stating once, in
+  `Prepare`, if D6 is done.
+
 ## Waiting for a manual check
 
 What is left needs the tray, Explorer or Visual Studio:

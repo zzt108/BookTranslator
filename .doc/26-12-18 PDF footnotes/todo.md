@@ -133,3 +133,29 @@ BookTranslator.slnx`. Tasks T20-T24 come from `test-quality.md`; the Phase 6 fin
 - [ ] **T24. Rename a scenario (Q3).** `A note without a mark leaves the text` -> `A note without a mark is written at
   the chapter end, unlinked`; regenerate `.doc/rules-overview.md` if it lists scenario titles. **Verification:** build and
   tests green, `Meta` scenarios green.
+
+## Refactorings from the Phase 6 review (`dry-solid.md`, D1-D4)
+
+Behaviour does not change; the existing tests (`Reading.feature`, `PdfScaleInvarianceTests`, `Units/Pdf*Tests.cs`) are the
+protection. Each task ends with a green `dotnet build BookTranslator.slnx` and `dotnet test BookTranslator.slnx`. Order:
+T25 together with T22 first, then T26, T27, and T28 after T20 (its seam).
+
+- [ ] **T25. One size tolerance in `PdfBookMetrics` (D4).** Add `PdfBookMetrics.SizeTolerance`
+  (`max(SizeJitter, MinClusterWidthRatio * BodySize)`) and move `HeadingSizeRatio` and `MinClusterWidthRatio` next to
+  it; the callers (`PdfPageZones`, `PdfBodyHeadings`, `PdfHeadings`) stop passing the `(BodySize, SizeJitter)` pair;
+  `PdfBookMetrics` no longer reads `PdfHeadings`. Do T22 (delete `IsBodySize`) in the same change. **Verification:**
+  `PdfBookMetricsTests`, `PdfHeadingsTests`, `PdfScaleInvarianceTests` and the `Reading.PdfHeadings` scenarios green,
+  unchanged; `PdfBookMetrics.cs` references no other `Pdf*` class.
+- [ ] **T26. Move the text helpers out of `PdfBookReader` (D2).** New internal `PdfStrings` with `Visible`, `Join`,
+  `Collapsed`, `EndsHyphenated`, `WithoutWatermark`; `NoteCollector.Clean` uses its slot removal, `HeaderKey` and
+  `AddBookmarks` use `Collapsed`; the `Pdf*` classes depend on `PdfStrings`, not on the reader. Rename the direct calls
+  in the unit tests. **Verification:** all tests green; no `Pdf*` class other than `PdfBookReader` references
+  `PdfBookReader`.
+- [ ] **T27. One page stack and gap test (D1).** New `PdfPageStack` built from `(lines, linePitch)` with `Order` and
+  `Gaps`; `PdfPageZones.Zones` and `PdfFootnotes.Block` use it; `GapPitches` moves into it. **Verification:**
+  `PdfPageZonesTests`, `PdfFootnotesTests`, `Reading.PdfFootnotes` and `Reading.PdfRunningHeaders` scenarios green,
+  unchanged.
+- [ ] **T28. One "small letters" predicate (D3), after T20.** One predicate on the line model (letters smaller than
+  `MarkSizeRatio` x size); `PdfFootnotes.IsMarkLine`, `PdfLayoutReader.IsSmall` and `PdfFootnoteMarks.IsRaisedDigit` call
+  it, and the layout reader stops reading a constant from the footnote class. **Verification:** `PdfFootnotesTests`,
+  `PdfFootnoteMarksTests`, `PdfLayoutReaderTests` (with the T20 unit checks) and `Reading.PdfFootnoteMarks` green.
