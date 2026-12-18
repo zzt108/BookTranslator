@@ -455,31 +455,52 @@ Open questions:
 - Interplay with "Archive and restore projects to Google Drive" and with a project clone (the clone lands in the
   same folder as the original?).
 
-### PDF without a text layer reads as an empty book, silently (2026-12-18)
+### PDF endnotes at the end of the book are not linked to their marks (2026-12-18)
 
-Found by running the PDF reader over 7 PDFs of a Calibre library. A scanned (image-only) PDF gives a book with 0
-chapters and 0 paragraphs, with no error and no warning (`pdftotext` finds ~30 characters in the first 30 pages;
-2 of 7 books: a Hungarian one and an OCR-ed "abbyy" one). Idea: when the PDF holds (almost) no text, fail the
-import with a clear message ("the PDF has no text layer; OCR it first"). Open: the threshold (characters per page).
-
-Order of the four PDF findings from this run: this one, then the footnotes, the headers and page numbers, the title.
-
-### PDF footnotes are never found in a book that has them (2026-12-18)
-
-Same run: all 5 readable books report "0 notes, 0 linked". `The Attention Revolution` (B. Alan Wallace) has
-superscript marks in the body (`...comes from within.7`), so it has foot- or endnotes. Find out why nothing is
-detected (endnotes at the book end instead of the page bottom? a mark glued to the word? thresholds?) and decide
-what the reader should do. Needs a look at the page images; the PDFs are in the scratchpad of that session only,
-so ask the user for the library path again.
+Found by running the PDF reader over 7 PDFs of a Calibre library: all 5 readable books report "0 notes, 0 linked".
+`The Attention Revolution` (B. Alan Wallace) has superscript marks in the body (`...comes from within.7`) and a
+"Notes" section at the end of the book (the table of contents lists it on page 177), so its notes are endnotes. The
+PDF footnote feature only reads notes at the bottom of a page, so this is a new capability, not a bug: find the
+notes list at the end (per chapter, numbered again in each chapter?), link each entry to its mark, and decide where
+the notes go in the translation. Open: whether the other books have notes at all (not checked); the sample PDFs are
+in the scratchpad of that session only, so ask the user for the library path again.
 
 ### Running heads and page numbers stay in the PDF text (2026-12-18)
 
-Same run: `The Attention Revolution` keeps 66 paragraphs that are only a page number, 15 empty ones, and running
-heads in the middle of the body ("THE BEGINNING STAGES: MINDING THE BREATH 24"). `How Zen Became Zen` keeps a
-"ChaPteR #" head 7 times, the Magid book 5 bare numbers. The header/footer zone rule misses these (a head that sits
-inside the body block, a head that alternates on even and odd pages?). Also seen, probably a separate cause: broken
-glyph mapping (`�` in Magid, shifted codes `4(% $)3054%` in Schlutter, `????` and every word doubled in the
-Milarepa file); decide whether to detect and warn about unreadable text.
+In work: `.doc/26-12-18 PDF running heads/` (design S2: page numbers by their numbering sequence). Measured on the
+sample books: the running heads are already dropped; the page numbers leak, as paragraphs of their own or glued
+into a sentence (Wallace ~153, Magid 13). Close this entry when the feature is merged.
+
+### PDF text with broken glyph mapping is read without a warning (2026-12-18)
+
+Found with the PDF running heads feature: some PDFs have fonts whose codes do not map to Unicode, so the text comes
+out as `\ufffd` (Magid, chapter 1), shifted codes `4(% $)3054%` (Schlutter, some pages) or `????` with every word
+doubled (Milarepa, Tibetan glyphs). The book imports and translates garbage. Decide whether to detect it (share of
+replacement or implausible characters per page) and warn or refuse; repairing the mapping is a much bigger job.
+
+### PDF: letter-spaced headings come out as single letters (2026-12-18)
+
+Found with the PDF running heads feature (Wallace): "I N T E R L U D E", "S TA G E 1 : ...", "C O N T E N T S". The
+word extractor splits letter-spaced type at every letter. Idea: join a line whose words are mostly single letters
+spaced evenly, before the heading step.
+
+### PDF: an ornament line becomes a paragraph of its own (2026-12-18)
+
+Found with the PDF running heads feature: a line of ornament characters ("\u2022\u2022\u2022", "* * *") becomes a
+paragraph (Wallace, 15 times). Decide: drop it, or keep it as a scene break the translation must not change.
+
+### PDF: a chapter label and its title become two paragraphs (2026-12-18)
+
+Found with the PDF running heads feature (Schlutter): "ChaPteR 2" and "The Chan School and the Song State" are two
+blocks, so the heading step sees two headings (or one heading and a paragraph). Idea: join a label line directly
+above a larger-or-equal title line into one heading.
+
+### PDF: table of contents pages are flattened into one paragraph (2026-12-18)
+
+Found with the PDF running heads feature (Schlutter, Magid): the printed TOC pages become one paragraph of titles
+and page numbers, which is translated as prose. Idea: recognise a TOC page (many lines ending in a number or with
+dot leaders) and drop it or keep one line per entry. Related: "Table of contents for a PDF without useful
+bookmarks".
 
 ### PDF title is taken from the metadata even when it is a sentence (2026-12-18)
 
