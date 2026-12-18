@@ -225,7 +225,7 @@ Feature: Reading
       Then the paragraphs are "Mit diesem Buch beginnt die lange Reise heute. Des Lesers in ein fernes Land und noch weiter, dort wartet eine grosse Stadt am Meer, voller alter Haeuser und enger Gassen, in denen man sich verlaufen kann, wenn man nicht aufpasst, und wo am Abend die Lichter angehen, eines nach dem anderen, bis der Hafen glaenzt wie ein Teppich aus Gold, auf dem die Schiffe langsam hinaus fahren in die weite dunkle See, bis nur noch das Licht des Turmes bleibt."
 
   Rule: Reading.PdfRunningHeaders
-    The zones above and below a page's body are set apart by a clear gap. A zone line whose text, digits ignored, stands in the same zone and in about the same size (within the book's own size wobble) on a page up to two pages before or after it is a running header or footer and is dropped from both pages; a chapter title above a smaller running header of the same words stays. A zone line of digits only is a page number and is dropped. Position decides, not the line's place in the extracted text. Where the page has no such gap, its first and last line count as the zones.
+    The zones above and below a page's body are set apart by a clear gap. A zone line whose text, digits ignored, stands in the same zone and in about the same size (within the book's own size wobble) on a page up to two pages before or after it is a running header or footer and is dropped from both pages; a chapter title above a smaller running header of the same words stays. A zone line of digits only is a page number and is dropped; a number outside the zones is the job of Reading.PdfPageNumbers. Position decides, not the line's place in the extracted text. Where the page has no such gap, its first and last line count as the zones.
 
     Scenario: A header on two pages is dropped from both
       Given a PDF page with the lines:
@@ -373,6 +373,294 @@ Feature: Reading
         | 1    | "and then stop." |
       When the source book is read
       Then the chapters are "Count up to 1984 and then stop."
+
+  Rule: Reading.PdfPageNumbers
+    A bare number of one to four digits in one of the first or last two lines of a page is a page number, and is dropped, when another page up to two pages before or after it has a number in an edge line (alone, or at the start or end of a longer line) that continues the same sequence: the number minus the page's place in the book is the same. A page loses at most one such number, and none when the zone rule already dropped a page number on it; with two candidates the one nearer the top goes. An isolated number, a number whose neighbours do not continue it and a number outside the two edge lines on each side stay.
+
+    Scenario: A tight head with a bare number second is dropped
+      Given a source PDF with the lines:
+        | page | line                                  | gap |
+        | 1    | "THE BEGINNING STAGES"                | 0   |
+        | 1    | "11"                                  | 0   |
+        | 1    | "The first page holds a sentence"     | 6   |
+        | 1    | "that runs over the end of the page"  | 0   |
+        | 2    | "THE BEGINNING STAGES"                | 0   |
+        | 2    | "12"                                  | 0   |
+        | 2    | "and carries on to its end."          | 6   |
+        | 2    | "The second page ends here."          | 0   |
+        | 3    | "THE BEGINNING STAGES"                | 0   |
+        | 3    | "13"                                  | 0   |
+        | 3    | "The third page holds more text."     | 6   |
+        | 3    | "It ends there."                      | 0   |
+      When the source book is read
+      Then the chapters are "The first page holds a sentence that runs over the end of the page and carries on to its end. The second page ends here.\nThe third page holds more text. It ends there."
+
+    Scenario: A number above a repeated footer stamp is dropped with the stamp
+      Given a source PDF with the lines:
+        | page | line | gap |
+        | 1    | "The first page holds some text" | 0  |
+        | 1    | "and the page ends here." | 0  |
+        | 1    | "21" | 0  |
+        | 1    | "Downloaded by a reader" | 40 |
+        | 2    | "The second page holds some text" | 0  |
+        | 2    | "and the page ends there." | 0  |
+        | 2    | "22" | 0  |
+        | 2    | "Downloaded by a reader" | 40 |
+        | 3    | "The third page holds some text" | 0  |
+        | 3    | "and the page ends again." | 0  |
+        | 3    | "23" | 0  |
+        | 3    | "Downloaded by a reader" | 40 |
+      When the source book is read
+      Then the chapters are "The first page holds some text and the page ends here.\nThe second page holds some text and the page ends there.\nThe third page holds some text and the page ends again."
+
+    Scenario: A lone number whose neighbours do not continue it stays
+      Given a source PDF with the lines:
+        | page | line | gap |
+        | 1    | "First page text." | 0 |
+        | 2    | "Count up to" | 0 |
+        | 2    | "12" | 0 |
+        | 2    | "and then stop." | 0 |
+        | 3    | "Third page text." | 0 |
+      When the source book is read
+      Then the chapters are "First page text.\nCount up to 12 and then stop.\nThird page text."
+
+    Scenario: A bare number next to a TOC entry of another sequence stays
+      Given a source PDF with the lines:
+        | page | line | gap |
+        | 1    | "First page text." | 0 |
+        | 2    | "Contents" | 0 |
+        | 2    | "Introduction 7" | 0 |
+        | 2    | "Chapter One 125" | 0 |
+        | 3    | "The book goes on" | 0 |
+        | 3    | "125" | 0 |
+        | 3    | "and then it stops." | 0 |
+      When the source book is read
+      Then the chapters are "First page text.\nContents Introduction 7 Chapter One 125 The book goes on 125 and then it stops."
+
+    Scenario: A number whose neighbour is off by one stays
+      Given a source PDF with the lines:
+        | page | line | gap |
+        | 1    | "Page one starts here" | 0 |
+        | 1    | "11" | 0 |
+        | 1    | "and goes on." | 0 |
+        | 2    | "Page two starts here" | 0 |
+        | 2    | "13" | 0 |
+        | 2    | "and ends there." | 0 |
+        | 3    | "Page three has no number." | 0 |
+      When the source book is read
+      Then the chapters are "Page one starts here 11 and goes on.\nPage two starts here 13 and ends there.\nPage three has no number."
+
+    Scenario: A verse number next to a real page number stays
+      Given a source PDF with the lines:
+        | page | line | gap |
+        | 1    | "Sit and breathe." | 0 |
+        | 1    | "1" | 0 |
+        | 1    | "Let go of all." | 0 |
+        | 1    | "31" | 0 |
+        | 2    | "Rest in the quiet." | 0 |
+        | 2    | "2" | 0 |
+        | 2    | "Watch the thoughts pass." | 0 |
+        | 2    | "32" | 0 |
+        | 3    | "Notice the sound." | 0 |
+        | 3    | "3" | 0 |
+        | 3    | "Return to the breath." | 0 |
+        | 3    | "33" | 0 |
+      When the source book is read
+      Then the chapters are "Sit and breathe. 1 Let go of all.\nRest in the quiet. 2 Watch the thoughts pass.\nNotice the sound. 3 Return to the breath."
+
+    Scenario: Two numbers on a page: the one nearer the top goes
+      Given a source PDF with the lines:
+        | page | line | gap |
+        | 1    | "First top." | 0 |
+        | 1    | "4" | 0 |
+        | 1    | "First middle." | 0 |
+        | 1    | "8" | 0 |
+        | 1    | "First end." | 0 |
+        | 2    | "Second top." | 0 |
+        | 2    | "5" | 0 |
+        | 2    | "Second middle." | 0 |
+        | 2    | "9" | 0 |
+        | 2    | "Second end." | 0 |
+        | 3    | "Third top." | 0 |
+        | 3    | "6" | 0 |
+        | 3    | "Third middle." | 0 |
+        | 3    | "10" | 0 |
+        | 3    | "Third end." | 0 |
+      When the source book is read
+      Then the chapters are "First top. First middle. 8 First end.\nSecond top. Second middle. 9 Second end.\nThird top. Third middle. 10 Third end."
+
+    Scenario: The middle line of a page of three lines is dropped when it continues the numbering
+      Given a source PDF with the lines:
+        | page | line | gap |
+        | 1    | "First top." | 0 |
+        | 1    | "4" | 0 |
+        | 1    | "First bottom." | 0 |
+        | 2    | "Second top." | 0 |
+        | 2    | "5" | 0 |
+        | 2    | "Second bottom." | 0 |
+        | 3    | "Third top." | 0 |
+        | 3    | "6" | 0 |
+        | 3    | "Third bottom." | 0 |
+      When the source book is read
+      Then the chapters are "First top. First bottom.\nSecond top. Second bottom.\nThird top. Third bottom."
+
+    Scenario: A page of two lines loses its first-line number to the zone rule, not to the sequence
+      Given a source PDF with the lines:
+        | page | line | gap |
+        | 1    | "4" | 0 |
+        | 1    | "First text." | 0 |
+        | 2    | "5" | 0 |
+        | 2    | "Second text." | 0 |
+        | 3    | "6" | 0 |
+        | 3    | "Third text." | 0 |
+      When the source book is read
+      Then the chapters are "First text.\nSecond text.\nThird text."
+
+    Scenario: A head with a number gives the sequence for a bare number on the next page
+      Given a source PDF with the lines:
+        | page | line | gap |
+        | 1    | "Introduction 137" | 0 |
+        | 1    | "Body one text." | 0 |
+        | 1    | "Body one end." | 0 |
+        | 2    | "Body two start." | 0 |
+        | 2    | "138" | 0 |
+        | 2    | "Body two end." | 0 |
+      When the source book is read
+      Then the chapters are "Introduction 137 Body one text. Body one end.\nBody two start. Body two end."
+
+    Scenario: Numbers on odd pages only are dropped
+      Given a source PDF with the lines:
+        | page | line | gap |
+        | 1    | "First top." | 0 |
+        | 1    | "11" | 0 |
+        | 1    | "First bottom." | 0 |
+        | 2    | "Second top." | 0 |
+        | 2    | "Second bottom." | 0 |
+        | 3    | "Third top." | 0 |
+        | 3    | "13" | 0 |
+        | 3    | "Third bottom." | 0 |
+        | 4    | "Fourth top." | 0 |
+        | 4    | "Fourth bottom." | 0 |
+        | 5    | "Fifth top." | 0 |
+        | 5    | "15" | 0 |
+        | 5    | "Fifth bottom." | 0 |
+      When the source book is read
+      Then the chapters are "First top. First bottom.\nSecond top. Second bottom.\nThird top. Third bottom.\nFourth top. Fourth bottom.\nFifth top. Fifth bottom."
+
+    Scenario: A numbering jump keeps the numbers across it out of the sequence
+      Given a source PDF with the lines:
+        | page | line | gap |
+        | 1    | "First top." | 0 |
+        | 1    | "10" | 0 |
+        | 1    | "First bottom." | 0 |
+        | 2    | "Second top." | 0 |
+        | 2    | "11" | 0 |
+        | 2    | "Second bottom." | 0 |
+        | 3    | "Plate three." | 0 |
+        | 4    | "Fourth top." | 0 |
+        | 4    | "30" | 0 |
+        | 4    | "Fourth bottom." | 0 |
+      When the source book is read
+      Then the chapters are "First top. First bottom.\nSecond top. Second bottom.\nPlate three.\nFourth top. 30 Fourth bottom."
+
+    Scenario: The page's own numbers never confirm each other
+      Given a source PDF with the lines:
+        | page | line | gap |
+        | 1    | "Chapter 5" | 0 |
+        | 1    | "5" | 0 |
+        | 1    | "Only page." | 0 |
+      When the source book is read
+      Then the chapters are "Chapter 5 5 Only page."
+
+    Scenario: A full-width number in an edge line is read without error and stays
+      Given a source PDF with the lines:
+        | page | line | gap |
+        | 1    | "First top." | 0 |
+        | 1    | "１２" | 0 |
+        | 1    | "First bottom." | 0 |
+        | 2    | "Second top." | 0 |
+        | 2    | "１３" | 0 |
+        | 2    | "Second bottom." | 0 |
+      When the source book is read
+      Then the chapters are "First top. １２ First bottom.\nSecond top. １３ Second bottom."
+
+    Scenario: An empty page between numbered pages keeps its place in the numbering
+      Given a source PDF with the lines:
+        | page | line | gap |
+        | 1    | "First top." | 0 |
+        | 1    | "11" | 0 |
+        | 1    | "First bottom." | 0 |
+        | 3    | "Third top." | 0 |
+        | 3    | "13" | 0 |
+        | 3    | "Third bottom." | 0 |
+      When the source book is read
+      Then the chapters are "First top. First bottom.\nThird top. Third bottom."
+
+    Scenario: A number at the start of a head line gives the sequence for a bare number on the next page
+      Given a source PDF with the lines:
+        | page | line | gap |
+        | 1    | "137 Introduction" | 0 |
+        | 1    | "Body one text." | 0 |
+        | 1    | "Body one end." | 0 |
+        | 2    | "Body two start." | 0 |
+        | 2    | "138" | 0 |
+        | 2    | "Body two end." | 0 |
+      When the source book is read
+      Then the chapters are "137 Introduction Body one text. Body one end.\nBody two start. Body two end."
+
+    Scenario: A number of five digits is no page number
+      Given a source PDF with the lines:
+        | page | line | gap |
+        | 1    | "First top." | 0 |
+        | 1    | "10001" | 0 |
+        | 1    | "First bottom." | 0 |
+        | 2    | "Second top." | 0 |
+        | 2    | "10002" | 0 |
+        | 2    | "Second bottom." | 0 |
+        | 3    | "Third top." | 0 |
+        | 3    | "10003" | 0 |
+        | 3    | "Third bottom." | 0 |
+      When the source book is read
+      Then the chapters are "First top. 10001 First bottom.\nSecond top. 10002 Second bottom.\nThird top. 10003 Third bottom."
+
+    Scenario: A number outside the two edge lines on each side stays
+      Given a source PDF with the lines:
+        | page | line | gap |
+        | 1    | "First top." | 0 |
+        | 1    | "First second." | 0 |
+        | 1    | "21" | 0 |
+        | 1    | "First fourth." | 0 |
+        | 1    | "First fifth." | 0 |
+        | 1    | "First last." | 0 |
+        | 2    | "Second top." | 0 |
+        | 2    | "Second second." | 0 |
+        | 2    | "22" | 0 |
+        | 2    | "Second fourth." | 0 |
+        | 2    | "Second fifth." | 0 |
+        | 2    | "Second last." | 0 |
+        | 3    | "Third top." | 0 |
+        | 3    | "Third second." | 0 |
+        | 3    | "23" | 0 |
+        | 3    | "Third fourth." | 0 |
+        | 3    | "Third fifth." | 0 |
+        | 3    | "Third last." | 0 |
+      When the source book is read
+      Then the chapters are "First top. First second. 21 First fourth. First fifth. First last.\nSecond top. Second second. 22 Second fourth. Second fifth. Second last.\nThird top. Third second. 23 Third fourth. Third fifth. Third last."
+
+    Scenario: A bare number in a table of contents page of another sequence stays
+      Given a source PDF with the lines:
+        | page | line | gap |
+        | 1    | "First top." | 0 |
+        | 1    | "11" | 0 |
+        | 1    | "First bottom." | 0 |
+        | 2    | "Contents" | 0 |
+        | 2    | "125" | 0 |
+        | 2    | "Chapter One." | 0 |
+        | 3    | "Third top." | 0 |
+        | 3    | "13" | 0 |
+        | 3    | "Third bottom." | 0 |
+      When the source book is read
+      Then the chapters are "First top. First bottom.\nContents 125 Chapter One.\nThird top. Third bottom."
 
   Rule: Reading.PdfHeadings
     A line clearly larger than the book's body text is a heading: a paragraph of its own, never joined; consecutive heading lines of one size are one heading. Its level follows its size: the largest size found on at least two pages is level 1, the next level 2; sizes that differ by no more than the book's own size wobble (at least a tenth of the body size) are one level. A size found on one page only is a heading of the lowest level; where no size is found on two pages, the sizes are levels from the largest down. A drop cap (one or two large letters at the start of a paragraph) is no heading: it is joined to the first word beside it without a space. The lines of a heading printed over several rows are read from the top row down, each row from left to right. A single short line without a sentence end that starts a paragraph, does not itself start in lower case and is not followed by a line starting in lower case is a heading: it is a paragraph of its own and is never joined with the text after it or across a page. Where the book has larger lines, such a short line is also a level below theirs, but only when it stands like a heading: it is not smaller than the body text by more than the book's own size wobble, no other line stands beside it in its row, and the lines right above and below it are no such short lines. The short lines of a table or a list, small print and an attribution beside a quote are no level.
@@ -1004,7 +1292,7 @@ Feature: Reading
       Then the book has no read note
 
   Rule: Reading.SourceTitle
-    The book's title is the title in the source metadata (EPUB `dc:title`, PDF document title, DOCX `dc:title`, Markdown front matter `title`). A plain text source, and a Markdown source without a front matter title, has the file name as its title. An empty or placeholder title (Untitled with or without a number, Unknown, No title, Title, Document) gives the source file name instead, and a catalogue string joined by ` -- ` keeps only its first part; a placeholder left after the cut also gives the file name.
+    The book's title is the title in the source metadata (EPUB `dc:title`, PDF document title, DOCX `dc:title`, Markdown front matter `title`). A plain text source, and a Markdown source without a front matter title, has the file name as its title. An empty or placeholder title (Untitled with or without a number, Unknown, No title, Title, Document) gives the source file name instead, and a catalogue string joined by ` -- ` keeps only its first part; a placeholder left after the cut also gives the file name. Two more stand-ins give the file name too: a title that starts with the tool name "Microsoft Word - " (any case), and a title of 80 or more characters (text elements) that has no separator (a colon, a dash with a space on both sides, an opening bracket), which is a sentence in the title field, not a title.
 
     Scenario Outline: The title of an EPUB source
       Given the source file is named <file>
@@ -1026,6 +1314,7 @@ Feature: Reading
         | "Document"                                     | "book.epub" | "book"                |
         | "The   Hobbit"                                 | "book.epub" | "The Hobbit"          |
         | "Unknown"                                      | "Hiob.epub" | "Hiob"                |
+        | "We would like to dedicate this book to the memory of master teachers Khyentse Rinpoche, Dudjom Rinpoche and Lama Gompo Tseden" | "Dream Yoga.epub" | "Dream Yoga" |
 
     Scenario Outline: The title of a PDF source
       Given the source file is named <file>
@@ -1045,6 +1334,16 @@ Feature: Reading
         | "Untitled -- Stanislaw Grof" | "Grof.pdf"                                          | "Grof"                |
         | "Untitled -- Stanislaw Grof" | "The Holotropic Mind -- Stanislaw Grof.pdf"         | "The Holotropic Mind" |
         | (null)                       | " -- .pdf"                                          | " -- "                |
+        | "We would like to dedicate this book to the memory of master teachers Khyentse Rinpoche, Dudjom Rinpoche and Lama Gompo Tseden" | "Dream Yoga.pdf" | "Dream Yoga" |
+        | "How Zen Became Zen: The Dispute over Enlightenment and the Formation of Chan Buddhism in Song-Dynasty China [Studies in East Asian Buddhism]" | "x.pdf" | "How Zen Became Zen: The Dispute over Enlightenment and the Formation of Chan Buddhism in Song-Dynasty China [Studies in East Asian Buddhism]" |
+        | "We would like to dedicate this book to the memory of master teachers Khyentse Rinpoche, Dudjom Rinpoche and Lama Gompo Tseden -- Author" | "Dream Yoga.pdf" | "Dream Yoga" |
+        | "The quick brown fox jumps over the lazy dogs while the old cat naps by the fire"  | "x.pdf" | "The quick brown fox jumps over the lazy dogs while the old cat naps by the fire" |
+        | "The quick brown fox jumps over the lazy dogs while the old cat naps by the fires" | "x.pdf" | "x" |
+        | "中文书名中文书名中文书名中文书名中文书名中文书名中文书名中文书名中文书名中文书名中文书名中文书名中文书名中文书名中文书名中文书名中文书名中文书名中文书名中文书名：副标题" | "x.pdf" | "中文书名中文书名中文书名中文书名中文书名中文书名中文书名中文书名中文书名中文书名中文书名中文书名中文书名中文书名中文书名中文书名中文书名中文书名中文书名中文书名：副标题" |
+        | "Microsoft Word - Joe Hill - A szív alakú doboz" | "A szív alakú doboz -- Joe Hill.pdf" | "A szív alakú doboz" |
+        | "microsoft word - Memo"      | "Memo.pdf"                                          | "Memo"                |
+        | "Microsoft Word is a program" | "x.pdf"                                            | "Microsoft Word is a program" |
+        | "Café Café Café Café Café Café Café Café Café Café Café Café Café Café" | "x.pdf" | "Café Café Café Café Café Café Café Café Café Café Café Café Café Café" |
 
     Scenario Outline: The title of a DOCX source
       Given a source DOCX titled <metadata> by the author (null)

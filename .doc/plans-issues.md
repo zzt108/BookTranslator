@@ -465,48 +465,30 @@ notes list at the end (per chapter, numbered again in each chapter?), link each 
 the notes go in the translation. Open: whether the other books have notes at all (not checked); the sample PDFs are
 in the scratchpad of that session only, so ask the user for the library path again.
 
-### Running heads and page numbers stay in the PDF text (2026-12-18)
+### PDF: letter-spaced type, ornaments and split chapter labels (2026-12-18)
 
-In work: `.doc/26-12-18 PDF running heads/` (design S2: page numbers by their numbering sequence). Measured on the
-sample books: the running heads are already dropped; the page numbers leak, as paragraphs of their own or glued
-into a sentence (Wallace ~153, Magid 13). Close this entry when the feature is merged.
+Found while fixing the page numbers (`.doc/26-12-18 PDF running heads/001 issue.md`). Letter-spaced type comes out as
+single letters ("I N T E R L U D E", "S TA G E 1 : ...", "C O N T E N T S" in Wallace). An ornament line ("•••",
+15 times in Wallace) becomes a paragraph of its own. A chapter label and its title become two paragraphs
+("ChaPteR 2" / "The Chan School and the Song State" in Schlutter, small-caps glyphs). Three separate causes: decide
+each on its own.
 
-### PDF text with broken glyph mapping is read without a warning (2026-12-18)
+### PDF: flattened TOC pages (2026-12-18)
 
-Found with the PDF running heads feature: some PDFs have fonts whose codes do not map to Unicode, so the text comes
-out as `\ufffd` (Magid, chapter 1), shifted codes `4(% $)3054%` (Schlutter, some pages) or `????` with every word
-doubled (Milarepa, Tibetan glyphs). The book imports and translates garbage. Decide whether to detect it (share of
-replacement or implausible characters per page) and warn or refuse; repairing the mapping is a much bigger job.
+A table-of-contents page reads as one paragraph of titles and numbers (Schlutter, Magid; also the scenario "A number
+in a table of contents page..." in `Reading.feature`). Decide whether to keep one paragraph per entry.
 
-### PDF: letter-spaced headings come out as single letters (2026-12-18)
+### PDF: broken glyph mapping (2026-12-18)
 
-Found with the PDF running heads feature (Wallace): "I N T E R L U D E", "S TA G E 1 : ...", "C O N T E N T S". The
-word extractor splits letter-spaced type at every letter. Idea: join a line whose words are mostly single letters
-spaced evenly, before the heading step.
+Some PDFs map glyphs to wrong characters: `�` in Magid, shifted codes `4(% $)3054%` in Schlutter, `????` and every word
+doubled in the Milarepa file (garbled page numbers "uU"). Decide whether to detect and warn about unreadable text.
 
-### PDF: an ornament line becomes a paragraph of its own (2026-12-18)
+### The source title cannot be edited anywhere (2026-12-18)
 
-Found with the PDF running heads feature: a line of ornament characters ("\u2022\u2022\u2022", "* * *") becomes a
-paragraph (Wallace, 15 times). Decide: drop it, or keep it as a scene break the translation must not change.
-
-### PDF: a chapter label and its title become two paragraphs (2026-12-18)
-
-Found with the PDF running heads feature (Schlutter): "ChaPteR 2" and "The Chan School and the Song State" are two
-blocks, so the heading step sees two headings (or one heading and a paragraph). Idea: join a label line directly
-above a larger-or-equal title line into one heading.
-
-### PDF: table of contents pages are flattened into one paragraph (2026-12-18)
-
-Found with the PDF running heads feature (Schlutter, Magid): the printed TOC pages become one paragraph of titles
-and page numbers, which is translated as prose. Idea: recognise a TOC page (many lines ending in a number or with
-dot leaders) and drop it or keep one line per entry. Related: "Table of contents for a PDF without useful
-bookmarks".
-
-### PDF title is taken from the metadata even when it is a sentence (2026-12-18)
-
-Same run: `Dream Yoga and the Practice of Natural Light` gets the title "We would like to dedicate this book to the
-memory of master teachers...", the PDF metadata `Title`. `SourceTitle.Resolve` should distrust a metadata title that
-is long or reads like a sentence, and fall back to the first heading or the file name.
+Only the translated title is editable on the Source tab. A wrong source title (a sentence from the metadata that is
+under 80 characters or has a colon, a hash-like file name used as the fallback) stays in `source.md` and on the
+project card. Decide where an edit would live and whether it must also fix existing projects. See
+`.doc/26-12-18 PDF title/facts.md`.
 
 ## Done
 
