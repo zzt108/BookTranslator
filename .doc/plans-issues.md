@@ -472,14 +472,23 @@ detected (endnotes at the book end instead of the page bottom? a mark glued to t
 what the reader should do. Needs a look at the page images; the PDFs are in the scratchpad of that session only,
 so ask the user for the library path again.
 
-### Running heads and page numbers stay in the PDF text (2026-12-18)
+### PDF: letter-spaced type, ornaments and split chapter labels (2026-12-18)
 
-Same run: `The Attention Revolution` keeps 66 paragraphs that are only a page number, 15 empty ones, and running
-heads in the middle of the body ("THE BEGINNING STAGES: MINDING THE BREATH 24"). `How Zen Became Zen` keeps a
-"ChaPteR #" head 7 times, the Magid book 5 bare numbers. The header/footer zone rule misses these (a head that sits
-inside the body block, a head that alternates on even and odd pages?). Also seen, probably a separate cause: broken
-glyph mapping (`�` in Magid, shifted codes `4(% $)3054%` in Schlutter, `????` and every word doubled in the
-Milarepa file); decide whether to detect and warn about unreadable text.
+Found while fixing the page numbers (`.doc/26-12-18 PDF running heads/001 issue.md`). Letter-spaced type comes out as
+single letters ("I N T E R L U D E", "S TA G E 1 : ...", "C O N T E N T S" in Wallace). An ornament line ("•••",
+15 times in Wallace) becomes a paragraph of its own. A chapter label and its title become two paragraphs
+("ChaPteR 2" / "The Chan School and the Song State" in Schlutter, small-caps glyphs). Three separate causes: decide
+each on its own.
+
+### PDF: flattened TOC pages (2026-12-18)
+
+A table-of-contents page reads as one paragraph of titles and numbers (Schlutter, Magid; also the scenario "A number
+in a table of contents page..." in `Reading.feature`). Decide whether to keep one paragraph per entry.
+
+### PDF: broken glyph mapping (2026-12-18)
+
+Some PDFs map glyphs to wrong characters: `�` in Magid, shifted codes `4(% $)3054%` in Schlutter, `????` and every word
+doubled in the Milarepa file (garbled page numbers "uU"). Decide whether to detect and warn about unreadable text.
 
 ### The source title cannot be edited anywhere (2026-12-18)
 

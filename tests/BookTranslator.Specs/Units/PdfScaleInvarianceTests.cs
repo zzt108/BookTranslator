@@ -151,6 +151,25 @@ public sealed class PdfScaleInvarianceTests
     [TestCase(9)]
     [TestCase(12)]
     [TestCase(16)]
+    public void ASequencePageNumberUnderATightHeadGoesAtAnyBodySize(double body)
+    {
+        double k = body / Unit;
+        // a head and a page number 1.468 line pitches above the body: no clear gap, so only the sequence finds the number
+        var pages = new[] { "11", "12", "13" }
+            .Select(number => BodyLines(k, 3, 700).Append(Line(k, $"the page of {"ABC"[int.Parse(number) - 11]} ends.", Unit, 25, 700 - 42 * 1))
+                .Prepend(Line(k, number, Unit, 25, 700 + 14 * 1.468))
+                .Prepend(Line(k, "PREFACE", Unit, 25, 700 + 14 * 2.468)).ToList()).ToList();
+        var metrics = new PdfBookMetrics(Layout(pages.ToArray()));
+
+        PdfPageZones.Clean(pages, metrics);
+
+        pages.Select(p => p.Count).Should().Equal(4, 4, 4);
+        pages.SelectMany(p => p).Select(l => l.Text).Should().NotContain(t => t == "PREFACE" || t == "11" || t == "12" || t == "13");
+    }
+
+    [TestCase(9)]
+    [TestCase(12)]
+    [TestCase(16)]
     public void RaisedAndBaselineMarksDoNotDependOnTheBodySize(double body)
     {
         double k = body / Unit;

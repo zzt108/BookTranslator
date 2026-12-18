@@ -9,9 +9,10 @@ public static class PdfBookReader
 {
     /// <summary>
     /// Goes up when the PDF reader cuts paragraphs differently; a run records it. Version 1 is the reader that split
-    /// every page on its own; version 2 joined sentences over page ends; version 3 reads the line model.
+    /// every page on its own; version 2 joined sentences over page ends; version 3 reads the line model;
+    /// version 4 drops page numbers found by their numbering sequence.
     /// </summary>
-    public const int PdfReaderVersion = 3;
+    public const int PdfReaderVersion = 4;
 
     /// <summary>The reader version of a PDF source; null for every other kind of source.</summary>
     public static int? PdfReaderVersionFor(string sourceFile) =>
