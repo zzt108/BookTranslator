@@ -12,7 +12,7 @@ Each scenario states the exact paragraph list.
 
 ## PR A — endnotes for raised marks
 
-- [ ] **T1 (admin).** Commit this folder, push `feature/pdf-endnotes`, open the draft PR (`gh pr create --draft`), create
+- [x] **T1 (admin).** Commit this folder, push `feature/pdf-endnotes`, open the draft PR (`gh pr create --draft`), create
   the empty marker `.version/pr-<N>` (goes in with the next commit).
   *Verification:* the PR exists and is a draft; the marker is in the working tree.
 - [ ] **T2. `bold` column in `PdfSteps`.** Optional column `bold` (`true`/empty) chooses `Standard14Font.HelveticaBold`
