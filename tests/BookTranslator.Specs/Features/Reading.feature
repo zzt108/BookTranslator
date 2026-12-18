@@ -1004,7 +1004,7 @@ Feature: Reading
       Then the book has no read note
 
   Rule: Reading.SourceTitle
-    The book's title is the title in the source metadata (EPUB `dc:title`, PDF document title, DOCX `dc:title`, Markdown front matter `title`). A plain text source, and a Markdown source without a front matter title, has the file name as its title. An empty or placeholder title (Untitled with or without a number, Unknown, No title, Title, Document) gives the source file name instead, and a catalogue string joined by ` -- ` keeps only its first part; a placeholder left after the cut also gives the file name.
+    The book's title is the title in the source metadata (EPUB `dc:title`, PDF document title, DOCX `dc:title`, Markdown front matter `title`). A plain text source, and a Markdown source without a front matter title, has the file name as its title. An empty or placeholder title (Untitled with or without a number, Unknown, No title, Title, Document) gives the source file name instead, and a catalogue string joined by ` -- ` keeps only its first part; a placeholder left after the cut also gives the file name. Two more stand-ins give the file name too: a title that starts with the tool name "Microsoft Word - " (any case), and a title of 80 or more characters (text elements) that has no separator (a colon, a dash with a space on both sides, an opening bracket), which is a sentence in the title field, not a title.
 
     Scenario Outline: The title of an EPUB source
       Given the source file is named <file>
@@ -1026,6 +1026,7 @@ Feature: Reading
         | "Document"                                     | "book.epub" | "book"                |
         | "The   Hobbit"                                 | "book.epub" | "The Hobbit"          |
         | "Unknown"                                      | "Hiob.epub" | "Hiob"                |
+        | "We would like to dedicate this book to the memory of master teachers Khyentse Rinpoche, Dudjom Rinpoche and Lama Gompo Tseden" | "Dream Yoga.epub" | "Dream Yoga" |
 
     Scenario Outline: The title of a PDF source
       Given the source file is named <file>
@@ -1045,6 +1046,15 @@ Feature: Reading
         | "Untitled -- Stanislaw Grof" | "Grof.pdf"                                          | "Grof"                |
         | "Untitled -- Stanislaw Grof" | "The Holotropic Mind -- Stanislaw Grof.pdf"         | "The Holotropic Mind" |
         | (null)                       | " -- .pdf"                                          | " -- "                |
+        | "We would like to dedicate this book to the memory of master teachers Khyentse Rinpoche, Dudjom Rinpoche and Lama Gompo Tseden" | "Dream Yoga.pdf" | "Dream Yoga" |
+        | "How Zen Became Zen: The Dispute over Enlightenment and the Formation of Chan Buddhism in Song-Dynasty China [Studies in East Asian Buddhism]" | "x.pdf" | "How Zen Became Zen: The Dispute over Enlightenment and the Formation of Chan Buddhism in Song-Dynasty China [Studies in East Asian Buddhism]" |
+        | "We would like to dedicate this book to the memory of master teachers Khyentse Rinpoche, Dudjom Rinpoche and Lama Gompo Tseden -- Author" | "Dream Yoga.pdf" | "Dream Yoga" |
+        | "The quick brown fox jumps over the lazy dogs while the old cat naps by the fire"  | "x.pdf" | "The quick brown fox jumps over the lazy dogs while the old cat naps by the fire" |
+        | "The quick brown fox jumps over the lazy dogs while the old cat naps by the fires" | "x.pdf" | "x" |
+        | "中文书名中文书名中文书名中文书名中文书名中文书名中文书名中文书名中文书名中文书名中文书名中文书名中文书名中文书名中文书名中文书名中文书名中文书名中文书名中文书名：副标题" | "x.pdf" | "中文书名中文书名中文书名中文书名中文书名中文书名中文书名中文书名中文书名中文书名中文书名中文书名中文书名中文书名中文书名中文书名中文书名中文书名中文书名中文书名：副标题" |
+        | "Microsoft Word - Joe Hill - A szív alakú doboz" | "A szív alakú doboz -- Joe Hill.pdf" | "A szív alakú doboz" |
+        | "microsoft word - Memo"      | "Memo.pdf"                                          | "Memo"                |
+        | "Microsoft Word is a program" | "x.pdf"                                            | "Microsoft Word is a program" |
 
     Scenario Outline: The title of a DOCX source
       Given a source DOCX titled <metadata> by the author (null)

@@ -481,11 +481,12 @@ inside the body block, a head that alternates on even and odd pages?). Also seen
 glyph mapping (`�` in Magid, shifted codes `4(% $)3054%` in Schlutter, `????` and every word doubled in the
 Milarepa file); decide whether to detect and warn about unreadable text.
 
-### PDF title is taken from the metadata even when it is a sentence (2026-12-18)
+### The source title cannot be edited anywhere (2026-12-18)
 
-Same run: `Dream Yoga and the Practice of Natural Light` gets the title "We would like to dedicate this book to the
-memory of master teachers...", the PDF metadata `Title`. `SourceTitle.Resolve` should distrust a metadata title that
-is long or reads like a sentence, and fall back to the first heading or the file name.
+Only the translated title is editable on the Source tab. A wrong source title (a sentence from the metadata that is
+under 80 characters or has a colon, a hash-like file name used as the fallback) stays in `source.md` and on the
+project card. Decide where an edit would live and whether it must also fix existing projects. See
+`.doc/26-12-18 PDF title/facts.md`.
 
 ## Done
 
