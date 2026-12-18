@@ -156,15 +156,15 @@ The thresholds are named constants (`FootnoteSizeRatio`, `GapPitches`, …); Pha
 - Notes: in a footnote block each label line starts a note; lines are joined with the page-join rules (de-hyphenate,
   `SentenceGlue`). A continuation block is joined to the last note of the page before. Key: `p{page}:{label}:{k}` (k-th
   note with that label on the page).
-- Marks: in body lines, (1) a run of digits whose letters are < 0.75 × `BodySize` and whose baseline is above the
-  line's baseline, or a separate raised-digit line overlapping a body line vertically, attached at its horizontal
+- Marks: in body lines, (1) a run of digits whose letters are < 0.75 × `BodySize` and whose baseline is not more than
+  `MarkRise` (-0.5 pt) below the line's baseline, so an OCR mark sitting on the baseline counts too, or a separate raised-digit line overlapping a body line vertically, attached at its horizontal
   position; (2) a `*`, `**`, `†`, `‡` glued to the end of a word — but only when the same page has a note with that
   label. The k-th mark of a label pairs with the k-th note of that label on the page. The mark is replaced by
   `SourceBlock.ReferenceSlot` and its key is added to the block's `References` in slot order.
 - A mark without a note stays its printed text. A note without a mark is a **loose note**: its key goes into
   `LooseNotes` of the last body block of its page (the first body block after it when the page has none); the
   `NoteCollector` writes it at the end of that block's chapter with the next number and no mark in the text. A raised
-  digit that is no mark (an exponent `x²`) can pair wrongly when the page has a note with that label; accepted.
+  digit that is no mark (an exponent `x²`, or any small non-raised digit run) can pair wrongly when the page has a note with that label; accepted.
 - Counts for `Book.ReadNote`: notes found, notes linked.
 
 ### 3.7 Paragraphs and page join (`PdfBookReader`)
@@ -265,7 +265,8 @@ and read it with `When the source book is read`. The existing string-level scena
   without a label continues the last note of the page before, when that page ended with a note that is not yet a
   complete sentence. A block that fails any of these tests stays in the running text. A note that no mark refers to
   is still written, at the end of the chapter, without a link.
-- **Reading.PdfFootnoteMarks** (new): A footnote reference in the body of a PDF page — a clearly smaller raised digit,
+- **Reading.PdfFootnoteMarks** (new): A footnote reference in the body of a PDF page — a clearly smaller digit (raised, or on the
+  baseline in a scan),
   or a `*` or `†` right after a word — becomes the mark `[^n]` when the same page has a note with that label; the
   k-th mark of a label goes with the k-th note of that label on the page. The numbers run through the book. A mark
   without a note stays as printed.

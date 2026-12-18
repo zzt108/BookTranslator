@@ -617,7 +617,7 @@ Feature: Reading
       Then the paragraphs are "Intuitive knowledge is based on a direct experience. It tends to be synthesizing, holistic,[^1] and nonlinear.", "[^1] The term from the Greek of reality in terms of wholes"
 
   Rule: Reading.PdfFootnoteMarks
-    A footnote reference in the body of a PDF page — a clearly smaller raised digit, or a `*` or `†` right after a word — becomes the mark `[^n]` when the same page has a note with that label; the k-th mark of a label goes with the k-th note of that label on the page. The numbers run through the book. A mark without a note stays as printed.
+    A footnote reference in the body of a PDF page — a clearly smaller digit (raised, or on the baseline in a scan), or a `*` or `†` right after a word — becomes the mark `[^n]` when the same page has a note with that label; the k-th mark of a label goes with the k-th note of that label on the page. The numbers run through the book. A mark without a note stays as printed.
 
     Scenario: A star after a word becomes a mark
       Given a source PDF with the lines:

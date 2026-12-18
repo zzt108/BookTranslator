@@ -70,13 +70,24 @@ public sealed class PdfFootnoteMarksTests
     }
 
     [Test]
-    public void ASmallDigitOnTheBaselineIsNoMark()
+    public void ASmallDigitOnTheBaselineIsAMarkWhenThePageHasThatNote()
     {
-        // spec 3.6: a mark's baseline is above the line's; the OCR layer of Antwort auf Hiob puts some marks on it
+        // spec 3.6: the OCR layer of Antwort auf Hiob p22 leaves note 3 on the baseline
         var lines = new List<PdfLine> { Line("Zweifelsgedanken ^3, beeinflussen", 0, rise: 0), Line("it was.", 1) };
         var metrics = new PdfBookMetrics(Layout(lines.ToArray()));
 
         PdfFootnoteMarks.Link(lines, [new PdfNote(1, "3", 1, "Satan.")], metrics, new HashSet<string>());
+
+        lines[0].Text.Should().Be($"Zweifelsgedanken {SourceBlock.ReferenceSlot}, beeinflussen");
+    }
+
+    [Test]
+    public void ASmallDigitOnTheBaselineWithoutANoteStaysAsPrinted()
+    {
+        var lines = new List<PdfLine> { Line("Zweifelsgedanken ^3, beeinflussen", 0, rise: 0), Line("it was.", 1) };
+        var metrics = new PdfBookMetrics(Layout(lines.ToArray()));
+
+        PdfFootnoteMarks.Link(lines, [], metrics, new HashSet<string>());
 
         lines[0].Text.Should().Be("Zweifelsgedanken 3, beeinflussen");
     }
