@@ -26,48 +26,41 @@ public static class PdfBookReader
 
         // every page of the document, empty pages included: the paragraphs carry their page numbers
         var layout = PdfLayoutReader.Read(doc);
-        var paragraphs = Paragraphs(layout, rules).Blocks;
-        var chapters = paragraphs
-            .GroupBy(p => (p.Page - 1) / pagesPerChapter)
-            // the notes and their marks are not written here yet: the slots go
-            .Select(g => new Chapter(g.Select(p => Visible(p.Text)).ToList()))
-            .ToList();
-        var pageStarts = new List<int>();   // per page: the index of its first paragraph in the whole book
-        for (int page = 1, next = 0; page <= layout.Pages.Count; page++)
-        {
-            while (next < paragraphs.Count && paragraphs[next].Page < page) next++;
-            pageStarts.Add(next);
-        }
+        var text = Paragraphs(layout, rules);
+        // page groups; the notes go to the end of their chapter, the marks become [^n]
+        var (chapters, positions) = NoteCollector.Collect(
+            text.Blocks.GroupBy(b => (b.Page - 1) / pagesPerChapter).Select(g => (IReadOnlyList<SourceBlock>)g.ToList()),
+            text.Notes.ToDictionary(n => n.Key, n => n.Text, StringComparer.Ordinal));
+        // the blocks that stayed in the text, in reading order, with their final positions
+        var placed = text.Blocks.Where(positions.ContainsKey).Select(b => (b.Page, Position: positions[b])).ToList();
         string[] authors = string.IsNullOrWhiteSpace(doc.Information.Author) ? [] : [doc.Information.Author.Trim()];
         var toc = new List<TocEntry>();
-        if (doc.TryGetBookmarks(out var bookmarks)) AddBookmarks(bookmarks.Roots, level: 1, pageStarts, chapters, toc);
+        if (doc.TryGetBookmarks(out var bookmarks))
+            AddBookmarks(bookmarks.Roots, level: 1, layout.Pages.Count, placed, toc);
         return new Book(title, chapters, authors, toc);
     }
 
     /// <summary>
-    /// A bookmark targets the first paragraph of its page, or the next one there is. A bookmark without such a
-    /// target is dropped; its children move up one level.
+    /// A bookmark targets the first block that starts on its page, or the next one there is, at the position the
+    /// notes left it. A bookmark without such a target is dropped; its children move up one level.
     /// </summary>
-    static void AddBookmarks(IReadOnlyList<BookmarkNode> nodes, int level, List<int> pageStarts, List<Chapter> chapters,
-                             List<TocEntry> toc)
+    static void AddBookmarks(IReadOnlyList<BookmarkNode> nodes, int level, int pageCount,
+                             List<(int Page, (int Chapter, int Paragraph) Position)> placed, List<TocEntry> toc)
     {
         foreach (var node in nodes)
         {
             var label = Regex.Replace(node.Title ?? "", @"\s+", " ").Trim();
-            var target = node is DocumentBookmarkNode { PageNumber: var number } && number >= 1 && number <= pageStarts.Count
-                ? PositionOf(pageStarts[number - 1], chapters)
-                : null;
-            bool kept = target is not null && label.Length > 0;
-            if (kept) toc.Add(new TocEntry(label, level, target!.Value.Chapter, target.Value.Paragraph));
-            AddBookmarks(node.Children, kept ? level + 1 : level, pageStarts, chapters, toc);
+            int start = node is DocumentBookmarkNode { PageNumber: var number } && number >= 1 && number <= pageCount
+                ? placed.FindIndex(b => b.Page >= number)
+                : -1;
+            bool kept = start >= 0 && label.Length > 0;
+            if (kept)
+            {
+                var (chapter, paragraph) = placed[start].Position;
+                toc.Add(new TocEntry(label, level, chapter, paragraph));
+            }
+            AddBookmarks(node.Children, kept ? level + 1 : level, pageCount, placed, toc);
         }
-    }
-
-    static (int Chapter, int Paragraph)? PositionOf(int paragraph, List<Chapter> chapters)
-    {
-        for (int c = 0; c < chapters.Count; paragraph -= chapters[c++].Paragraphs.Count)
-            if (paragraph < chapters[c].Paragraphs.Count) return (c, paragraph);
-        return null;
     }
 
     /// <summary>

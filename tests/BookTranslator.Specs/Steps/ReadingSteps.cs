@@ -85,19 +85,6 @@ public sealed class ReadingSteps(TempFolder temp, RunContext context)
         _paragraphs = _book.Chapters.SelectMany(c => c.Paragraphs).ToList();
     }
 
-    /// <summary>
-    /// Reads the source PDF to its body blocks and notes and collects them as one chapter, notes at its end: the
-    /// PDF reader's own chapter building does not take the notes yet.
-    /// </summary>
-    [When("the source PDF is read with its notes")]
-    public void WhenSourcePdfIsReadWithNotes()
-    {
-        using var doc = UglyToad.PdfPig.PdfDocument.Open(context.Paths.Source(context.Project.SourceFile));
-        var text = PdfBookReader.Paragraphs(PdfLayoutReader.Read(doc), TextRules.For(context.Project.From));
-        var notes = text.Notes.ToDictionary(n => n.Key, n => n.Text);
-        _paragraphs = NoteCollector.Collect([text.Blocks], notes).Chapters.SelectMany(c => c.Paragraphs).ToList();
-    }
-
     [Then("the book authors are {}")]
     public void ThenBookAuthorsAre(ListArg expected) => _book!.Authors.Should().Equal(expected.Items);
 

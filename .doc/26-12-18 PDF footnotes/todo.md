@@ -61,14 +61,21 @@ chapters and indent follow.
   end, `holistic,[^n] and`, header and `38` gone). Thresholds (`FootnoteSizeRatio`, `GapPitches`, …) are tuned here.
   (manual, with the user) **Verification:** the notes and marks in the output and the log line `PDF footnotes: …` match
   `manual-check.md`; a mismatch is a finding and this task stays open.
+  Since T13a the notes and marks flow through `Read` (page-group chapters, notes at the chapter end); the log line
+  `PDF footnotes: …` comes with T15, so it can only be checked after T15.
 
 ## (b), (c), (e): headings, chapters, indent
 
 - [ ] **T12. `PdfHeadings`:** size headings, level clusters, drop caps, body-size headings (spec 3.5).
   **Rule:** `Reading.PdfHeadings` (H1–H8). **Verification:** scenarios H1–H8 green; H7 shows today's scenarios
   unchanged.
-- [ ] **T13. Chapters and TOC.** `HeadingChapters.Build` returns the positions; `Read` chooses headings or page groups;
-  bookmark TOC from `Positions` instead of `pageStarts`; summary comment (spec 3.8). **Rule:** `Reading.PdfChapters`
+- [x] **T13a (done early). `Read` wires `NoteCollector` and bookmark TOC positions.** Page-group chapters go through
+  `NoteCollector.Collect` (notes at the chapter end, `[^n]` marks); a bookmark targets the first placed block starting
+  on its page or later, at its position from `Positions` (no `pageStarts`). **Verification:** the footnote scenarios
+  (F, M, J1) read through `When the source book is read`; the interim step `When the source PDF is read with its
+  notes` is removed; Toc scenarios unchanged and green.
+- [ ] **T13. Chapters and TOC (rest).** `HeadingChapters.Build` returns the positions; `Read` chooses headings or page groups;
+  bookmark TOC from `Positions` (page groups: done in T13a); summary comment (spec 3.8). **Rule:** `Reading.PdfChapters`
   (C1–C3), `Reading.Toc` (C4, C5). **Verification:** scenarios C1–C5 green; EPUB/DOCX/Markdown chapter scenarios
   unchanged.
 - [ ] **T14. Indent rule:** first-line indent starts a paragraph on a page with a steady left edge (spec 3.7).

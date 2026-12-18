@@ -513,7 +513,7 @@ Feature: Reading
         | 1    | "there were"         | 12   | 0   |
         | 1    | "1. A note."         | 8    | 20  |
         | 2    | "times."             | 12   | 0   |
-      When the source PDF is read with its notes
+      When the source book is read
       Then the paragraphs are "And so it was that there were times.", "[^1] A note."
 
   Rule: Reading.PdfFootnotes
@@ -526,7 +526,7 @@ Feature: Reading
         | 1    | "Jung wrote{1} that" | 12   | 0   |
         | 1    | "1. Letter."         | 8    | 20  |
         | 2    | "it was late."       | 12   | 0   |
-      When the source PDF is read with its notes
+      When the source book is read
       Then the paragraphs are "In his old age Jung wrote[^1] that it was late.", "[^1] Letter."
 
     Scenario: The lines of a note are joined
@@ -536,7 +536,7 @@ Feature: Reading
         | 1    | "in a vision."          | 12   | 0   |
         | 1    | "1. Sach. 4,"           | 8    | 20  |
         | 1    | "10."                   | 8    | 0   |
-      When the source PDF is read with its notes
+      When the source book is read
       Then the paragraphs are "The prophet saw it in a vision.", "[^1] Sach. 4, 10."
 
     Scenario: A small table above the gap stays text, the note below it leaves
@@ -547,7 +547,7 @@ Feature: Reading
         | 1    | "Year 1912 and 1913"    | 9    | 0   |
         | 1    | "Cases 4 and 5"         | 9    | 0   |
         | 1    | "* The term"            | 9    | 20  |
-      When the source PDF is read with its notes
+      When the source book is read
       Then the paragraphs are "The figures were these: the second line of text Year 1912 and 1913 Cases 4 and 5", "[^1] The term"
 
     Scenario: A small block below the gap without a label stays text
@@ -556,7 +556,7 @@ Feature: Reading
         | 1    | "The old house stood"    | 12   | 0   |
         | 1    | "on the hill."           | 12   | 0   |
         | 1    | "Fig. 3 The old house."  | 8    | 20  |
-      When the source PDF is read with its notes
+      When the source book is read
       Then the paragraphs are "The old house stood on the hill.", "Fig. 3 The old house."
 
     Scenario: An unlabelled block continues the unfinished note of the page before
@@ -568,7 +568,7 @@ Feature: Reading
         | 2    | "The parts make"         | 12   | 0   |
         | 2    | "the whole."             | 12   | 0   |
         | 2    | "of smaller units."      | 8    | 20  |
-      When the source PDF is read with its notes
+      When the source book is read
       Then the paragraphs are "The whole is made of its parts.", "The parts make the whole.", "[^1] The term of smaller units."
 
     Scenario: A small quote in the middle of a page stays text
@@ -579,7 +579,7 @@ Feature: Reading
         | 1    | "1. Know yourself."        | 9    | 20  |
         | 1    | "Then he closed the book"  | 12   | 20  |
         | 1    | "again."                   | 12   | 0   |
-      When the source PDF is read with its notes
+      When the source book is read
       Then the paragraphs are "He opened the book and read: 1. Know yourself.", "Then he closed the book again."
 
     Scenario: A note without a mark leaves the text
@@ -588,7 +588,7 @@ Feature: Reading
         | 1    | "The whole is made"      | 12   | 0   |
         | 1    | "of its parts."          | 12   | 0   |
         | 1    | "1. A note."             | 8    | 20  |
-      When the source PDF is read with its notes
+      When the source book is read
       Then the paragraphs are "The whole is made of its parts.", "[^1] A note."
 
     Scenario: A small block after a complete note stays text
@@ -600,7 +600,7 @@ Feature: Reading
         | 2    | "The old house stood"    | 12   | 0   |
         | 2    | "on the hill."           | 12   | 0   |
         | 2    | "Fig. 3"                 | 8    | 20  |
-      When the source PDF is read with its notes
+      When the source book is read
       Then the paragraphs are "The prophet saw it in a vision.", "The old house stood on the hill.", "Fig. 3", "[^1] Sach. 4, 10."
 
   Rule: Reading.PdfFootnoteMarks
@@ -612,7 +612,7 @@ Feature: Reading
         | 1    | "It was a holistic,* and" | 12  | 0   |
         | 1    | "whole view."            | 12   | 0   |
         | 1    | "* The term"             | 8    | 20  |
-      When the source PDF is read with its notes
+      When the source book is read
       Then the paragraphs are "It was a holistic,[^1] and whole view.", "[^1] The term"
 
     Scenario: Two star marks go with two star notes in order
@@ -622,7 +622,7 @@ Feature: Reading
         | 1    | "the second* idea." | 12   | 0   |
         | 1    | "* One."            | 8    | 20  |
         | 1    | "* Two."            | 8    | 0   |
-      When the source PDF is read with its notes
+      When the source book is read
       Then the paragraphs are "The first[^1] and the second[^2] idea.", "[^1] One.", "[^2] Two."
 
     Scenario: A star without a star note stays
@@ -631,7 +631,7 @@ Feature: Reading
         | 1    | "Note the star* here" | 12   | 0   |
         | 1    | "and there."          | 12   | 0   |
         | 1    | "1. Other."           | 8    | 20  |
-      When the source PDF is read with its notes
+      When the source book is read
       Then the paragraphs are "Note the star* here and there.", "[^1] Other."
 
     Scenario: A raised digit on a line of its own is a mark, not a page number
@@ -640,7 +640,7 @@ Feature: Reading
         | 1    | "The second{2} point" | 12   | 0   |
         | 1    | "is made."            | 12   | 0   |
         | 1    | "2. Two."             | 8    | 20  |
-      When the source PDF is read with its notes
+      When the source book is read
       Then the paragraphs are "The second[^1] point is made.", "[^1] Two."
 
     Scenario: The mark numbers run through the book
@@ -652,7 +652,7 @@ Feature: Reading
         | 2    | "Freud said{1} so"   | 12   | 0   |
         | 2    | "too."               | 12   | 0   |
         | 2    | "1. Talk."           | 8    | 20  |
-      When the source PDF is read with its notes
+      When the source book is read
       Then the paragraphs are "Jung wrote[^1] that it was late.", "Freud said[^2] so too.", "[^1] Letter.", "[^2] Talk."
 
     Scenario: A second mark of a label with one note stays as printed
@@ -661,7 +661,7 @@ Feature: Reading
         | 1    | "Jung{1} and Freud{1}" | 12   | 0   |
         | 1    | "wrote it."            | 12   | 0   |
         | 1    | "1. Letter."           | 8    | 20  |
-      When the source PDF is read with its notes
+      When the source book is read
       Then the paragraphs are "Jung[^1] and Freud1 wrote it.", "[^1] Letter."
 
     Scenario: A mark after a hyphen at a line end is kept once
@@ -670,7 +670,7 @@ Feature: Reading
         | 1    | "The trans-{1}"   | 12   | 0   |
         | 1    | "lation is done." | 12   | 0   |
         | 1    | "1. From German." | 8    | 20  |
-      When the source PDF is read with its notes
+      When the source book is read
       Then the paragraphs are "The trans[^1]lation is done.", "[^1] From German."
 
   Rule: Reading.SourceTitle
