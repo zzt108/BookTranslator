@@ -218,13 +218,14 @@ to another folder.
 ## Limitations
 
 - Images and formatting are not kept. Footnotes and the source's table of contents are, for EPUB, Word and
-  Markdown books (PDF: bookmarks only, no footnotes); a plain text book has neither, and the table of contents of
+  Markdown books (PDF: footnotes as far as they can be recognised, bookmarks or else headings); a plain text book has neither, and the table of contents of
   its output lists the beginning of each chapter.
 - A newer app version may read a book differently. A PDF run started with the earlier PDF reader has to be reset
   before you can continue, review or rebuild it; its output files stay as they are.
 - Scanned PDFs are not supported (no OCR).
-- PDF paragraphs and headings are guessed. A footnote at the bottom of a page stays in the text and can split the
-  paragraph around it. Chinese PDFs have not been tried on a real book.
+- PDF paragraphs, headings and footnotes are guessed. On scans a footnote mark can be missed (the note is then written
+  at the chapter end without a link), and a cover or title line can end up in the table of contents. Chinese PDFs have
+  not been tried on a real book.
 - Only the RDR2 string table format is supported. A book has one source file; a string table can have supporting
   sources.
 
