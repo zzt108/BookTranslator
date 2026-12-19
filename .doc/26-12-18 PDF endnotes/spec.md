@@ -95,7 +95,7 @@ at the end of the book…", add the Pilgrimage footnote mark limit and the "Note
 4. **Notes:** a note's following lines join it only while they keep its geometry (size within the book's size jitter, a
    continuation edge of that page, no vertical gap over 1.5 line pitch, not a bold-only or centred line). A line without
    a letter or digit (a stray accent or dot, at most 2 characters) inside a run joins the note it lies in and adds nothing
-   to its text, whatever its left edge. The first other failing line ends the note. A label gap in a run (k then k+2):
+   to its text, whatever its left edge. A line on the baseline of the note's last line, to its right (within 0.3 line pitch), with the run's size and not bold, is a piece of that line (the layout analysis splits a printed line at an accent glyph): it joins the note and ends nothing. A note may hold several paragraphs: a line up to 2 body sizes right of the continuation edge (a first-line indent) continues it, and the centred test needs a line shorter than 85% of the text width (a full-width line with an indent has equal margins too). The first other failing line ends the note. A label gap in a run (k then k+2):
    the note before the gap may contain the missing note's text; it is linked only when a vertical gap over 1.5 line
    pitches lies right after its last line, otherwise it stays text with its mark (D4).
 5. **Pre-scan:** the marks of the whole book in reading order, not counting lines inside a candidate run, with a group

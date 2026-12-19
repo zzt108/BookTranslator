@@ -54,6 +54,14 @@ internal static class PdfEndnotes
     /// <summary>A bare number joins a line on its baseline within this share of the line pitch.</summary>
     public const double ColumnRejoinPitchShare = 0.3;
 
+    /// <summary>
+    /// A new paragraph inside a note may start this many body sizes right of the continuation edge (a first-line indent).
+    /// </summary>
+    public const double ParagraphIndentMaxBodySizes = 2;
+
+    /// <summary>A centred line is shorter than this share of the text width (the page without its two margins).</summary>
+    public const double CentredMaxWidthShare = 0.85;
+
     /// <summary>A line without letter or digit of at most this many characters is a stray glyph.</summary>
     private const int StrayMaxChars = 2;
 
@@ -191,6 +199,11 @@ internal static class PdfEndnotes
                     AddLines(page, e);        // a line of the note that adds no text; the gap is measured from it
                     prev = e.Baseline;
                 }
+                else if (IsRowPiece(entries, row, prev))
+                {
+                    AddLines(page, e);        // the rest of the note's last printed line, split off by the layout
+                    _note.Text = PdfStrings.Join(_note.Text, e.Text, rules);
+                }
                 else if (Continues(e, prev, contEdge, width))
                 {
                     AddLines(page, e);
@@ -218,6 +231,18 @@ internal static class PdfEndnotes
         }
 
         private void AddLines(int page, Entry e) => _note!.Lines.AddRange(e.Lines.Select(l => (page, l)));
+
+        /// <summary>
+        /// A piece of the note's last line: it shares the baseline of the line before it (within the column rejoin
+        /// tolerance), lies to its right, and has the run's size and no bold. The layout analysis splits a printed
+        /// line at an odd glyph (an accent), and the piece stands left of the continuation edge's tolerance.
+        /// </summary>
+        private bool IsRowPiece(List<Entry> entries, int row, double? prev)
+        {
+            var e = entries[row];
+            return prev is { } p && row > 0 && !e.Bold && Math.Abs(e.Size - _run!.LabelSize) <= _sizeTolerance
+                   && Math.Abs(e.Baseline - p) < ColumnRejoinPitchShare * _pitch && e.Left > entries[row - 1].Left;
+        }
 
         private static bool IsStray(Entry e) =>
             !e.Text.Any(char.IsLetterOrDigit) && e.Text.Count(c => !char.IsWhiteSpace(c)) <= StrayMaxChars;
@@ -271,18 +296,23 @@ internal static class PdfEndnotes
 
         /// <summary>
         /// A line continues the open note while it keeps the note geometry: size within the book's size jitter, the
-        /// continuation edge of the page, no vertical gap over 1.5 line pitches to the line before, not bold, no
+        /// continuation edge of the page (or a paragraph indent right of it), no vertical gap over 1.5 line pitches to the line before, not bold, no
         /// heading, not centred.
         /// </summary>
         private bool Continues(Entry e, double? prev, double? contEdge, double pageWidth)
         {
             if (e.Bold || headings.LevelOf(e.First) != 0 || Math.Abs(e.Size - _run!.LabelSize) > _sizeTolerance)
                 return false;
-            if (contEdge is { } edge && Math.Abs(e.Left - edge) > _edgeTolerance) return false;
+            if (contEdge is { } edge && Math.Abs(e.Left - edge) > _edgeTolerance
+                && !(e.Left > edge && e.Left - edge <= ParagraphIndentMaxBodySizes * metrics.BodySize))
+                return false;
             if (prev is { } p && p - e.Baseline > PdfPageStack.GapPitches * _pitch) return false;
             double reference = contEdge ?? _run.LabelLeft;
+            // centred: equal margins and clearly shorter than a text line (a full-width line with a first-line indent
+            // has equal margins too)
             bool centred = pageWidth > 0 && Math.Abs((e.Left + e.Right) / 2 - pageWidth / 2) <= _edgeTolerance
-                           && e.Left > reference + _edgeTolerance;
+                           && e.Left > reference + _edgeTolerance
+                           && e.Right - e.Left < CentredMaxWidthShare * (pageWidth - 2 * reference);
             return !centred;
         }
     }

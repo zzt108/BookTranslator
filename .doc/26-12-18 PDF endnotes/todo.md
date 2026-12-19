@@ -86,6 +86,19 @@ Each scenario states the exact paragraph list.
   cross-chapter links".
   *Verification:* the entries in `.doc/plans-issues.md`.
   *Done:* endnotes entry removed; three entries added (Pilgrimage mark limit, Notes chapter, Dream Yoga lost label).
+- [x] **T13. Row piece (manual check F1, Wallace).** A line on the baseline of the note's last line, to its right
+  (within the column rejoin tolerance), has the run's size and is not bold, is part of that line: it joins the note's
+  text and does not end the run. `PdfEndnotes.IsRowPiece`; unit test
+  `ALineOnTheBaselineOfTheNoteLineToItsRightIsPartOfThatLine` (red before, green after); spec §3 point 4 to be updated.
+  *Done:* Wallace (The Attention Revolution) now 122 notes, 122 linked, notes 1, 13, 25, 37 (`Satipatthana¯.. Sutta.`),
+  49, 61, 73, 85, 97, 109 read against their marks; full suite 1268 green.
+- [x] **T14. Paragraph indent inside a note (manual check F2, Dream Yoga).** A note may contain several paragraphs: a
+  line indented up to 2 body sizes right of the continuation edge continues the note (`ParagraphIndentMaxBodySizes`),
+  and a full-width line is no centred line (`CentredMaxWidthShare` 0.85 of the text width: equal margins alone are
+  not enough). Unit tests `AnIndentedParagraphInsideANoteContinuesIt`, `AnIndentedLineAfterAClearGapOrAWideIndentEndsTheNote`,
+  `AFullWidthIndentedLineIsNoCentredLine` (the last one red when the share rule is off).
+  *Done:* Dream Yoga 92 notes, 92 linked, 0 pairs rejected (was 39); Wallace and the controls unchanged; full suite
+  1271 green.
 - [ ] **T12 (manual, with the user). Guided manual check, PR A.** Diagnostic runner plus note counter (groups per book,
   first/last number): Wallace (1 group, 122 notes; notes 1–12 of p. 194 read in order), Dream Yoga (6 groups, 92),
   Schlütter and Magid unchanged, Beyond Belief control, one more book with endnotes from `J:\My Drive\Dharma`. Ten

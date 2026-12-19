@@ -203,6 +203,40 @@ public sealed class PdfEndnotesTests
     }
 
     [Test]
+    public void ALineOnTheBaselineOfTheNoteLineToItsRightIsPartOfThatLine()
+    {
+        // manual check F1 (Wallace p. 196): an accent glyph split "37 Satipatthana.. Sutta." into two layout lines
+        var runs = Runs([Line("Body text.", 0), Note("1 One.", 4), Note("goes on", 4.8, TextLeft), Note("2 Two", 5.6),
+                         Note("Sutta.", 5.6, 130), Note("3 Three.", 6.4)]);
+
+        var run = runs.Should().ContainSingle().Subject;
+        Texts(run).Should().Equal("1 One. goes on", "2 Two Sutta.", "3 Three.");
+    }
+
+    [Test]
+    public void AnIndentedParagraphInsideANoteContinuesIt()
+    {
+        // manual check F2 (Dream Yoga): labels and text on one edge, a new paragraph of the note starts 15 pt in
+        var runs = Runs([Line("Body text.", 0), Note("1 One.", 4), Note("goes on", 4.8, LabelLeft),
+                         Note("A new paragraph", 5.6, TextLeft), Note("and ends.", 6.4, LabelLeft), Note("2 Two.", 7.2)]);
+
+        var run = runs.Should().ContainSingle().Subject;
+        Texts(run).Should().Equal("1 One. goes on A new paragraph and ends.", "2 Two.");
+    }
+
+    [Test]
+    public void AnIndentedLineAfterAClearGapOrAWideIndentEndsTheNote()
+    {
+        var gap = Runs([Line("Body text.", 0), Note("1 One.", 4), Note("goes on", 4.8, LabelLeft),
+                        Note("after a gap", 7, TextLeft)]);
+        Texts(gap.Should().ContainSingle().Subject).Should().Equal("1 One. goes on");
+
+        var wide = Runs([Line("Body text.", 0), Note("1 One.", 4), Note("goes on", 4.8, LabelLeft),
+                         Note("far in", 5.6, LabelLeft + 60)]);
+        Texts(wide.Should().ContainSingle().Subject).Should().Equal("1 One. goes on");
+    }
+
+    [Test]
     public void ANoteIsCutAtAClearGapAndByASizeFarFromTheLabelSize()
     {
         var jitterOk = Runs([Line("Body text.", 0), Note("1 One.", 4), Line("same size, little jitter", 4.8, 8.3, LabelLeft)]);
@@ -222,6 +256,18 @@ public sealed class PdfEndnotesTests
         var runs = Runs([Line("Body text.", 0), Note("1 One.", 4, TextLeft), Note("goes on.", 4.8, TextLeft), centred]);
 
         Texts(runs.Should().ContainSingle().Subject).Should().Equal("1 One. goes on.");
+    }
+
+    [Test]
+    public void AFullWidthIndentedLineIsNoCentredLine()
+    {
+        // manual check F2: a first-line indent of 15 pt on a full-width line leaves equal margins on both sides
+        var full = Line("a full width paragraph start", 5.6, 8, 75, width: 445);
+        var runs = Runs([Line("Body text.", 0), Note("1 One.", 4), Note("goes on", 4.8, LabelLeft), full,
+                         Note("2 Two.", 6.4)]);
+
+        Texts(runs.Should().ContainSingle().Subject).Should().Equal(
+            "1 One. goes on a full width paragraph start", "2 Two.");
     }
 
     [Test]
