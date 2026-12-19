@@ -150,15 +150,28 @@ Accepted as out of scope in `.doc/26-12-12 PDF reading/` (`roast.md`, `spec.md` 
 - A hyphen inside a line merged by the text extractor stays (`ap- plied`, "The Turning Point"); the old reader did
   the same (`manual-check.md` M3).
 - Still open after `.doc/26-12-18 PDF footnotes/`: OCR note marks that stand on the baseline (rise 0) are not linked
-  (Hiob links 57 of 143 notes); "PDF pages per chapter" now applies only to a PDF without headings.
+  (Hiob links 57 of 143 notes; the superior-figure marks of `.doc/26-12-18 PDF endnotes/` PR B are a different case,
+  Hiob was not measured on it); "PDF pages per chapter" now applies only to a PDF without headings.
 
-### PDF: superior-figure note marks are not linked (PR B of PDF endnotes) (2026-12-19)
+### PDF: first word of a paragraph comes out in lower case (2026-12-19)
 
-Planned as PR B in `.doc/26-12-18 PDF endnotes/todo.md` (B1-B5), cut after PR A (#35) was merged; started on branch
-`feature/pdf-superior-figure-marks`. OCR note marks that stand on the baseline (rise 0) are not linked today (Hiob links
-57 of 143 notes; Schlütter has 9 groups, 918 notes). Plan: `PdfLetterInfo` gets `GlyphRise` and `GlyphHeight`, and a new
-`IsSuperiorFigure` test (a digit with a raised, small glyph box) joins `IsRaisedDigit`. Rule
-`Reading.PdfFootnoteMarks` (changed). Evidence: `.doc/26-12-18 PDF endnotes/spec.md`, `todo.md` PR B.
+**Actual:** Schlütter, "How Zen Became Zen": a paragraph that starts after a note mark reads `...climate.[^3] the elite
+Chan clergy` and `[^60] this is suggested in Foulk and Sharf...` (also note texts start in lower case). The text of
+`main` has the same (`climate.3 the elite`). **Cause (guess, not analysed):** the book sets the first word of a
+paragraph in small caps, so the extractor gives lower-case letters. **Idea:** a small-caps run at a paragraph start
+gets its first letter in upper case; needs a sample of a second book with small caps. Evidence: `.doc/26-12-18 PDF
+endnotes/manual-check.md` (PR B section).
+
+### PDF superior figures: rule wording, scenario and unmeasured false positives (2026-12-19)
+
+From the QA review of PR B (`.doc/26-12-18 PDF endnotes/review.md` F3, F4, F7; the report is in git history):
+- The rule `Reading.PdfFootnoteMarks` does not name superior figures (digits the font draws raised and small, at any
+  font size) and has no scenario for them: the in-memory PDF builder cannot raise a glyph (Standard 14 fonts move the box
+  with the baseline), so only unit tests in `PdfFootnoteMarksTests` cover them. The wording is the user's. Options: a
+  sentence in the rule, and `@partial` with a `Gaps:` line.
+- Unmeasured false positives: a font that uses superior glyphs for exponents or fraction numerators would give a stray
+  digit mark, and that can start a new endnote group. No library book does. Look at it only if a book shows it.
+- Elsewhere: rotated text has no meaningful glyph rise and height, so a mark can be missed there, never invented.
 
 ### The clone panel reads every `project.json` on each render (2026-12-18)
 
