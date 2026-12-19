@@ -247,8 +247,8 @@ profile's trial. Cloning is refused while a job runs for the original.
 
 Tags group the projects, for example by author, series or customer. A project can have any number of tags.
 
-- **Add a tag:** on the project page, above the tabs, type it in the `Add a tag` box and press Enter or `Add`. The box
-  suggests the tags other projects already use. A tag can have at most 40 characters; spaces at the ends are
+- **Add a tag:** on the project page, above the tabs, type it in the `Add a tag` box and press Enter or `Add`. Under it, `Existing`
+  lists the tags other projects use; click one to add it. A tag can have at most 40 characters; spaces at the ends are
   dropped. Tags that differ only in upper or lower case are the same tag (`Grof` and `grof`), but accents count
   (`Lelek` and `Lélek` are two tags).
 - **Remove a tag:** press the `×` on it.

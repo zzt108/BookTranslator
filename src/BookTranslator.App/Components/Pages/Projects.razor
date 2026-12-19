@@ -139,7 +139,8 @@
     private int _created;
 
     [SupplyParameterFromQuery(Name = "tag")] public string[]? Tag { get; set; }
-    [SupplyParameterFromQuery(Name = "untagged")] public bool Untagged { get; set; }
+    /// <summary>A string, not a bool: Blazor throws on a value it cannot parse (<c>?untagged=yes</c>) and the circuit dies.</summary>
+    [SupplyParameterFromQuery(Name = "untagged")] public string? Untagged { get; set; }
 
     private IReadOnlyDictionary<string, IReadOnlyList<string>> _tagsBySlug = new Dictionary<string, IReadOnlyList<string>>();
     private IReadOnlyList<TagChip> _chips = [];
@@ -149,7 +150,7 @@
     protected override void OnInitialized() => LoadProjects();
 
     /// <summary>A chip click changes only the query, which keeps this page instance: the selection is read here.</summary>
-    protected override void OnParametersSet() => _selection = new TagSelection(Tag, Untagged);
+    protected override void OnParametersSet() => _selection = new TagSelection(Tag, string.Equals(Untagged, "true", StringComparison.OrdinalIgnoreCase));
 
     /// <summary>The projects and their tags are loaded together, so the chips and the Tags column match the list.</summary>
     private void LoadProjects()

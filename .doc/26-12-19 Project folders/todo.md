@@ -100,12 +100,21 @@ Never stage it with this feature: the user keeps it out.
 
 ## Manual check
 
-- [ ] **14. (manual, with the user) Guided manual check** per `spec.md` §5: two copies of a book folder
+- [x] **14. (manual, with the user) Guided manual check** per `spec.md` §5: two copies of a book folder
   (`tags-test-a` with an empty `translatedTitle`, `tags-test-b`); tags on the Project page, chips and AND filter,
   URL and Back, Untagged, a tag added during a short run, clone keeps the tags.
   - **Verification:** `manual-check.md` records each step's outcome; `tags.json` of `tags-test-a` has
     "Test Grof", "Test Lelek", "Test Running" after the run, `project.json` has the translated title; log
     `%LOCALAPPDATA%\BookTranslator\logs\app-YYYYMMDD.log` has no error for these steps.
+
+- [x] **14a. Fix F1 (review.md):** `untagged` query parameter is a `string?` (`"true"`, ignoring case, means true), so
+  `?untagged=yes` no longer kills the circuit.
+  - **Verification:** build green; manual step 6 re-run (`?untagged=yes` shows the normal list, no error in the log).
+
+- [x] **14b. Existing-tag chips (user bug: the browser datalist stayed empty):** `TagEditor.razor` shows the tags other
+  projects use as clickable chips under the input (`Existing`), refreshed after every add and remove; the `datalist` is
+  gone (deviation from spec §3). User guide updated.
+  - **Verification:** build green; manual steps 2 and 3 re-run with the chips (click `Test` on another project adds it).
 
 ## Before merge
 
