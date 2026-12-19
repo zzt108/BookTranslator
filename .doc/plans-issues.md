@@ -133,9 +133,10 @@ Evidence: `.doc/26-12-11 DRY SOLID refactor/` `test-quality.md` coverage table.
 
 ### One helper to collapse white space (2026-12-13)
 
-`Regex.Replace(x, @"\s+", " ").Trim()` is written six times (`PdfBookReader.cs` twice, `BookReader.cs` once, `MarkdownReader.cs`,
-`SourceTitle.cs`, and without `Trim` in `HeaderKey`). Small, stable knowledge: one `CollapseWhiteSpace` in `Books`
-when the area is touched next. Evidence: `.doc/26-12-12 PDF reading/dry-solid.md` D5.
+`Regex.Replace(x, @"\s+", " ").Trim()` is written in five places (checked 2026-12-19): `BookReader.cs:36`,
+`MarkdownReader.cs:65`, `SourceTitle.cs:11`, `PdfPageZones.cs:110` and `PdfStrings.Collapsed` (`PdfStrings.cs:19`,
+the one existing helper, used by the PDF code only). Small, stable knowledge: let the other three call one shared
+`CollapseWhiteSpace` in `Books` (for example by moving `PdfStrings.Collapsed`) when the area is touched next. Evidence: `.doc/26-12-12 PDF reading/dry-solid.md` D5.
 
 ### PDF leftovers after the page-end fix (2026-12-12)
 
