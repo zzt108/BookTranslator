@@ -120,5 +120,6 @@ Each scenario states the exact paragraph list.
   *Done:* `PdfLetterInfo.IsSuperiorFigure` and its branch in `IsRaisedDigit`; unit tests in `PdfFootnoteMarksTests` (examples 1, 2, 3 and the thresholds); no `Reading.feature` scenario, because the in-memory PDF builder cannot raise a glyph; removing the branch fails two tests.
 - [x] **B4. Version, overview.** `PdfReaderVersion` +1; regenerate `.doc/rules-overview.md`; full suite green.
   *Done:* `PdfReaderVersion` 6; the rules overview is unchanged (no feature file change); full suite 1280 green.
-- [ ] **B5 (manual, with the user).** Schlütter (9 groups, 918 notes), ten notes against the page images; the other books
+- [x] **B5 (manual, with the user).** Schlütter (9 groups, 918 notes), ten notes against the page images; the other books
   unchanged. Record in `manual-check.md`.
+  *Done (2026-12-19):* Schlütter 918/918 linked, 0 pairs rejected (was 0 notes); ten notes compared with the page images by the user: ok. Wallace, Dream Yoga, Magid and Beyond Belief read identically on v5 and v6 (`manual-check.md`).

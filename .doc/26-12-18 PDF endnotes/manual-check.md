@@ -136,4 +136,4 @@ sentence, not for the number.
 
 ## Outcome (user)
 
-(open)
+Ten notes compared with the page images: ok (user, 2026-12-19). B5 closed.
