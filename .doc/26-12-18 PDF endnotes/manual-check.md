@@ -47,3 +47,30 @@ Wallace (The Attention Revolution): 122/122. Dream Yoga: 92/92. Controls (Magid,
 Another Wallace PDF (Dreaming Yourself Awake): 0 notes, 13 pairs rejected (two at 100%/100%, i.e. the size-5 rule or
 numbered lists), not yet looked at: the "one more book with endnotes" is still to be chosen. T12 stays open until the
 user has compared ten notes per book with the page images.
+
+## Notes to check against the page images (PDF viewer page numbers; copies in the scratchpad `books/`)
+
+Wallace, The Attention Revolution (`wallace-attention.pdf`): mark on page → note on page, note text starts with
+1: p19 → p194 "William James, The Principles of Psychology"; 13: p51 → p195 "Sutra of the Ten Wheels"; 25: p70 → p195
+"This theme is discussed at length"; 37: p79 → p196 "Satipatthana Sutta" (the split line); 49: p97 → p197
+"Padmasambhava, Natural Liberation"; 61: p128 → p197 "Stephen LaBerge and Howard Rheingold"; 73: p142 → p198 "Ibid.,
+p. 19."; 85: p163 → p199 "Deshung Rinpoche"; 97: p175 → p199 "Buddhaghosa, The Path of Purification, IV, 31"; 109: p181 →
+p200 "Samyutta Nikaya IV, 194–95".
+
+Dream Yoga (`dreamyoga.pdf`), chapter = group in order 1..6: chapter 1 note 1: p6 → p14 "Psychotropic drugs"; ch1 note 16:
+p12 → p18 "Included later within this book"; ch2 note 4: p19 → p21 "Chakras"; ch3 note 5: p22 → p33 "Lhundrup"; ch3
+note 15 (the `14 16 15` order flip): p29 → p34 "Guru yoga"; ch4 note 5 (the label that was missing in the first
+measurement): p36 → p42 "Terton"; ch4 note 23: p39 → p44 "Cedrub Gondus"; ch5 note 8: p54 → p58 "Jabo"; ch6 note 1:
+p59 → p60 "Manjushri"; ch6 note 9: p60 → p61 "The two accumulations".
+
+## Result of the page image comparison (user, 2026-12-19)
+
+Many of the 20 notes were compared and matched; the user could not check all of them. No mismatch was reported.
+
+## Wallace, Dreaming Yourself Awake (`wallace-dreaming.pdf`) — control, not an endnote book
+
+A scan with OCR text (page width 308 pt, glyph noise like `Attentio~`), no endnote section: the label runs found are 13
+runs of 1-2 notes (list items such as `6. Pacified Attention` of the shamatha stages, an index at the end), the mark
+groups are 14 scattered groups of 1-20 marks (OCR digits such as `2008`). All 13 pairs were rejected (best 100%/100% for
+two groups of one mark: the size-5 rule), **0 notes linked, nothing written**: the right outcome. It is a control
+(nothing linked wrongly), not the "one more book with endnotes".
