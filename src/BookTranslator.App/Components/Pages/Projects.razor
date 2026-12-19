@@ -66,9 +66,12 @@
                         title="@(selected ? "Stops filtering by this tag" : "Shows only projects with this tag (and the other selected tags)")"
                         @onclick="() => ToggleTag(chip.Text)">@chip.Text (@chip.Count)</button>
             }
-            <button class="chip @(_selection.Untagged ? "selected" : "")" aria-pressed="@(_selection.Untagged ? "true" : "false")"
-                    title="@(_selection.Untagged ? "Shows all projects again" : "Shows only projects without tags; clears the selected tags")"
-                    @onclick="ToggleUntagged">Untagged (@_untaggedCount)</button>
+            @if (_untaggedCount > 0 || _selection.Untagged)
+            {
+                <button class="chip @(_selection.Untagged ? "selected" : "")" aria-pressed="@(_selection.Untagged ? "true" : "false")"
+                        title="@(_selection.Untagged ? "Shows all projects again" : "Shows only projects without tags; clears the selected tags")"
+                        @onclick="ToggleUntagged">Untagged (@_untaggedCount)</button>
+            }
         </div>
     }
 

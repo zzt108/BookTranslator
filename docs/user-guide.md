@@ -260,7 +260,8 @@ On the **Projects** tab:
 - Above the list there is one chip per tag, with the number of projects that have it, for example `Grof (2)`.
   Click a chip to show only the projects with that tag; click another one to narrow further: only the projects
   that have **all** the selected tags stay. Click a selected chip again to drop it.
-- `Untagged (n)` shows only the projects without tags. It clears the selected tags, and selecting a tag clears it.
+- `Untagged (n)` shows only the projects without tags. It clears the selected tags, and selecting a tag clears it. The chip is
+  not shown when every project has a tag.
 - The `Tags` column lists each project's tags. The `Filter by name` box works together with the chips.
 - The selection is kept in the address of the page (`?tag=...`), so after opening a project the browser's Back
   button brings back the same list. The `Projects` link of the menu opens the list without a selection.

@@ -479,7 +479,7 @@ Feature: Projects
       Then the list shows (none)
 
   Rule: Projects.TagChips
-    The Projects tab shows one chip per tag in use, with the number of projects that have it. Tags that differ only in case are one chip, shown in the spelling most projects use (ties: the ordinally smaller). Chips are in alphabetical order, ignoring case. The "Untagged" chip shows the number of projects without tags.
+    The Projects tab shows one chip per tag in use, with the number of projects that have it. Tags that differ only in case are one chip, shown in the spelling most projects use (ties: the ordinally smaller). Chips are in alphabetical order, ignoring case. The "Untagged" chip shows the number of projects without tags; it is not shown when there are none.
 
     Background:
       Given the file "One.epub" was uploaded
