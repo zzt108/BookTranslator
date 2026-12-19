@@ -141,4 +141,88 @@ public sealed class PdfFootnoteMarksTests
         text.Blocks.Select(b => string.Join(",", b.LooseNotes)).Should().Equal("", "p1:2:1", "");
         text.Blocks[0].References.Should().Equal("p1:1:1");
     }
+
+    /// <summary>
+    /// A body-size line of one word (<paramref name="text"/>); a letter whose index is in <paramref name="superior"/>
+    /// gets a raised, low glyph box of a font-drawn superior figure (rise 0.26, height 0.44 of the size).
+    /// </summary>
+    private static PdfLine SuperiorLine(string text, params int[] superior)
+    {
+        const double size = 12, baseline = 760;
+        var letters = text.Select((c, i) => superior.Contains(i)
+            ? new PdfLetterInfo(c, size, "F", false, false, 25 + 6 * i, baseline, null, 0.26 * size, 0.44 * size)
+            : new PdfLetterInfo(c, size, "F", false, false, 25 + 6 * i, baseline, null, 0, 0.7 * size))
+            .ToList();
+        var word = new PdfWord(text, letters, 25, 25 + 6 * text.Length, baseline);
+        return new PdfLine(text, [word], size, "F", false, false, 25, 25 + 6 * text.Length, baseline + 8.4, baseline,
+            baseline);
+    }
+
+    private static List<PdfLine> Linked(PdfLine first, string label, out HashSet<string> linked)
+    {
+        var lines = new List<PdfLine> { first, Line("it was late.", 1) };
+        var metrics = new PdfBookMetrics(Layout(lines.ToArray()));
+        linked = [];
+        PdfFootnoteMarks.Link(lines, [new PdfNote(1, label, 1, "Note.")], metrics, linked);
+        return lines;
+    }
+
+    [Test]
+    public void ASuperiorFigureAtBodySizeInsideAWordIsAMark()
+    {
+        var lines = Linked(SuperiorLine("ever.27", 5, 6), "27", out var linked);
+
+        lines[0].Text.Should().Be($"ever.{SourceBlock.ReferenceSlot}");
+        linked.Should().Equal("p1:27:1");
+    }
+
+    [Test]
+    public void ABodySizeDigitOnTheBaselineIsNoMark()
+    {
+        var lines = Linked(SuperiorLine("ever.27"), "27", out var linked);
+
+        lines[0].Text.Should().Be("ever.27");
+        linked.Should().BeEmpty();
+    }
+
+    [Test]
+    public void ASuperiorFigureRightAfterANumberIsAMarkAndTheNumberStays()
+    {
+        var lines = Linked(SuperiorLine("p.106", 4), "6", out var linked);
+
+        lines[0].Text.Should().Be($"p.10{SourceBlock.ReferenceSlot}");
+        linked.Should().Equal("p1:6:1");
+    }
+
+    [Test]
+    public void ASuperscriptDigitCharacterIsNeverAMark()
+    {
+        // U+2076 is a digit sign of its own, not an ASCII digit, whatever its glyph box looks like
+        var lines = Linked(SuperiorLine("ever.\u2076", 5), "6", out var linked);
+
+        lines[0].Text.Should().Be("ever.\u2076");
+        linked.Should().BeEmpty();
+    }
+
+    [Test]
+    public void ALetterWithoutGlyphGeometryIsNeverASuperiorFigure()
+    {
+        var letter = new PdfLetterInfo('2', 12, "F", false, false, 25, 760);
+
+        letter.IsSuperiorFigure.Should().BeFalse();
+    }
+
+    [Test]
+    public void TheSuperiorFigureThresholdsSitInTheGapOfTheMeasuredBook()
+    {
+        // Schluetter: mark digits rise 0.24-0.28 and are 0.41-0.46 high; other digits rise <= 0 and are >= 0.66 high
+        PdfLetterInfo Digit(double rise, double height) =>
+            new('2', 10, "F", false, false, 25, 760, null, rise * 10, height * 10);
+
+        Digit(0.24, 0.46).IsSuperiorFigure.Should().BeTrue();
+        Digit(0.28, 0.41).IsSuperiorFigure.Should().BeTrue();
+        Digit(0.00, 0.70).IsSuperiorFigure.Should().BeFalse();
+        Digit(0.14, 0.46).IsSuperiorFigure.Should().BeFalse();
+        Digit(0.26, 0.66).IsSuperiorFigure.Should().BeFalse();
+    }
 }

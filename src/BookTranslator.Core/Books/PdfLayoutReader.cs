@@ -163,6 +163,7 @@ public static class PdfLayoutReader
             || font.Contains("Oblique", StringComparison.OrdinalIgnoreCase);
         char value = letter.Value.Length > 0 ? letter.Value[0] : ' ';
         return new PdfLetterInfo(value, letter.PointSize, font, bold, italic, letter.BoundingBox.Left,
-            letter.StartBaseLine.Y, letter.Value.Length > 1 ? letter.Value : null);
+            letter.StartBaseLine.Y, letter.Value.Length > 1 ? letter.Value : null,
+            letter.BoundingBox.Bottom - letter.StartBaseLine.Y, letter.BoundingBox.Height);
     }
 }

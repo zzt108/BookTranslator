@@ -11,9 +11,10 @@ public static class PdfBookReader
     /// Goes up when the PDF reader cuts paragraphs differently; a run records it. Version 1 is the reader that split
     /// every page on its own; version 2 joined sentences over page ends; version 3 reads the line model;
     /// version 4 drops page numbers found by their numbering sequence; version 5 links endnotes at the end of a book
-    /// (or of a chapter) to their marks, and a page-footnote block now needs a body-size line above it on its page.
+    /// (or of a chapter) to their marks, and a page-footnote block now needs a body-size line above it on its page;
+    /// version 6 also takes a digit the font draws raised and small at body size (a superior figure) as a note mark.
     /// </summary>
-    public const int PdfReaderVersion = 5;
+    public const int PdfReaderVersion = 6;
 
     /// <summary>The reader version of a PDF source; null for every other kind of source.</summary>
     public static int? PdfReaderVersionFor(string sourceFile) =>

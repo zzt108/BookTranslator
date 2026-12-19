@@ -27,4 +27,21 @@ public sealed class PdfStepsBoldTests
         lines.Select(l => (l.Text, l.Bold)).Should().Equal(
             ("A bold line of text.", true), ("A regular line of text.", false), ("Another regular line.", false));
     }
+
+    [Test]
+    public void TheReaderGivesTheGlyphBoxOfEveryLetter()
+    {
+        using var temp = new TempFolder();
+        var context = new RunContext(temp);
+        var table = new DataTable("page", "line");
+        table.AddRow("1", "\"Plain text.\"");
+        new PdfSteps(context).GivenLines(table);
+
+        using var doc = PdfDocument.Open(context.Paths.Source(context.Project.SourceFile));
+        var letters = PdfLayoutReader.Read(doc).Pages[0].Lines.SelectMany(l => l.Words).SelectMany(w => w.Letters)
+            .Where(l => l.Value != ' ').ToList();
+
+        letters.Should().NotBeEmpty().And.OnlyContain(l => l.GlyphHeight > 0 && l.GlyphHeight < 2 * l.Size);
+        letters.Should().OnlyContain(l => l.GlyphRise > -l.Size && l.GlyphRise < l.Size);
+    }
 }

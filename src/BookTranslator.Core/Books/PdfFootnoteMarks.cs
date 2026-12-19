@@ -4,7 +4,7 @@ using System.Text.RegularExpressions;
 namespace BookTranslator.Core.Books;
 
 /// <summary>
-/// The footnote marks in the body lines of a PDF page (spec 3.6): a clearly smaller raised digit run inside a word, a
+/// The footnote marks in the body lines of a PDF page (spec 3.6): a clearly smaller raised digit run inside a word (or a superior figure at body size), a
 /// raised mark the mark step attached to the line, or a <c>*</c>, <c>**</c>, <c>†</c>, <c>‡</c> glued to the end of a
 /// word. The k-th mark of a label pairs with the k-th note of that label on the page: the mark becomes a
 /// <see cref="SourceBlock.ReferenceSlot"/> and the note's key goes into <see cref="PdfLine.References"/>. A mark
@@ -188,8 +188,9 @@ internal static class PdfFootnoteMarks
     }
 
     private static bool IsRaisedDigit(PdfLetterInfo letter, double baseline, double bodySize) =>
-        letter.Text.Length == 1 && char.IsAsciiDigit(letter.Value) && letter.IsSmall(bodySize)
-        && letter.Baseline > baseline - MarkDropRatio * bodySize;
+        letter.Text.Length == 1 && char.IsAsciiDigit(letter.Value)
+        && ((letter.IsSmall(bodySize) && letter.Baseline > baseline - MarkDropRatio * bodySize)
+            || letter.IsSuperiorFigure);
 
     private static int OwnerOf(IReadOnlyList<PdfWord> words, PdfMark mark)
     {

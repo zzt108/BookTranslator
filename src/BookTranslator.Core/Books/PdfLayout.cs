@@ -6,9 +6,11 @@ namespace BookTranslator.Core.Books;
 /// <summary>
 /// One letter: its size, font, style, left edge and baseline. <see cref="Value"/> is its first character;
 /// <paramref name="Chars"/> is all of its characters when it is a ligature ("fi" as one letter), else null.
+/// <paramref name="GlyphRise"/> is the glyph box's bottom above the baseline and <paramref name="GlyphHeight"/> its
+/// height (PDF points); 0 means unknown.
 /// </summary>
 public sealed record PdfLetterInfo(char Value, double Size, string Font, bool Bold, bool Italic, double Left,
-                                   double Baseline, string? Chars = null)
+                                   double Baseline, string? Chars = null, double GlyphRise = 0, double GlyphHeight = 0)
 {
     /// <summary>All characters of the letter: one, or several for a ligature.</summary>
     public string Text => Chars ?? Value.ToString();
@@ -21,6 +23,20 @@ public sealed record PdfLetterInfo(char Value, double Size, string Font, bool Bo
     /// letter. A size of 0 (invisible text, spacing) is never small.
     /// </summary>
     public bool IsSmall(double textSize) => Size > 0 && Size < MarkSizeRatio * textSize;
+
+    /// <summary>A superior figure's glyph box rises at least this share of the letter size above the baseline.</summary>
+    public const double SuperiorRiseRatio = 0.15;
+
+    /// <summary>A superior figure's glyph box is at most this share of the letter size high.</summary>
+    public const double SuperiorHeightRatio = 0.55;
+
+    /// <summary>
+    /// The letter is a digit the font draws raised and small inside a body-size run (a superior figure, spec 3.6 PR B):
+    /// its glyph box sits above the baseline and is low, whatever the font size says. Unknown geometry (0) is never one.
+    /// </summary>
+    public bool IsSuperiorFigure =>
+        Size > 0 && GlyphHeight > 0 && char.IsAsciiDigit(Value) && Text.Length == 1
+        && GlyphRise >= SuperiorRiseRatio * Size && GlyphHeight <= SuperiorHeightRatio * Size;
 }
 
 /// <summary>A word of a line, with its letters.</summary>
