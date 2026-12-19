@@ -85,3 +85,55 @@ Causes found (not fixed):
   the backlog entry "Endnote pairing can take a far run when the group's own run is damaged", now with a second example.
   The experiment was reverted; the order is: bound the skip first, then accept the OCR dot.
 - **Mark quality:** OCR-misread digits make groups of 8 marks for 12 notes (67%), under the 80% test.
+
+# Manual check — PR B (B5), prepared 2026-12-19
+
+Schlütter, *How Zen Became Zen*. Copy of the PDF: scratchpad `books/schlutter.pdf` (never the original in
+`J:\My Drive\Dharma`). Runner: scratchpad `diag/` (console, `PdfBookReader.Read`); build under test: commit `dbe0d63`.
+
+## Measured (Claude, before the user's part)
+
+| Build | Reader | Read note | `[^n]` in the text |
+|---|---|---|---|
+| `main` (PR A) | 5 | `0 notes, 0 linked` | 0 |
+| branch (PR B) | 6 | `endnotes: 918 notes, 918 linked, 0 pairs rejected` | 1836 (918 marks + 918 note labels) |
+
+Expected from the spec: 9 groups, 918 notes. The paragraph count goes from 871 to 1878 (the notes are paragraphs now).
+Other books, read on `main` (v5) and on the branch (v6), whole text hashed (SHA-256 of all paragraphs): identical.
+
+| Book | Paragraphs | Hash | Read note (both builds) |
+|---|---|---|---|
+| Wallace, Attention Revolution | 803 | `DC62201F5EBF` | endnotes: 122 notes, 122 linked, 2 pairs rejected |
+| Dream Yoga | 510 | `5F0FE5EAD712` | endnotes: 92 notes, 92 linked, 0 pairs rejected |
+| Magid, Ending the Pursuit of Happiness | 697 | `14DB7133B7F0` | endnotes: 0 notes, 2 pairs rejected |
+| De Silva, Beyond Belief | 406 | `0C7B1BA1589A` | no notes |
+
+Seen, not caused by PR B: a paragraph after a mark starts in lower case (`...the climate.[^3] the elite Chan clergy`).
+The same lower case is in the text of `main` (`climate.3 the elite`): the book sets the first word of a paragraph in
+small caps. Candidate for the backlog, not a finding of this PR.
+
+## Ten notes for the user to compare with the page images
+
+Open `schlutter.pdf` in a PDF viewer. For each row: search for the words of the MARK sentence, check that the little
+number after it is the one in the first column, then search for the NOTE words (they are in the notes at the end of
+the chapter) and check that the note starts with them.
+
+| n | MARK sentence ends with | NOTE starts with |
+|---|---|---|
+| 1 | "...that we now associate with it." | "I use here the well-known Japanese term “Zen”" |
+| 60 | "...originated with Faru or his followers." | "This is suggested in Foulk and Sharf" |
+| 150 | "...ultimately, control." | "Name plaque granting in the Song dynasty" |
+| 260 | "...Zhiyi’s tonsure disciples." | "They are Zhixi (d.u.), who took over the Xiuchan si" |
+| 380 | "...Yiqing’s primary heir was the Chan master Daokai.”" | "Sengbao zhuan, XZJ 137.256c." |
+| 500 | "...propagate Daokai’s way." | "“Suizhou dahongshan diliudai zhuchi huizhao chanshi taming,”" |
+| 620 | "...the Chan student Zunpu (d.u)." | "This was Yuwang dayuan Zunpu." |
+| 740 | "...his Linjian lu," | "Linjian lu, XZJ 148.296c." |
+| 850 | "...dies the great death yet returns to life?”" | "The most famous occurrence of this gongan" |
+| 918 | "...sweep out their minds.”" | "See the recorded sayings of Tiantong Rujing" |
+
+n is the book-wide mark number of the translated text; the printed number restarts in each chapter, so look for the
+sentence, not for the number.
+
+## Outcome (user)
+
+(open)
