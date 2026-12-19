@@ -152,6 +152,14 @@ Accepted as out of scope in `.doc/26-12-12 PDF reading/` (`roast.md`, `spec.md` 
 - Still open after `.doc/26-12-18 PDF footnotes/`: OCR note marks that stand on the baseline (rise 0) are not linked
   (Hiob links 57 of 143 notes); "PDF pages per chapter" now applies only to a PDF without headings.
 
+### PDF: superior-figure note marks are not linked (PR B of PDF endnotes) (2026-12-19)
+
+Planned as PR B in `.doc/26-12-18 PDF endnotes/todo.md` (B1-B5), cut after PR A (#35) was merged; started on branch
+`feature/pdf-superior-figure-marks`. OCR note marks that stand on the baseline (rise 0) are not linked today (Hiob links
+57 of 143 notes; Schlütter has 9 groups, 918 notes). Plan: `PdfLetterInfo` gets `GlyphRise` and `GlyphHeight`, and a new
+`IsSuperiorFigure` test (a digit with a raised, small glyph box) joins `IsRaisedDigit`. Rule
+`Reading.PdfFootnoteMarks` (changed). Evidence: `.doc/26-12-18 PDF endnotes/spec.md`, `todo.md` PR B.
+
 ### The clone panel reads every `project.json` on each render (2026-12-18)
 
 Low. `IsTitleTaken` in the clone panel of `Project.razor` calls `store.List()` on every render, and the page re-renders
