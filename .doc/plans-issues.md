@@ -486,6 +486,12 @@ the hand-made case but on 15 library books moved +9 notes and -6: Suzuki "Lankav
 pairs on pages 140-149 lost because a later 7-mark group links one more note than the 86% first group), Bodhi 32->31.
 The objective needs a page-distance term; counting pairs first, or matching only the large (5+) pairs, did not help.
 
+### Endnote pairing: small refactorings (2026-12-19)
+
+From the DRY/SOLID review of the PDF endnotes (the report was removed after the merge; it is in git history, `.doc/26-12-18 PDF endnotes/dry-solid.md`). Optional, none blocks anything; do them with the pairing fix above, so `PdfEndnoteLinking` is edited once.
+- One small record `EndnoteSlot(PdfEndnoteMark Mark, PdfEndnote Note, string Key, int K)` and one `Dictionary<(int,int,int), EndnoteSlot>` plus a `HashSet` of used slots in place of the parallel structures that `Finish` reads (about 30 lines, tests unchanged).
+- A private `bool AtEdge(double left, double edge)` in `Finder`, so the tolerance rule has a name (3 lines).
+
 ### PDF: letter-spaced type, ornaments and split chapter labels (2026-12-18)
 
 Found while fixing the page numbers (`.doc/26-12-18 PDF running heads/001 issue.md`). Letter-spaced type comes out as
