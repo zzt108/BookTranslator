@@ -118,7 +118,7 @@ Never stage it with this feature: the user keeps it out.
 
 ## Before merge
 
-- [ ] **15. Backlog:** in `.doc/plans-issues.md` remove the "Folders and subfolders on the Projects tab" entry and add
+- [x] **15. Backlog:** in `.doc/plans-issues.md` remove the "Folders and subfolders on the Projects tab" entry and add
   "Rename or delete a tag across all projects" (plus open Phase 4–6 findings). Stage only these hunks, not the
   unrelated white-space entry change (if it is still uncommitted then).
   - **Verification:** `git diff --cached .doc/plans-issues.md` shows only these entries.
