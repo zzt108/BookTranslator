@@ -1,0 +1,57 @@
+@inherits LiveComponent
+@inject ProjectService ProjectsService
+
+<div class="tag-editor">
+    <span class="tag-label">Tags</span>
+    @foreach (var tag in _tags)
+    {
+        <span class="chip" @key="tag">@tag <button class="chip-remove" title="Removes this tag from the project" aria-label="@($"Remove tag {tag}")" @onclick="() => Remove(tag)">×</button></span>
+    }
+    <input aria-label="New tag" placeholder="Add a tag" maxlength="@ProjectTags.MaxLength" list="@ListId"
+           @bind="_input" @bind:event="oninput" @onkeydown="OnKeyDown" />
+    <datalist id="@ListId">
+        @foreach (var tag in _inUse)
+        {
+            <option value="@tag"></option>
+        }
+    </datalist>
+    <button class="small" title="Adds the tag; it can be changed while a job runs" @onclick="Add">Add</button>
+    @if (Error is not null)
+    {
+        <span class="error">@Error</span>
+    }
+</div>
+
+@code {
+    private const string ListId = "tags-in-use";
+
+    [Parameter, EditorRequired] public TranslationProject Project { get; set; } = default!;
+
+    private IReadOnlyList<string> _tags = [];
+    private IReadOnlyList<string> _inUse = [];
+    private string? _input;
+
+    /// <summary>The suggestions are the tags of all projects, read once when the editor opens.</summary>
+    protected override void OnInitialized()
+    {
+        _tags = ProjectsService.Tags(Project.Slug);
+        _inUse = ProjectTags.Chips(ProjectsService.TagsBySlug(ProjectsService.List()).Values).Chips
+            .Select(chip => chip.Text).ToList();
+    }
+
+    private async Task OnKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter") await Add();
+    }
+
+    private async Task Add()
+    {
+        await Try(() =>
+        {
+            _tags = ProjectsService.AddTag(Project.Slug, _input);
+            _input = null;
+        });
+    }
+
+    private async Task Remove(string tag) => await Try(() => _tags = ProjectsService.RemoveTag(Project.Slug, tag));
+}

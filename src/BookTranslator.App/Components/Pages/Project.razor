@@ -33,7 +33,7 @@ else
     else if (_cloneOpen)
     {
         <div class="card">
-            <p>Clone <b>@_project.Title</b> with another profile. The clone gets the source, the settings, the glossary and the trials, and starts with a fresh run.</p>
+            <p>Clone <b>@_project.Title</b> with another profile. The clone gets the source, the settings, the glossary, the tags and the trials, and starts with a fresh run.</p>
             <label title="The model profile the clone translates with">Profile
                 <select value="@_cloneProfileId" @onchange="CloneProfileChanged">
                     @foreach (var profile in Profiles.All())
@@ -59,6 +59,8 @@ else
         </p>
     }
     <JobPanel />
+
+    <TagEditor @key="Slug" Project="_project" />
 
     <div class="tabs" role="tablist">
         @foreach (var tab in Tabs)

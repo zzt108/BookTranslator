@@ -78,19 +78,22 @@ Never stage it with this feature: the user keeps it out.
 
 ## App (`src/BookTranslator.App/`)
 
-- [ ] **11. `Components/ProjectTabs/TagEditor.razor`** and its place in `Components/Pages/Project.razor` (above the
+- [x] **11. `Components/ProjectTabs/TagEditor.razor`** and its place in `Components/Pages/Project.razor` (above the
   tabs, not inside `SourceTab`): tags with a remove button, input `maxlength="40"` with a `datalist` of the tags in use
   (loaded once), Enter or Add adds, errors on one line; enabled while a job runs.
   - **Verification:** `dotnet build BookTranslator.slnx` green (the App builds only with `dotnet build`).
-- [ ] **12. `Components/Pages/Projects.razor`:** `[SupplyParameterFromQuery]` `tag` (string[]) and `untagged` (bool),
+- [x] **12. `Components/Pages/Projects.razor`:** `[SupplyParameterFromQuery]` `tag` (string[]) and `untagged` (bool),
   read in `OnParametersSet` through `Clean`; one `LoadProjects()` (projects + `TagsBySlug`) replaces the loads at
   `:123`, `:224`, `:271`; chip row (selected state, count, 0-count chip for an unknown selected tag, Untagged clears
   tags and back) with `GetUriWithQueryParameters` + `replace: true`; Tags column; chip styles in `wwwroot/app.css`.
   - **Verification:** build green; full suite green.
+  - **Done:** the chip row shows when any tag, untagged project or selection exists; `Untagged (n)` is always in it
+    (also with n = 0, so a selection can be cleared). The "no match" line names the name filter and the selected tags.
+    `Project.razor`'s clone card text now names the tags too; `TagEditor` has `@key="Slug"` so it reloads per project.
 
 ## Docs
 
-- [ ] **13. User guide** (`docs/user-guide.md`): a "Tags" section: add and remove tags on the project page, the
+- [x] **13. User guide** (`docs/user-guide.md`): a "Tags" section: add and remove tags on the project page, the
   chips on the Projects tab (AND, Untagged, the URL keeps the selection), tags work during a run, a clone keeps them;
   a pointer from the Projects tab description.
   - **Verification:** the guide names the tag editor and the chips as the UI labels them.

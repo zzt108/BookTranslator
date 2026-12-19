@@ -56,19 +56,36 @@
         </div>
     }
 
+    @if (_sortLoaded && (_chips.Count > 0 || _untaggedCount > 0 || _selection.Untagged || _selection.Tags.Count > 0))
+    {
+        <div class="chip-row" role="group" aria-label="Filter by tags">
+            @foreach (var chip in ShownChips())
+            {
+                var selected = IsSelected(chip.Text);
+                <button class="chip @(selected ? "selected" : "")" @key="chip.Text" aria-pressed="@(selected ? "true" : "false")"
+                        title="@(selected ? "Stops filtering by this tag" : "Shows only projects with this tag (and the other selected tags)")"
+                        @onclick="() => ToggleTag(chip.Text)">@chip.Text (@chip.Count)</button>
+            }
+            <button class="chip @(_selection.Untagged ? "selected" : "")" aria-pressed="@(_selection.Untagged ? "true" : "false")"
+                    title="@(_selection.Untagged ? "Shows all projects again" : "Shows only projects without tags; clears the selected tags")"
+                    @onclick="ToggleUntagged">Untagged (@_untaggedCount)</button>
+        </div>
+    }
+
     @if (_sortLoaded)
     {
         @if (_projects.Count == 0)
         {
             <p>No project yet. Add a book to start.</p>
         }
-        else if (ProjectListView.Apply(_projects, _sort, _filter) is { Count: > 0 } shown)
+        else if (ProjectListView.Apply(TagFilter.Apply(_projects, _selection, TagsOf), _sort, _filter) is { Count: > 0 } shown)
         {
             <table class="list">
                 <thead>
                     <tr>
                         <th aria-sort="@SortAttribute(ProjectSortKey.Name)"><button @onclick="() => SortBy(ProjectSortKey.Name)">Name@(Arrow(ProjectSortKey.Name))</button></th>
                         <th>Languages</th>
+                        <th>Tags</th>
                         <th aria-sort="@SortAttribute(ProjectSortKey.Created)"><button @onclick="() => SortBy(ProjectSortKey.Created)">Created@(Arrow(ProjectSortKey.Created))</button></th>
                     </tr>
                 </thead>
@@ -78,6 +95,7 @@
                         <tr @key="project.Slug">
                             <td><a title="Open this project" href="projects/@project.Slug">@project.Title</a></td>
                             <td>@project.From → @project.To</td>
+                            <td>@string.Join(", ", TagsOf(project.Slug))</td>
                             <td>@project.CreatedAt?.ToLocalTime().ToString("yyyy-MM-dd")</td>
                         </tr>
                     }
@@ -86,7 +104,7 @@
         }
         else
         {
-            <p>No project matches "@_filter".</p>
+            <p>@NoMatch()</p>
         }
     }
 </div>
@@ -120,7 +138,67 @@
     private readonly List<(string Name, string Reason)> _refused = [];
     private int _created;
 
-    protected override void OnInitialized() => _projects = ProjectsService.List();
+    [SupplyParameterFromQuery(Name = "tag")] public string[]? Tag { get; set; }
+    [SupplyParameterFromQuery(Name = "untagged")] public bool Untagged { get; set; }
+
+    private IReadOnlyDictionary<string, IReadOnlyList<string>> _tagsBySlug = new Dictionary<string, IReadOnlyList<string>>();
+    private IReadOnlyList<TagChip> _chips = [];
+    private int _untaggedCount;
+    private TagSelection _selection = TagSelection.None;
+
+    protected override void OnInitialized() => LoadProjects();
+
+    /// <summary>A chip click changes only the query, which keeps this page instance: the selection is read here.</summary>
+    protected override void OnParametersSet() => _selection = new TagSelection(Tag, Untagged);
+
+    /// <summary>The projects and their tags are loaded together, so the chips and the Tags column match the list.</summary>
+    private void LoadProjects()
+    {
+        _projects = ProjectsService.List();
+        _tagsBySlug = ProjectsService.TagsBySlug(_projects);
+        (_chips, _untaggedCount) = ProjectTags.Chips(_tagsBySlug.Values);
+    }
+
+    private IReadOnlyList<string> TagsOf(string slug) => _tagsBySlug.GetValueOrDefault(slug) ?? [];
+
+    private bool IsSelected(string tag) => _selection.Tags.Contains(tag, ProjectTags.Equality);
+
+    /// <summary>The chips in use, plus a 0 chip for a selected tag no project has (from an old URL), so it can be cleared.</summary>
+    private IEnumerable<TagChip> ShownChips()
+    {
+        var missing = _selection.Tags
+            .Where(tag => !_chips.Any(chip => ProjectTags.Equality.Equals(chip.Text, tag)))
+            .Select(tag => new TagChip(tag, 0));
+        return _chips.Concat(missing)
+            .OrderBy(chip => chip.Text, StringComparer.CurrentCultureIgnoreCase)
+            .ThenBy(chip => chip.Text, StringComparer.Ordinal);
+    }
+
+    private void ToggleTag(string tag)
+    {
+        var selected = _selection.Tags.FirstOrDefault(t => ProjectTags.Equality.Equals(t, tag));
+        var tags = selected is null ? ProjectTags.Add(_selection.Tags, tag) : ProjectTags.Remove(_selection.Tags, selected);
+        Select(tags, untagged: false);
+    }
+
+    private void ToggleUntagged() => Select([], untagged: !_selection.Untagged);
+
+    /// <summary>The selection lives in the URL (replacing the history entry), so Back from a project keeps it.</summary>
+    private void Select(IReadOnlyList<string> tags, bool untagged) =>
+        Navigation.NavigateTo(Navigation.GetUriWithQueryParameters(new Dictionary<string, object?>
+        {
+            ["tag"] = tags.Count > 0 ? tags.ToArray() : null,
+            ["untagged"] = untagged ? true : null,
+        }), replace: true);
+
+    private string NoMatch()
+    {
+        var parts = new List<string>();
+        if (!string.IsNullOrWhiteSpace(_filter)) parts.Add($"\"{_filter}\"");
+        if (_selection.Untagged) parts.Add("Untagged");
+        else if (_selection.Tags.Count > 0) parts.Add($"the tags {string.Join(", ", _selection.Tags)}");
+        return $"No project matches {string.Join(" and ", parts)}.";
+    }
 
     /// <summary>The stored sort is read after the first render (JS interop); the table waits for it, so the order does not jump.</summary>
     protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -221,7 +299,7 @@
         }
 
         _uploading = false;
-        _projects = ProjectsService.List();
+        LoadProjects();
         if (single)
         {
             if (only is not null)
@@ -268,7 +346,7 @@
         {
             var project = ProjectsService.CreateAnyway(entry.Duplicate.Book);
             _pending.Remove(entry);
-            _projects = ProjectsService.List();
+            LoadProjects();
             if (entry.Single) Navigation.NavigateTo($"projects/{project.Slug}");
             else _summary = $"{_summary}; created another project of {entry.Duplicate.Book.FileName}: {project.Title}";
         });

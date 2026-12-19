@@ -155,3 +155,14 @@ main:has(.drop-area) { max-width: none; }
     position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); padding: var(--space-4) 3rem;
     background: var(--surface); border: 2px dashed var(--accent); border-radius: var(--radius); font-size: 1.2rem;
 }
+
+/* Project tags: the editor on the Project page and the filter chips on the Projects tab */
+.tag-editor { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; margin: var(--space-2) 0 var(--space-3); }
+.tag-editor .tag-label { font-size: .85rem; color: var(--text-muted); font-weight: 600; }
+.tag-editor input { width: 14rem; }
+.chip { display: inline-flex; align-items: center; gap: .3rem; font-size: .85rem; padding: .1rem .6rem; border-radius: 999px; background: var(--muted-bg); color: var(--text); border: 1px solid var(--border); }
+button.chip { cursor: pointer; }
+button.chip.selected { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
+.chip-remove { background: none; border: 0; padding: 0 .1rem; font-size: 1rem; line-height: 1; color: var(--text-muted); cursor: pointer; }
+.chip-remove:hover { color: var(--err); }
+.chip-row { display: flex; flex-wrap: wrap; gap: .4rem; margin: var(--space-2) 0 var(--space-3); }
