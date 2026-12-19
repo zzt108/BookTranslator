@@ -469,11 +469,16 @@ chapter's notes. Today an endnote list is paired by number with the marks of the
 spec 1 out-of-scope list); where the notes should go in the translation (one notes chapter, or the end of each source
 chapter) is an open product decision.
 
-### Dream Yoga: a lost label after a vertical gap ends the endnote run (2026-12-18)
+### Endnote pairing can take a far run when the group's own run is damaged (2026-12-19)
 
-In "Dream Yoga" a note whose label is lost in the line model, standing after a vertical gap, ends the endnote run, and
-the later notes of that run stay text (`.doc/26-12-18 PDF endnotes/todo.md` T5 Done note, D4 rule). Check in the manual
-check how many notes this loses, then decide on a lookahead for the labels k+2..k+3.
+Found in the manual check of the PDF endnotes. The pairing looks at the numbers only: a group takes the nearest following
+run that fits (80% both ways), and a run that does not fit is skipped, not used up. When the group's own run is damaged
+(cut short by another reader bug), the group skips it and takes a later run whose numbers happen to cover its marks. In
+Dream Yoga, while the first run was cut to 6 notes, the group of 16 marks took the run of 14 notes two chapters later
+(88%/100%): wrong links, and the groups in between lost their runs. Idea: a group may skip a run only when it is clearly
+not its own, e.g. the skipped run lies in the same section as the group (no group between them), or the page distance
+between the group's last mark and the run is bounded by the distance to the next group. Needs a measured example
+besides the repaired Dream Yoga; the unit test can build one from hand-made groups and runs.
 
 ### PDF: letter-spaced type, ornaments and split chapter labels (2026-12-18)
 
