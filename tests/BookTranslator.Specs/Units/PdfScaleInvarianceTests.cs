@@ -28,7 +28,7 @@ public sealed class PdfScaleInvarianceTests
                 bool mark = part[i] == '^';
                 if (mark) i++;
                 letters.Add(new PdfLetterInfo(part[i], (mark ? 6 : size) * k, "F", false, false, x,
-                    (mark ? baseline + markShift : baseline) * k));
+                    (mark ? baseline + markShift : baseline) * k, null, mark ? 1.5 * k : 0, mark ? 2.6 * k : 0));
                 plain.Append(part[i]);
             }
             double width = 6 * k * plain.Length;

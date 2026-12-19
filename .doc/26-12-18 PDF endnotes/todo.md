@@ -107,15 +107,21 @@ Each scenario states the exact paragraph list.
 
 ## PR B — superior-figure marks (after PR A is merged; own branch and draft PR)
 
-- [ ] **B1 (admin).** Branch from `main`, commit this todo state, draft PR, marker `.version/pr-<N>`.
-- [ ] **B2. Glyph fields.** `PdfLetterInfo` gets optional trailing `GlyphRise`, `GlyphHeight` (0 = unknown) read from
+- [x] **B1 (admin).** Branch from `main`, commit this todo state, draft PR, marker `.version/pr-<N>`.
+- [x] **B2. Glyph fields.** `PdfLetterInfo` gets optional trailing `GlyphRise`, `GlyphHeight` (0 = unknown) read from
   `letter.BoundingBox` in `PdfLayoutReader`; the six construction sites compile unchanged; `PdfScaleInvarianceTests`
   scales them with `k`.
   *Verification:* build without warnings (warnings are errors); existing tests green; a reader test sees the fields.
-- [ ] **B3. Superior-figure mark.** `IsSuperiorFigure` (digit, `GlyphHeight > 0`, `GlyphRise ≥ 0.15 × Size`,
+  *Done:* `PdfLetterInfo.GlyphRise`/`GlyphHeight` (trailing, default 0); reader test `TheReaderGivesTheGlyphBoxOfEveryLetter`; scale test letters carry them scaled with `k`.
+- [x] **B3. Superior-figure mark.** `IsSuperiorFigure` (digit, `GlyphHeight > 0`, `GlyphRise ≥ 0.15 × Size`,
   `GlyphHeight ≤ 0.55 × Size`) and the branch in `IsRaisedDigit`/`AppendWithRaisedDigits`. Unit tests with hand-made
   letters; `Reading.PdfFootnoteMarks` examples 1, 2, 3.
   *Verification:* the unit tests and the examples green.
-- [ ] **B4. Version, overview.** `PdfReaderVersion` +1; regenerate `.doc/rules-overview.md`; full suite green.
-- [ ] **B5 (manual, with the user).** Schlütter (9 groups, 918 notes), ten notes against the page images; the other books
+  *Done:* `PdfLetterInfo.IsSuperiorFigure` and its branch in `IsRaisedDigit`; unit tests in `PdfFootnoteMarksTests` (examples 1, 2, 3 and the thresholds); no `Reading.feature` scenario, because the in-memory PDF builder cannot raise a glyph; removing the branch fails two tests.
+- [x] **B4. Version, overview.** `PdfReaderVersion` +1; regenerate `.doc/rules-overview.md`; full suite green.
+  *Done:* `PdfReaderVersion` 6; the rules overview is unchanged (no feature file change); full suite 1280 green.
+- [x] **B5 (manual, with the user).** Schlütter (9 groups, 918 notes), ten notes against the page images; the other books
   unchanged. Record in `manual-check.md`.
+  *Done (2026-12-19):* Schlütter 918/918 linked, 0 pairs rejected (was 0 notes); ten notes compared with the page images by the user: ok. Wallace, Dream Yoga, Magid and Beyond Belief read identically on v5 and v6 (`manual-check.md`).
+- [x] **B6. Review findings F1, F2, F6.** Tighter reader glyph test, boundary and guard tests for `IsSuperiorFigure`, doc comments reworded.
+  *Done:* each new or tightened test fails with its mutation (Top instead of Bottom; `>` instead of `>=`; digit and size guards removed), then restored; full suite 1282 green. Phase 5 skipped by the user's decision.
