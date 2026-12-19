@@ -67,10 +67,21 @@ p59 → p60 "Manjushri"; ch6 note 9: p60 → p61 "The two accumulations".
 
 Many of the 20 notes were compared and matched; the user could not check all of them. No mismatch was reported.
 
-## Wallace, Dreaming Yourself Awake (`wallace-dreaming.pdf`) — control, not an endnote book
+**Closed (user, 2026-12-19): two books (Wallace *Attention Revolution*, Dream Yoga) are enough for T12. A third book (Bodhi) was not checked; the library scan (13 books with linked endnotes) and the Suzuki/Bodhi comparison are in `handoff.md`.**
 
-A scan with OCR text (page width 308 pt, glyph noise like `Attentio~`), no endnote section: the label runs found are 13
-runs of 1-2 notes (list items such as `6. Pacified Attention` of the shamatha stages, an index at the end), the mark
-groups are 14 scattered groups of 1-20 marks (OCR digits such as `2008`). All 13 pairs were rejected (best 100%/100% for
-two groups of one mark: the size-5 rule), **0 notes linked, nothing written**: the right outcome. It is a control
-(nothing linked wrongly), not the "one more book with endnotes".
+## Wallace, Dreaming Yourself Awake (`wallace-dreaming.pdf`) — an OCR scan WITH endnotes (user correction 2026-12-19)
+
+The first reading of this entry ("no endnote section") was wrong: the book has a `NOTES` section at the end, one list per
+chapter under a heading line (`CHAPTER 3· THE PRACTICE OF LUCID DREAMING`, small caps, size 8), labels `1.` `2.` ... at x=30
+with the text hanging at x=40. It is an OCR scan (page width 308 pt, glyph noise: `Attentio~`, `2ooo`, `4·` for `4.`).
+Today: 13 runs of 1-2 notes, 14 mark groups (OCR-misread digits, e.g. `2008`), all 13 pairs rejected, **0 linked, nothing
+written**: safe, but the endnotes are not linked.
+
+Causes found (not fixed):
+- **OCR middle dot:** a label `4· In Buddhism` does not match `Label` (digits followed by `.` or a space), so the run of
+  chapter 5 ends at note 3. With `[.·]` in `PdfFootnotes.Label` the runs grow (6, 6, 8, 9 notes) and 4 pairs are accepted.
+- **That experiment exposed a wrong pairing:** the group of 6 marks of a middle chapter (pages 68-81) took the run of 6
+  notes of chapter 1 (83%/83%), because chapter 1's own group (8 marks found, 12% fit) did not fit and was skipped. This is
+  the backlog entry "Endnote pairing can take a far run when the group's own run is damaged", now with a second example.
+  The experiment was reverted; the order is: bound the skip first, then accept the OCR dot.
+- **Mark quality:** OCR-misread digits make groups of 8 marks for 12 notes (67%), under the 80% test.

@@ -478,7 +478,13 @@ Dream Yoga, while the first run was cut to 6 notes, the group of 16 marks took t
 (88%/100%): wrong links, and the groups in between lost their runs. Idea: a group may skip a run only when it is clearly
 not its own, e.g. the skipped run lies in the same section as the group (no group between them), or the page distance
 between the group's last mark and the run is bounded by the distance to the next group. Needs a measured example
-besides the repaired Dream Yoga; the unit test can build one from hand-made groups and runs.
+besides the repaired Dream Yoga: Wallace "Dreaming Yourself Awake" (OCR scan with endnotes) has one, once the OCR
+middle dot in a label (`4· text`) is accepted: the 6 marks of a middle chapter take the 6 notes of chapter 1 (83%/83%).
+Fix this before accepting the OCR dot in `PdfFootnotes.Label`. The unit test can build one from hand-made groups and runs.
+Tried and dropped (2026-12-19): matching all groups and runs as a whole (in order, one to one, most linked notes wins) fixes
+the hand-made case but on 15 library books moved +9 notes and -6: Suzuki "Lankavatara" 29->24 (a chain of five 1-2 note
+pairs on pages 140-149 lost because a later 7-mark group links one more note than the 86% first group), Bodhi 32->31.
+The objective needs a page-distance term; counting pairs first, or matching only the large (5+) pairs, did not help.
 
 ### PDF: letter-spaced type, ornaments and split chapter labels (2026-12-18)
 

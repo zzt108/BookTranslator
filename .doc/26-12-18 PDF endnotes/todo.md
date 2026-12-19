@@ -99,7 +99,7 @@ Each scenario states the exact paragraph list.
   `AFullWidthIndentedLineIsNoCentredLine` (the last one red when the share rule is off).
   *Done:* Dream Yoga 92 notes, 92 linked, 0 pairs rejected (was 39); Wallace and the controls unchanged; full suite
   1271 green.
-- [ ] **T12 (manual, with the user). Guided manual check, PR A.** Diagnostic runner plus note counter (groups per book,
+- [x] **T12 (manual, with the user). Guided manual check, PR A.** Diagnostic runner plus note counter (groups per book,
   first/last number): Wallace (1 group, 122 notes; notes 1–12 of p. 194 read in order), Dream Yoga (6 groups, 92),
   Schlütter and Magid unchanged, Beyond Belief control, one more book with endnotes from `J:\My Drive\Dharma`. Ten
   notes per book against the page images. Test data: copies in the scratchpad.
