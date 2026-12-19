@@ -41,6 +41,8 @@ public sealed class ProjectService(IProjectStore store, IProfileStore profiles, 
     /// <summary>One per project: output writes outside a job must not meet each other's half-written files.</summary>
     private readonly ConcurrentDictionary<string, SemaphoreSlim> _outputLocks = new();
 
+    private readonly Lock _tagsLock = new();
+
     public IReadOnlyList<TranslationProject> List() => store.List();
 
     public TranslationProject? Get(string slug) => store.Load(slug);
@@ -84,8 +86,8 @@ public sealed class ProjectService(IProjectStore store, IProfileStore profiles, 
     }
 
     /// <summary>
-    /// Makes a new project from this one with another profile (source, settings, glossary and trials, no run state).
-    /// A blank title becomes "&lt;Title&gt; (&lt;profile name&gt;)". Refused while a job runs or for an unknown profile.
+    /// Makes a new project from this one with another profile (source, settings, glossary, trials and tags, no run
+    /// state). A blank title becomes "&lt;Title&gt; (&lt;profile name&gt;)". Refused while a job runs or for an unknown profile.
     /// </summary>
     public async Task<TranslationProject> CloneAsync(string slug, string profileId, string? title)
     {
@@ -169,6 +171,38 @@ public sealed class ProjectService(IProjectStore store, IProfileStore profiles, 
     {
         jobs.EnsureIdle(slug);
         GlossaryFile.Write(Paths(slug), text);
+    }
+
+    /// <summary>The project's tags in display order; none for an untagged project.</summary>
+    public IReadOnlyList<string> Tags(string slug) => TagsFile.Read(Paths(slug));
+
+    /// <summary>The tags of each listed project, by slug; one small file per project.</summary>
+    public IReadOnlyDictionary<string, IReadOnlyList<string>> TagsBySlug(IEnumerable<TranslationProject> projects) =>
+        projects.ToDictionary(p => p.Slug, p => Tags(p.Slug));
+
+    /// <summary>
+    /// Adds a tag (refused over the length limit or for a missing project). No job reads or writes the tags, so this
+    /// works while one runs.
+    /// </summary>
+    public IReadOnlyList<string> AddTag(string slug, string? tag)
+    {
+        ProjectTags.Validate(tag);
+        return ChangeTags(slug, tags => ProjectTags.Add(tags, tag));
+    }
+
+    public IReadOnlyList<string> RemoveTag(string slug, string? tag) =>
+        ChangeTags(slug, tags => ProjectTags.Remove(tags, tag));
+
+    /// <summary>Load, change and save under one lock, so two quick edits (two browser tabs) never lose each other.</summary>
+    private IReadOnlyList<string> ChangeTags(string slug, Func<IReadOnlyList<string>, IReadOnlyList<string>> change)
+    {
+        var paths = Paths(slug);
+        lock (_tagsLock)
+        {
+            var tags = change(TagsFile.Read(paths));
+            TagsFile.Write(paths, tags);
+            return tags;
+        }
     }
 
     public Task<IReadOnlyList<ReviewItem>> ReviewAsync(TranslationProject project) => Task.Run(() =>

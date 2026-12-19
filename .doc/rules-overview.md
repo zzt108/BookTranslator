@@ -2,7 +2,7 @@
 
 Generated from the feature files. Do not edit by hand: run the tests with UPDATE_RULES_OVERVIEW=1 to regenerate.
 
-✅ 137 · ◐ 1 · ❌ 0 · ⛔ 0 · 🐞 0
+✅ 140 · ◐ 1 · ❌ 0 · ⛔ 0 · 🐞 0
 
 ## Chunking
 
@@ -109,10 +109,13 @@ Generated from the feature files. Do not edit by hand: run the tests with UPDATE
 | Projects.CreatedAt | A new project records when it was created. A project made before this was recorded takes the creation time of its folder; reading it does not change the project file, saving it keeps that time. | ✅ | 5 | 5 |  | Projects.feature |
 | Projects.Sort | The project list is sorted by name or by creation date, either way round. Names are compared ignoring case; projects with the same name or date are listed by name, then by folder name, always A to Z. | ✅ | 3 | 6 |  | Projects.feature |
 | Projects.Filter | The project list can be narrowed to the projects whose name contains the filter text, ignoring case, accents and spaces around the text. An empty filter shows every project. | ✅ | 1 | 7 |  | Projects.feature |
-| Projects.BusyRefusal | While a job runs for a project, the project, its settings, glossary, supporting sources, translations, metadata and output cannot be changed; accepting or undoing a suspect line still works, and other projects are not affected. | ✅ | 6 | 16 |  | Projects.feature |
+| Projects.Tags | A project has a list of tags. Spaces around a tag are removed and an empty tag is ignored; a tag that differs from one already on the project only in case is not added again, and the first spelling stays. A tag has at most 40 characters. A project's tags are shown in alphabetical order, ignoring case. A project without a `tags.json` file has no tags. | ✅ | 8 | 16 |  | Projects.feature |
+| Projects.TagFilter | The project list can be narrowed to the projects that have every selected tag, ignoring case. "Untagged" shows only the projects without tags and cannot be combined with tags. The tag filter and the name filter apply together. | ✅ | 5 | 9 |  | Projects.feature |
+| Projects.TagChips | The Projects tab shows one chip per tag in use, with the number of projects that have it. Tags that differ only in case are one chip, shown in the spelling most projects use (ties: the ordinally smaller). Chips are in alphabetical order, ignoring case. The "Untagged" chip shows the number of projects without tags. | ✅ | 4 | 4 |  | Projects.feature |
+| Projects.BusyRefusal | While a job runs for a project, the project, its settings, glossary, supporting sources, translations, metadata and output cannot be changed; accepting or undoing a suspect line and changing the tags still works, and other projects are not affected. | ✅ | 8 | 18 |  | Projects.feature |
 | Projects.SettingsLimits | A chunk has at least 50 words and a PDF chapter at least 1 page. | ✅ | 2 | 4 |  | Projects.feature |
 | Projects.Clone | A project can be cloned with another profile: the clone has the source, the supporting sources, the glossary, the languages, the chunk settings, the translated title and the authors of the original, but its own name, profile, title and creation time. A blank title becomes "<title> (<profile name>)", with a number added while a project already has that title; a title the user types is kept as typed. The name is made from the title, with a number added when it is taken. The original is not changed. | ✅ | 9 | 14 |  | Projects.feature |
-| Projects.CloneContents | A clone has the source, the glossary and the trials of the original, byte for byte, and nothing else: the run, its accepted lines, the output and the archive stay with the original, so the clone starts with a fresh run. | ✅ | 3 | 3 |  | Projects.feature |
+| Projects.CloneContents | A clone has the source, the glossary, the trials and the tags of the original, byte for byte, and nothing else: the run, its accepted lines, the output and the archive stay with the original, so the clone starts with a fresh run. | ✅ | 5 | 5 |  | Projects.feature |
 | Projects.CloneRefused | A clone is refused, with nothing made, while a job runs for the original, for a profile that does not exist and for a project that does not exist; a copy that fails half-way leaves no new project behind and the original unchanged. | ✅ | 5 | 8 |  | Projects.feature |
 
 ## Queue

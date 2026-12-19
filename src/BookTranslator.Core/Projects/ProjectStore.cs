@@ -178,8 +178,9 @@ public sealed class FileProjectStore(Func<string> projectsRoot, IFolderRecycler 
 
     /// <summary>
     /// Makes a new project from <paramref name="slug"/> with another profile: copies <c>source/</c>,
-    /// <c>glossary.txt</c> and <c>trials/</c> byte for byte, never the run state. <c>project.json</c> is written
-    /// last, so a failed copy leaves no listed project; the half-made folder is deleted (best effort).
+    /// <c>glossary.txt</c>, <c>tags.json</c> and <c>trials/</c> byte for byte, never the run state.
+    /// <c>project.json</c> is written last, so a failed copy leaves no listed project; the half-made folder is deleted
+    /// (best effort).
     /// </summary>
     public TranslationProject CloneWithProfile(string slug, string profileId, string title)
     {
@@ -192,6 +193,7 @@ public sealed class FileProjectStore(Func<string> projectsRoot, IFolderRecycler 
             Directory.CreateDirectory(to.Root);
             CopyFolder(from.SourceFolder, to.SourceFolder);
             if (File.Exists(from.Glossary)) File.Copy(from.Glossary, to.Glossary);
+            if (File.Exists(from.Tags)) File.Copy(from.Tags, to.Tags);
             CopyFolder(from.Trials, to.Trials);
             var clone = original with { Slug = newSlug, Title = title, ProfileId = profileId, CreatedAt = _time.GetUtcNow() };
             Save(clone);

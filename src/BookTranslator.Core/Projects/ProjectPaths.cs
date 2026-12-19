@@ -7,6 +7,7 @@ public sealed class ProjectPaths(string root)
     public string ProjectJson => Path.Combine(Root, "project.json");
     public string SourceFolder => Path.Combine(Root, "source");
     public string Glossary => Path.Combine(Root, "glossary.txt");
+    public string Tags => Path.Combine(Root, "tags.json");
     public string SourceMarkdown => Path.Combine(Root, "source.md");
     public string Chunks => Path.Combine(Root, "chunks");
     public string RunJson => Path.Combine(Root, "run.json");

@@ -376,8 +376,140 @@ Feature: Projects
         | (null)    | "the-hobbit", "unnepi-konyv" |
         | "xyz"     | (none)                       |
 
+  Rule: Projects.Tags
+    A project has a list of tags. Spaces around a tag are removed and an empty tag is ignored; a tag that differs from one already on the project only in case is not added again, and the first spelling stays. A tag has at most 40 characters. A project's tags are shown in alphabetical order, ignoring case. A project without a `tags.json` file has no tags.
+
+    Background:
+      Given the file "The Hobbit.epub" was uploaded
+
+    Scenario Outline: A tag is added
+      Given the project "the-hobbit" has the tags <before>
+      When a tag <tag> is added to the project "the-hobbit"
+      Then the project "the-hobbit" has the tags <after>
+
+      Examples:
+        | before  | tag      | after            |
+        | (none)  | " Grof " | "Grof"           |
+        | "Grof"  | "grof"   | "Grof"           |
+        | "Grof"  | ""       | "Grof"           |
+        | "Grof"  | "   "    | "Grof"           |
+        | "Grof"  | "Lélek"  | "Grof", "Lélek"  |
+        | "Lelek" | "Lélek"  | "Lelek", "Lélek" |
+        | "b"     | "A"      | "A", "b"         |
+
+    Scenario: A project without a tags file has no tags
+      Then the project "the-hobbit" has the tags (none)
+
+    Scenario: A tag of 40 characters is accepted
+      When a tag (40 characters) is added to the project "the-hobbit"
+      Then the project "the-hobbit" has the tags "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+
+    Scenario: A tag of 41 characters is refused
+      When a tag (41 characters) is added to the project "the-hobbit"
+      Then the request is refused with "A tag can have at most 40 characters."
+      And the project "the-hobbit" has the tags (none)
+
+    Scenario Outline: A tag is removed ignoring case
+      Given the project "the-hobbit" has the tags "Grof"
+      When the tag <tag> is removed from the project "the-hobbit"
+      Then the project "the-hobbit" has the tags <after>
+
+      Examples:
+        | tag    | after  |
+        | "GROF" | (none) |
+        | "x"    | "Grof" |
+
+    Scenario: Removing the last tag removes the tags file
+      Given the project "the-hobbit" has the tags "Grof"
+      When the tag "GROF" is removed from the project "the-hobbit"
+      Then the project "the-hobbit" has no file or folder "tags.json"
+
+    Scenario Outline: A hand-edited tags file is cleaned when it is read
+      Given the tags file of the project "the-hobbit" holds <content>
+      Then the project "the-hobbit" has the tags <tags>
+
+      Examples:
+        | content                | tags   |
+        | "["a","A"," ",null]"   | "a"    |
+        | "not json"             | (none) |
+
+    Scenario: A tag added to an unknown project is refused and makes no folder
+      When a tag "Grof" is added to the project "dune"
+      Then the request is refused with "Project not found."
+      And no folder was added to the projects
+
+  Rule: Projects.TagFilter
+    The project list can be narrowed to the projects that have every selected tag, ignoring case. "Untagged" shows only the projects without tags and cannot be combined with tags. The tag filter and the name filter apply together.
+
+    Background:
+      Given the file "Hobbit.epub" was uploaded
+      And the file "Grof-A.epub" was uploaded
+      And the file "Grof-B.epub" was uploaded
+      And the file "Plain.epub" was uploaded
+      And the project "hobbit" has the tags "Tolkien"
+      And the project "grof-a" has the tags "Grof", "Lélek"
+      And the project "grof-b" has the tags "Grof"
+
+    Scenario Outline: The list shows the projects that have every selected tag
+      When the projects are filtered by the tags <tags>
+      Then the list shows <shown>
+
+      Examples:
+        | tags              | shown                                  |
+        | "Grof"            | "grof-a", "grof-b"                     |
+        | "grof", "lélek"   | "grof-a"                               |
+        | "Grof", "Tolkien" | (none)                                 |
+        | "Nobody"          | (none)                                 |
+        | (none)            | "grof-a", "grof-b", "hobbit", "plain"  |
+
+    Scenario: Untagged shows only the projects without tags
+      When the projects are filtered by untagged
+      Then the list shows "plain"
+
+    Scenario: Untagged wins over selected tags
+      When the projects are filtered by untagged and the tags "Grof"
+      Then the list shows "plain"
+
+    Scenario: The tag filter and the name filter apply together
+      When the projects are filtered by the tags "Grof" and the name "-b"
+      Then the list shows "grof-b"
+
+    Scenario: Untagged and the name filter apply together
+      When the projects are filtered by untagged and the name "hob"
+      Then the list shows (none)
+
+  Rule: Projects.TagChips
+    The Projects tab shows one chip per tag in use, with the number of projects that have it. Tags that differ only in case are one chip, shown in the spelling most projects use (ties: the ordinally smaller). Chips are in alphabetical order, ignoring case. The "Untagged" chip shows the number of projects without tags.
+
+    Background:
+      Given the file "One.epub" was uploaded
+      And the file "Two.epub" was uploaded
+
+    Scenario: Tags that differ only in case are one chip in the spelling most projects use
+      Given the file "Three.epub" was uploaded
+      And the project "one" has the tags "Grof"
+      And the project "two" has the tags "grof"
+      And the project "three" has the tags "Grof"
+      Then the tag chips are "Grof (3)"
+
+    Scenario: A tie goes to the ordinally smaller spelling
+      Given the project "one" has the tags "grof"
+      And the project "two" has the tags "Grof"
+      Then the tag chips are "Grof (2)"
+
+    Scenario: Chips are in alphabetical order and the untagged projects are counted
+      Given the file "Three.epub" was uploaded
+      And the project "one" has the tags "b"
+      And the project "two" has the tags "A"
+      Then the tag chips are "A (1)", "b (1)", "Untagged (1)"
+
+    Scenario: Tags that differ in accents are two chips
+      Given the project "one" has the tags "Lelek"
+      And the project "two" has the tags "Lélek"
+      Then the tag chips are "Lelek (1)", "Lélek (1)"
+
   Rule: Projects.BusyRefusal
-    While a job runs for a project, the project, its settings, glossary, supporting sources, translations, metadata and output cannot be changed; accepting or undoing a suspect line still works, and other projects are not affected.
+    While a job runs for a project, the project, its settings, glossary, supporting sources, translations, metadata and output cannot be changed; accepting or undoing a suspect line and changing the tags still works, and other projects are not affected.
 
     Background:
       Given the file "The Hobbit.epub" was uploaded
@@ -422,6 +554,16 @@ Feature: Projects
     Scenario: Another project is not affected
       When the settings of the project "dune" are saved
       Then the change is saved
+
+    Scenario: A tag can still be added
+      When a tag "Grof" is added to the project "the-hobbit"
+      Then the project "the-hobbit" has the tags "Grof"
+
+    Scenario: Saving the project settings keeps the tags
+      Given the project "dune" has the tags "Grof"
+      When the settings of the project "dune" are saved
+      Then the change is saved
+      And the project "dune" has the tags "Grof"
 
   Rule: Projects.SettingsLimits
     A chunk has at least 50 words and a PDF chapter at least 1 page.
@@ -529,7 +671,7 @@ Feature: Projects
       And the project "plain" has the translated title (null) and the authors (none)
 
   Rule: Projects.CloneContents
-    A clone has the source, the glossary and the trials of the original, byte for byte, and nothing else: the run, its accepted lines, the output and the archive stay with the original, so the clone starts with a fresh run.
+    A clone has the source, the glossary, the trials and the tags of the original, byte for byte, and nothing else: the run, its accepted lines, the output and the archive stay with the original, so the clone starts with a fresh run.
 
     Background:
       Given the file "The Hobbit.epub" was uploaded
@@ -554,6 +696,15 @@ Feature: Projects
     Scenario: An original without trials gives a clone without trials
       When the project "the-hobbit" is cloned with the profile "p2" and the title "Clone"
       Then the project "clone" has no trials
+
+    Scenario: The tags of the original are copied
+      Given the project "the-hobbit" has the tags "Grof"
+      When the project "the-hobbit" is cloned with the profile "p2" and the title "Clone"
+      Then the project "clone" has the tags "Grof"
+
+    Scenario: An original without tags gives a clone without tags.json
+      When the project "the-hobbit" is cloned with the profile "p2" and the title "Clone"
+      Then the project "clone" has no file or folder "tags.json"
 
   Rule: Projects.CloneRefused
     A clone is refused, with nothing made, while a job runs for the original, for a profile that does not exist and for a project that does not exist; a copy that fails half-way leaves no new project behind and the original unchanged.
