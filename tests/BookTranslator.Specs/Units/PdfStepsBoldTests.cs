@@ -41,7 +41,8 @@ public sealed class PdfStepsBoldTests
         var letters = PdfLayoutReader.Read(doc).Pages[0].Lines.SelectMany(l => l.Words).SelectMany(w => w.Letters)
             .Where(l => l.Value != ' ').ToList();
 
-        letters.Should().NotBeEmpty().And.OnlyContain(l => l.GlyphHeight > 0 && l.GlyphHeight < 2 * l.Size);
-        letters.Should().OnlyContain(l => l.GlyphRise > -l.Size && l.GlyphRise < l.Size);
+        // the letters of this text have no descenders, so their boxes stand on the baseline (Helvetica metrics)
+        letters.Should().NotBeEmpty().And.OnlyContain(l => l.GlyphHeight > 0 && l.GlyphHeight < l.Size);
+        letters.Should().OnlyContain(l => Math.Abs(l.GlyphRise) < 0.1 * l.Size);
     }
 }

@@ -123,3 +123,5 @@ Each scenario states the exact paragraph list.
 - [x] **B5 (manual, with the user).** Schlütter (9 groups, 918 notes), ten notes against the page images; the other books
   unchanged. Record in `manual-check.md`.
   *Done (2026-12-19):* Schlütter 918/918 linked, 0 pairs rejected (was 0 notes); ten notes compared with the page images by the user: ok. Wallace, Dream Yoga, Magid and Beyond Belief read identically on v5 and v6 (`manual-check.md`).
+- [x] **B6. Review findings F1, F2, F6.** Tighter reader glyph test, boundary and guard tests for `IsSuperiorFigure`, doc comments reworded.
+  *Done:* each new or tightened test fails with its mutation (Top instead of Bottom; `>` instead of `>=`; digit and size guards removed), then restored; full suite 1282 green. Phase 5 skipped by the user's decision.

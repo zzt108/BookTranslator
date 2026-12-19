@@ -31,8 +31,8 @@ public sealed record PdfLetterInfo(char Value, double Size, string Font, bool Bo
     public const double SuperiorHeightRatio = 0.55;
 
     /// <summary>
-    /// The letter is a digit the font draws raised and small inside a body-size run (a superior figure, spec 3.6 PR B):
-    /// its glyph box sits above the baseline and is low, whatever the font size says. Unknown geometry (0) is never one.
+    /// The letter is a digit the font draws raised and small (a superior figure, spec 3.6 PR B; whatever its font size):
+    /// its glyph box sits above the baseline and is low compared with the letter size. Unknown geometry (0) is never one.
     /// </summary>
     public bool IsSuperiorFigure =>
         Size > 0 && GlyphHeight > 0 && char.IsAsciiDigit(Value) && Text.Length == 1

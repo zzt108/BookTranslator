@@ -225,4 +225,28 @@ public sealed class PdfFootnoteMarksTests
         Digit(0.14, 0.46).IsSuperiorFigure.Should().BeFalse();
         Digit(0.26, 0.66).IsSuperiorFigure.Should().BeFalse();
     }
+
+    [Test]
+    public void TheSuperiorFigureLimitsThemselvesCount()
+    {
+        const double size = 10;
+        PdfLetterInfo Digit(double rise, double height) => new('2', size, "F", false, false, 25, 760, null, rise, height);
+        double minRise = PdfLetterInfo.SuperiorRiseRatio * size, maxHeight = PdfLetterInfo.SuperiorHeightRatio * size;
+
+        Digit(minRise, maxHeight).IsSuperiorFigure.Should().BeTrue();
+        Digit(minRise - 0.01, maxHeight).IsSuperiorFigure.Should().BeFalse();
+        Digit(minRise, maxHeight + 0.01).IsSuperiorFigure.Should().BeFalse();
+    }
+
+    [Test]
+    public void OnlyASingleAsciiDigitWithAKnownSizeCanBeASuperiorFigure()
+    {
+        PdfLetterInfo Raised(char value, double size = 10, string? chars = null) =>
+            new(value, size, "F", false, false, 25, 760, chars, 2.5, 4.4);
+
+        Raised('2').IsSuperiorFigure.Should().BeTrue();
+        Raised('a').IsSuperiorFigure.Should().BeFalse();
+        Raised('2', size: 0).IsSuperiorFigure.Should().BeFalse();
+        Raised('1', chars: "12").IsSuperiorFigure.Should().BeFalse();
+    }
 }
