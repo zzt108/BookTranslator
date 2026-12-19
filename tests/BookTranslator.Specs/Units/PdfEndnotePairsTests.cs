@@ -5,7 +5,7 @@ namespace BookTranslator.Specs.Units;
 
 /// <summary>
 /// Unit checks of the endnote pre-scan (<see cref="PdfFootnoteMarks.PreScan"/>, spec 3.5) on hand-made lines. They cover
-/// example 5 of <c>Reading.PdfEndnoteGroups</c> (the end-to-end scenarios need the wiring of T8).
+/// example 5 of the group examples of <c>spec.md</c> section 5 (the end-to-end scenarios need the wiring of T8).
 /// </summary>
 [TestFixture]
 public sealed class PdfEndnotePairsTests
@@ -81,7 +81,7 @@ public sealed class PdfEndnotePairsTests
     [Test]
     public void AFlipInTheMarkOrderDoesNotSplitAGroup()
     {
-        // Reading.PdfEndnoteGroups example 5: marks 1 2 3 5 4 6 stay one group
+        // spec 5 group example 5: marks 1 2 3 5 4 6 stay one group
         var book = Read([Body("one^1 two^2 three^3", 0), Body("five^5 four^4 six^6", 1)]);
 
         Numbers(book).Should().Equal("1 2 3 5 4 6");
@@ -171,7 +171,7 @@ public sealed class PdfEndnotePairsTests
     [Test]
     public void EachMarkLinksToItsOwnChaptersNote()
     {
-        // Reading.PdfEndnoteGroups example 1: chapters of 2 and 3 notes (a fall to 1 restarts the group), next to a
+        // spec 5 group example 1: chapters of 2 and 3 notes (a fall to 1 restarts the group), next to a
         // 5-note chapter (D2)
         var book = Read(
             [.. Marks(1, 5)], [.. Marks(1, 2)], [.. Marks(1, 3)],
@@ -185,7 +185,7 @@ public sealed class PdfEndnotePairsTests
     [Test]
     public void TwoGroupsOfTheSameSizeEachPairWithTheirNearestRun()
     {
-        // Reading.PdfEndnoteGroups example 2
+        // spec 5 group example 2
         var book = Read([.. Marks(1, 6)], [.. Run(1, 6, 0)], [.. Marks(1, 6)], [.. Run(1, 6, 0)]);
 
         Accepted(book).Should().Equal("g0>r0: 1 2 3 4 5 6", "g1>r1: 1 2 3 4 5 6");
@@ -230,7 +230,7 @@ public sealed class PdfEndnotePairsTests
     [Test]
     public void ALostLabelLeavesItsMarkPrintedAndTheOthersLink()
     {
-        // Reading.PdfEndnoteGroups example 3: label 4 lost; a clear gap after note 3 makes note 3 trusted (D4)
+        // spec 5 group example 3: label 4 lost; a clear gap after note 3 makes note 3 trusted (D4)
         var book = Read([.. Marks(1, 6)],
             [Note("1 One.", 0), Note("2 Two.", 0.8), Note("3 Three.", 1.6), Note("5 Five.", 3.6), Note("6 Six.", 4.4)]);
 
@@ -240,7 +240,7 @@ public sealed class PdfEndnotePairsTests
     [Test]
     public void AFitUnderEightyPercentLeavesEverythingAsText()
     {
-        // Reading.PdfEndnoteGroups example 4: 3 of 5 marks have a note; 5 of 8 notes have a mark
+        // spec 5 group example 4: 3 of 5 marks have a note; 5 of 8 notes have a mark
         var fewNotes = Read([.. Marks(1, 5)], [.. Run(1, 3, 0)]);
         var fewMarks = Read([.. Marks(1, 5)], [.. Run(1, 8, 0)]);
 
@@ -254,7 +254,7 @@ public sealed class PdfEndnotePairsTests
     [Test]
     public void ASmallPairInABookWithoutALargeOneStaysText()
     {
-        // Reading.PdfEndnoteGroups example 6: one raised 1 and a numbered list 1, 2 later (under 80% as well) ...
+        // spec 5 group example 6: one raised 1 and a numbered list 1, 2 later (under 80% as well) ...
         var one = Read([Body("w^1 here.", 0)], [Body("1 First item", 0), Body("2 Second item", 1)]);
         one.Runs.Should().ContainSingle();
         Accepted(one).Should().BeEmpty();
@@ -268,7 +268,7 @@ public sealed class PdfEndnotePairsTests
     [Test]
     public void OneNoteChaptersNextToALargeChapterLink()
     {
-        // Reading.PdfEndnoteGroups example 7
+        // spec 5 group example 7
         var book = Read([.. Marks(1, 5)], [Body("w^1 here.", 0)], [Body("w^1 here.", 0)],
             [.. Run(1, 5, 0), Body("Chapter two", 5), Note("1 One of two.", 6), Body("Chapter three", 8),
              Note("1 One of three.", 9)]);

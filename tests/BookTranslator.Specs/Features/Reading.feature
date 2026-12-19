@@ -1367,6 +1367,49 @@ Feature: Reading
       When the source book is read
       Then the read note is "PDF footnotes: 0 notes, 0 linked; endnotes: 0 notes, 0 linked, 1 pairs rejected (rejected 60%/100%)"
 
+    Scenario: Two chapters with their own numbering are linked each to its own notes
+      Given a source PDF with the lines:
+        | page | line                                         | size | gap |
+        | 1    | "Jung wrote{1} that it was late and Freud"   | 12   | 0   |
+        | 1    | "said{2} so too, as the whole world{3} knew,"| 12   | 0   |
+        | 1    | "and the rest{4} of the old letters{5} were" | 12   | 0   |
+        | 1    | "never found anywhere."                      | 12   | 0   |
+        | 2    | "Adler wrote{1} that it was early and Klein" | 12   | 0   |
+        | 2    | "said{2} so too, as the whole town{3} knew," | 12   | 0   |
+        | 2    | "and the rest{4} of the new letters{5} were" | 12   | 0   |
+        | 2    | "always found somewhere."                    | 12   | 0   |
+        | 3    | "NOTES ONE"                                  | 18   | 0   |
+        | 3    | "1. First note of Jung."                     | 9    | 0   |
+        | 3    | "2. Second note of Jung."                    | 9    | 0   |
+        | 3    | "3. Third note of Jung."                     | 9    | 0   |
+        | 3    | "4. Fourth note of Jung."                    | 9    | 0   |
+        | 3    | "5. Fifth note of Jung."                     | 9    | 0   |
+        | 4    | "NOTES TWO"                                  | 18   | 0   |
+        | 4    | "1. First note of Adler."                    | 9    | 0   |
+        | 4    | "2. Second note of Adler."                   | 9    | 0   |
+        | 4    | "3. Third note of Adler."                    | 9    | 0   |
+        | 4    | "4. Fourth note of Adler."                   | 9    | 0   |
+        | 4    | "5. Fifth note of Adler."                    | 9    | 0   |
+      When the source book is read
+      Then the paragraphs are "Jung wrote[^1] that it was late and Freud said[^2] so too, as the whole world[^3] knew, and the rest[^4] of the old letters[^5] were never found anywhere.", "Adler wrote[^6] that it was early and Klein said[^7] so too, as the whole town[^8] knew, and the rest[^9] of the new letters[^10] were always found somewhere.", "[^1] First note of Jung.", "[^2] Second note of Jung.", "[^3] Third note of Jung.", "[^4] Fourth note of Jung.", "[^5] Fifth note of Jung.", "[^6] First note of Adler.", "[^7] Second note of Adler.", "[^8] Third note of Adler.", "[^9] Fourth note of Adler.", "[^10] Fifth note of Adler."
+
+    Scenario: An indented paragraph inside a note stays part of that note
+      Given a source PDF with the lines:
+        | page | line                                         | size | gap | x  |
+        | 1    | "Jung wrote{1} that it was late and Freud"   | 12   | 0   | 25 |
+        | 1    | "said{2} so too, as the whole world{3} knew,"| 12   | 0   | 25 |
+        | 1    | "and the rest{4} of the old letters{5} were" | 12   | 0   | 25 |
+        | 1    | "never found anywhere."                      | 12   | 0   | 25 |
+        | 2    | "1. First note."                             | 9    | 0   | 25 |
+        | 2    | "2. Second note, which goes on"              | 9    | 0   | 25 |
+        | 2    | "A second paragraph of the same note"        | 9    | 0   | 40 |
+        | 2    | "and ends here."                             | 9    | 0   | 25 |
+        | 2    | "3. Third note."                             | 9    | 0   | 25 |
+        | 2    | "4. Fourth note."                            | 9    | 0   | 25 |
+        | 2    | "5. Fifth note."                             | 9    | 0   | 25 |
+      When the source book is read
+      Then the paragraphs are "Jung wrote[^1] that it was late and Freud said[^2] so too, as the whole world[^3] knew, and the rest[^4] of the old letters[^5] were never found anywhere.", "[^1] First note.", "[^2] Second note, which goes on A second paragraph of the same note and ends here.", "[^3] Third note.", "[^4] Fourth note.", "[^5] Fifth note."
+
   Rule: Reading.PdfEndnoteEnd
     The heading lines right above the first note of an accepted list (no other text between) belong to the notes section: they are dropped when every note of the list is linked to a mark, and stay in the text otherwise.
 
