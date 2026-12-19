@@ -18,7 +18,7 @@ using UglyToad.PdfPig.Writer;
 namespace BookTranslator.Specs.Steps;
 
 [Binding]
-public sealed class ProjectSteps(TempFolder temp)
+public sealed class ProjectSteps(TempFolder temp, ListedProjects listed)
 {
     private Exception? _refusal;
 
@@ -355,8 +355,6 @@ public sealed class ProjectSteps(TempFolder temp)
     private JsonObject ProjectFile(TextArg slug) =>
         JsonNode.Parse(File.ReadAllText(Store.PathsFor(slug.Value!).ProjectJson))!.AsObject();
 
-    private IReadOnlyList<TranslationProject> _listed = [];
-
     // Reversed: the store already lists by title, then slug; Apply must not rely on that order, or its tie-break goes untested.
     private IEnumerable<TranslationProject> StoreListReversed() => Store.List().Reverse();
 
@@ -369,13 +367,14 @@ public sealed class ProjectSteps(TempFolder temp)
             "descending" => true,
             _ => throw new ArgumentException($"Unknown sort direction '{direction}'; use ascending or descending.", nameof(direction)),
         };
-        _listed = ProjectListView.Apply(StoreListReversed(), new ProjectSort(key, descending), null);
+        listed.Shown = ProjectListView.Apply(StoreListReversed(), new ProjectSort(key, descending), null);
     }
 
-    [When("the projects are filtered by {}")]
+    // One quoted text or (null) only: the tag filter phrases ("by the tags ...", "by untagged ...") start the same way.
+    [When(@"^the projects are filtered by (""[^""]*""|\(null\))$")]
     public void WhenFiltered(TextArg filter) =>
-        _listed = ProjectListView.Apply(StoreListReversed(), ProjectSort.Default, filter.Value);
+        listed.Shown = ProjectListView.Apply(StoreListReversed(), ProjectSort.Default, filter.Value);
 
     [Then("the list shows {}")]
-    public void ThenListShows(ListArg slugs) => _listed.Select(p => p.Slug).Should().Equal(slugs.Items);
+    public void ThenListShows(ListArg slugs) => listed.Shown.Select(p => p.Slug).Should().Equal(slugs.Items);
 }

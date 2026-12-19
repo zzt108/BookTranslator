@@ -250,6 +250,25 @@ What is left needs the tray, Explorer or Visual Studio:
 
 ## Ideas
 
+### Tag selection logic lives in `Projects.razor`, untested (2026-12-19)
+
+Found in the tags test review (`.doc/26-12-19 Project folders/test-quality.md` C1, Q2, C3). The App has no test project,
+so the toggling of tag chips (Untagged clears the tags and back), the query building, the 0-count chip for an unknown
+selected tag, the "no match" wording and the parsing of the `untagged` value are covered only by the manual check; F1
+(`?untagged=yes` killed the circuit) lived there. Seam: move the pure parts to Core (`TagSelection.Toggle`,
+`ToggleUntagged`, `ProjectTags.ShownChips`, parse of the `untagged` text) and add scenarios under `Projects.TagFilter`
+and `Projects.TagChips` (rule wording is the user's). The page keeps only `NavigateTo`. The same move would let the
+`ProjectTagSteps.Filter` step call one shared composition instead of rebuilding the page's. Phase 1 when the tag UI
+is touched next.
+
+### Rename or delete a tag across all projects (2026-12-19)
+
+Project tags (`.doc/26-12-19 Project folders/`) are edited per project only: the `×` on a chip removes a tag, a rename
+is remove plus add on each project. Out of scope for v1 on purpose; wait to see how often a global change is needed.
+If it is: an action on each Projects-tab chip. Rename merges with a tag that becomes equal ignoring case. Needs one
+lock over all projects and a decision about running or queued projects (tags are not read by jobs, so probably none).
+Starts with Phase 1 after the tags PR is merged (same files).
+
 ### Same source and target language: only convert the book to EPUB (2026-12-12)
 
 User's idea: a "Convert only" choice that does not translate, only converts the book to EPUB (first thought of for a

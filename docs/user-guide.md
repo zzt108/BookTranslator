@@ -11,7 +11,7 @@ Add the file ─► Source ─► Glossary ─► Trial ─► Run ─► Review
 ```
 
 1. **Projects**: `Add books`, or drop an EPUB, PDF, Word (`.docx`), Markdown, plain text or XML file on the page.
-   Open the new project.
+   Open the new project. A long list? Give the projects tags and filter by them (see [Tags](#tags)).
 2. **Source**: choose `From`, `To` and the `Profile` (the model), press `Save`, and check that the text was read
    correctly.
 3. **Glossary** (optional): names and recurring terms, one `Source = Target` per line.
@@ -238,10 +238,33 @@ profile of a project that already ran would mix two translations in one book.
    already has it.
 3. Press `Clone`. The new project opens.
 
-The clone gets the source (with the supporting sources), the settings, the glossary and the trials. It does not get
+The clone gets the source (with the supporting sources), the settings, the glossary, the tags and the trials. It does not get
 the run, the output or the archive: it starts with a fresh run and is not added to the queue. Because the source and
 the chunk settings are the same, the **Trial** tab of the clone shows the original's trials next to the new
 profile's trial. Cloning is refused while a job runs for the original.
+
+## Tags
+
+Tags group the projects, for example by author, series or customer. A project can have any number of tags.
+
+- **Add a tag:** on the project page, above the tabs, type it in the `Add a tag` box and press Enter or `Add`. Under it, `Existing`
+  lists the tags other projects use; click one to add it. A tag can have at most 40 characters; spaces at the ends are
+  dropped. Tags that differ only in upper or lower case are the same tag (`Grof` and `grof`), but accents count
+  (`Lelek` and `Lélek` are two tags).
+- **Remove a tag:** press the `×` on it.
+- Tags can be changed while a job runs for the project.
+- A clone gets the tags of the original.
+
+On the **Projects** tab:
+
+- Above the list there is one chip per tag, with the number of projects that have it, for example `Grof (2)`.
+  Click a chip to show only the projects with that tag; click another one to narrow further: only the projects
+  that have **all** the selected tags stay. Click a selected chip again to drop it.
+- `Untagged (n)` shows only the projects without tags. It clears the selected tags, and selecting a tag clears it. The chip is
+  not shown when every project has a tag.
+- The `Tags` column lists each project's tags. The `Filter by name` box works together with the chips.
+- The selection is kept in the address of the page (`?tag=...`), so after opening a project the browser's Back
+  button brings back the same list. The `Projects` link of the menu opens the list without a selection.
 
 ## What now?
 

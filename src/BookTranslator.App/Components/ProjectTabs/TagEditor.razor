@@ -1,0 +1,77 @@
+@inherits LiveComponent
+@inject ProjectService ProjectsService
+
+<div class="tag-editor">
+    <span class="tag-label">Tags</span>
+    @foreach (var tag in _tags)
+    {
+        <span class="chip" @key="tag">@tag <button class="chip-remove" title="Removes this tag from the project" aria-label="@($"Remove tag {tag}")" @onclick="() => Remove(tag)">×</button></span>
+    }
+    <input aria-label="New tag" placeholder="Add a tag" maxlength="@ProjectTags.MaxLength"
+           @bind="_input" @bind:event="oninput" @onkeydown="OnKeyDown" />
+    <button class="small" title="Adds the tag; it can be changed while a job runs" @onclick="Add">Add</button>
+    @if (Error is not null)
+    {
+        <span class="error">@Error</span>
+    }
+</div>
+@if (Suggestions.Count > 0)
+{
+    <div class="tag-editor tag-suggestions" role="group" aria-label="Tags other projects use">
+        <span class="tag-label">Existing</span>
+        @foreach (var tag in Suggestions)
+        {
+            <button class="chip" @key="tag" title="Adds this tag to the project" @onclick="() => AddExisting(tag)">@tag</button>
+        }
+    </div>
+}
+
+@code {
+    [Parameter, EditorRequired] public TranslationProject Project { get; set; } = default!;
+
+    private IReadOnlyList<string> _tags = [];
+    private IReadOnlyList<string> _inUse = [];
+    private string? _input;
+
+    protected override void OnInitialized()
+    {
+        _tags = ProjectsService.Tags(Project.Slug);
+        LoadInUse();
+    }
+
+    /// <summary>The tags of all projects; read again after every change, so the suggestions are never stale.</summary>
+    private void LoadInUse() =>
+        _inUse = ProjectTags.Chips(ProjectsService.TagsBySlug(ProjectsService.List()).Values).Chips
+            .Select(chip => chip.Text).ToList();
+
+    /// <summary>The tags in use that this project does not have yet.</summary>
+    private IReadOnlyList<string> Suggestions =>
+        _inUse.Where(tag => !_tags.Contains(tag, ProjectTags.Equality)).ToList();
+
+    private async Task OnKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter") await Add();
+    }
+
+    private async Task Add()
+    {
+        await Try(() =>
+        {
+            _tags = ProjectsService.AddTag(Project.Slug, _input);
+            _input = null;
+            LoadInUse();
+        });
+    }
+
+    private async Task AddExisting(string tag) => await Try(() =>
+    {
+        _tags = ProjectsService.AddTag(Project.Slug, tag);
+        LoadInUse();
+    });
+
+    private async Task Remove(string tag) => await Try(() =>
+    {
+        _tags = ProjectsService.RemoveTag(Project.Slug, tag);
+        LoadInUse();
+    });
+}
