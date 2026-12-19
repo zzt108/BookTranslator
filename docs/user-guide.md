@@ -60,12 +60,16 @@ before a run, and prefer an EPUB of the same book if you have one.
   the running text. Its mark in the text becomes `[^n]` and the note becomes a paragraph at the end of the chapter, as
   in other formats. A note whose mark the reader could not find (a scan that lost it) is still written there, without
   a link.
+- **Endnotes:** a list of numbered notes at the end of the book (or after each chapter) is paired with the marks
+  in the text by their numbers, when the numbers fit well enough. Each paired note leaves the list, its mark becomes
+  `[^n]` and the note becomes a paragraph at the end of the chapter, like a footnote. A note list that cannot be paired
+  (no marks found, numbers that do not fit) stays as text.
 - **Headings:** a line clearly larger than the body text is a heading; its size sets the level. A short line without
   a sentence end is also kept as a paragraph of its own.
 - **Chapters:** the highest heading level the PDF uses starts a chapter. A PDF without such headings has a chapter
   every N pages (`PDF pages per chapter` on the **Source** tab, used only then).
 - **Table of contents:** from the PDF's bookmarks; a PDF without bookmarks gets one from its headings.
-- **What can go wrong:** on scans the reader may miss a footnote mark (the note is then unlinked) or take a cover,
+- **What can go wrong:** on scans the reader may miss a footnote or endnote mark (the note is then unlinked or stays text) or take a cover,
   title or back-cover line for a heading. Tables and multi-column pages are read line by line. An index, a list or a
   poem without full stops can merge into one very long paragraph.
 - **Scanned PDFs** (pictures of pages) are not supported.

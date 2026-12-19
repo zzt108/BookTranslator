@@ -455,22 +455,36 @@ Open questions:
 - Interplay with "Archive and restore projects to Google Drive" and with a project clone (the clone lands in the
   same folder as the original?).
 
-### PDF without a text layer reads as an empty book, silently (2026-12-18)
+### Buddhist Pilgrimage page footnotes missed: mark at 0.78 of the body size, limit 0.75 (2026-12-18)
 
-Found by running the PDF reader over 7 PDFs of a Calibre library. A scanned (image-only) PDF gives a book with 0
-chapters and 0 paragraphs, with no error and no warning (`pdftotext` finds ~30 characters in the first 30 pages;
-2 of 7 books: a Hungarian one and an OCR-ed "abbyy" one). Idea: when the PDF holds (almost) no text, fail the
-import with a clear message ("the PDF has no text layer; OCR it first"). Open: the threshold (characters per page).
+"Buddhist Pilgrimage" has 2 page-bottom footnotes (pages 26 and 28) that the PDF footnote step does not link: their
+marks are set at 0.78 of the body size, and the mark test accepts only up to 0.75. Found in `.doc/26-12-18 PDF endnotes/`
+(`facts.md`, spec 1 out-of-scope list). Raising the limit risks taking small body text for marks, so it needs the
+false-positive list of that feature and a second book.
 
-Order of the four PDF findings from this run: this one, then the footnotes, the headers and page numbers, the title.
+### Notes chapter at the end with cross-chapter links (2026-12-18)
 
-### PDF footnotes are never found in a book that has them (2026-12-18)
+A "Notes" chapter at the end of a PDF book whose entries point to marks in several chapters is not linked to them as one
+chapter's notes. Today an endnote list is paired by number with the marks of the book (`.doc/26-12-18 PDF endnotes/`,
+spec 1 out-of-scope list); where the notes should go in the translation (one notes chapter, or the end of each source
+chapter) is an open product decision.
 
-Same run: all 5 readable books report "0 notes, 0 linked". `The Attention Revolution` (B. Alan Wallace) has
-superscript marks in the body (`...comes from within.7`), so it has foot- or endnotes. Find out why nothing is
-detected (endnotes at the book end instead of the page bottom? a mark glued to the word? thresholds?) and decide
-what the reader should do. Needs a look at the page images; the PDFs are in the scratchpad of that session only,
-so ask the user for the library path again.
+### Endnote pairing can take a far run when the group's own run is damaged (2026-12-19)
+
+Found in the manual check of the PDF endnotes. The pairing looks at the numbers only: a group takes the nearest following
+run that fits (80% both ways), and a run that does not fit is skipped, not used up. When the group's own run is damaged
+(cut short by another reader bug), the group skips it and takes a later run whose numbers happen to cover its marks. In
+Dream Yoga, while the first run was cut to 6 notes, the group of 16 marks took the run of 14 notes two chapters later
+(88%/100%): wrong links, and the groups in between lost their runs. Idea: a group may skip a run only when it is clearly
+not its own, e.g. the skipped run lies in the same section as the group (no group between them), or the page distance
+between the group's last mark and the run is bounded by the distance to the next group. Needs a measured example
+besides the repaired Dream Yoga: Wallace "Dreaming Yourself Awake" (OCR scan with endnotes) has one, once the OCR
+middle dot in a label (`4· text`) is accepted: the 6 marks of a middle chapter take the 6 notes of chapter 1 (83%/83%).
+Fix this before accepting the OCR dot in `PdfFootnotes.Label`. The unit test can build one from hand-made groups and runs.
+Tried and dropped (2026-12-19): matching all groups and runs as a whole (in order, one to one, most linked notes wins) fixes
+the hand-made case but on 15 library books moved +9 notes and -6: Suzuki "Lankavatara" 29->24 (a chain of five 1-2 note
+pairs on pages 140-149 lost because a later 7-mark group links one more note than the 86% first group), Bodhi 32->31.
+The objective needs a page-distance term; counting pairs first, or matching only the large (5+) pairs, did not help.
 
 ### PDF: letter-spaced type, ornaments and split chapter labels (2026-12-18)
 
